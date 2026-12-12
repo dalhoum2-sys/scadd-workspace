@@ -605,9 +605,9 @@ function viewClinical(v) {
   v.innerHTML = `<div class="page-head"><div><h1>${L('نظام بيانات الجلسات', 'Session data system')}</h1>
     <div class="sub">${L('جمع بيانات الجلسات وسلامة التطبيق والاتفاق بين المراقبين يتم في نظام بيانات ABA الذي يملكه المشروع العيادي، بحسابك الخاص هناك.', 'Session data collection, treatment integrity and IOA are done in the ABA data system owned by the clinical project, with your own account there.')}</div></div></div>
     <div class="grid g2"><div class="card"><h2>${L('نظام بيانات ABA', 'ABA data system')}</h2>
-      ${url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">${LI('فتح نظام الجلسات', 'Open session system')}</a>` : `<div class="note warn">${L('سيضاف الرابط من المدير العام عند جاهزيته.', 'The GM will add the link when it is ready.')}</div>`}
+      ${url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">${LI('فتح نظام الجلسات', 'Open session system')}</a>` : `<div class="note">${L('افتح تطبيق ABA المثبت على جهازك. يعمل دون إنترنت ويرفع البيانات عند عودة الاتصال، فافتحه متصلًا مرة على الأقل يوميًا.', 'Open the ABA app installed on your device. It works offline and uploads data when you are back online, so open it while connected at least once a day.')}</div>`}
       <p class="sub">${L('مؤشراتك العيادية (مثل الإدخال الآني وسلامة التطبيق) تظهر في لوحتك بعد استيرادها شهريًا.', 'Your clinical indicators (such as real-time entry and integrity) appear on your dashboard once imported each month.')}</p></div>
-    <div class="card"><h2>${L('نظام الجدولة', 'Scheduling system')}</h2>${sched ? `<a class="btn" href="${esc(sched)}" target="_blank" rel="noopener">${LI('فتح الجدولة', 'Open scheduling')}</a>` : ''}</div></div>`;
+    ${sched ? `<div class="card"><h2>${L('نظام الجدولة', 'Scheduling system')}</h2><a class="btn" href="${esc(sched)}" target="_blank" rel="noopener">${LI('فتح الجدولة', 'Open scheduling')}</a></div>` : ''}</div>`;
 }
 
 /* ---------------- admin (GM) ---------------- */
