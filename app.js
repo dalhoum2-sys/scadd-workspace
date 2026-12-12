@@ -612,6 +612,7 @@ function viewClinical(v) {
 
 /* ---------------- admin (GM) ---------------- */
 async function viewAdmin(v, tab = 'staff') {
+  if (!isGM()) throw new Error('GM_ONLY');
   tab = tab || 'staff';
   const tabs = [['staff', 'الموظفون والحسابات', 'Staff and logins'], ['access', 'صلاحيات اللوحات', 'Dashboard access'], ['settings', 'الإعدادات', 'Settings'], ['audit', 'سجل التدقيق', 'Audit log']];
   v.innerHTML = `<div class="page-head"><div><h1>${L('الإدارة والصلاحيات', 'Admin and access')}</h1></div></div>
