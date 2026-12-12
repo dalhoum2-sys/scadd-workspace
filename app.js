@@ -1,0 +1,711 @@
+/* SCADD Workspace v0.1 — bilingual (Arabic first, English second) role-based staff system */
+'use strict';
+const CFG = window.SCADD_CONFIG;
+const sb = window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true, autoRefreshToken: true } });
+
+const S = { ctx: null, staff: [], depts: {}, roles: {}, forms: {}, user: null };
+const $ = (sel, el = document) => el.querySelector(sel);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const L = (ar, en) => `${esc(ar)}${en ? `<span class="en">${esc(en)}</span>` : ''}`;
+const LI = (ar, en) => `<span class="inline">${esc(ar)}${en ? `<span class="en">${esc(en)}</span>` : ''}</span>`;
+const today = () => new Date().toISOString().slice(0, 10);
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+const fmtDate = (d) => d ? String(d).slice(0, 10) : '—';
+const fmtDT = (d) => d ? new Date(d).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+const has = (...r) => (S.ctx?.roles || []).some((x) => r.includes(x));
+const isGM = () => has('GM');
+
+const STATUS = {
+  submitted: ['مرفوع', 'Submitted'], in_review: ['قيد المراجعة', 'In review'], returned: ['معاد للتعديل', 'Returned'],
+  approved: ['معتمد', 'Approved'], rejected: ['مرفوض', 'Rejected'], recorded: ['مسجل', 'Recorded'], closed: ['مغلق', 'Closed'], cancelled: ['ملغى', 'Cancelled'],
+};
+const DECISION = {
+  submit: ['رفع', 'Submitted'], approve: ['اعتماد', 'Approved'], review: ['مراجعة وتمرير', 'Reviewed'], record: ['تسجيل', 'Recorded'],
+  acknowledge: ['اطلاع', 'Acknowledged'], complete: ['إنجاز', 'Completed'], reject: ['رفض', 'Rejected'], return: ['إعادة للتعديل', 'Returned'],
+  comment: ['تعليق', 'Comment'], resubmit: ['إعادة رفع', 'Resubmitted'], cancel: ['إلغاء', 'Cancelled'], close: ['إغلاق', 'Closed'],
+};
+const ACTION_BTN = {
+  approve: ['اعتماد', 'Approve'], review: ['مراجعة وتمرير', 'Review and pass on'], record: ['تسجيل', 'Record'],
+  acknowledge: ['اطلعت', 'Acknowledge'], complete: ['تم الإنجاز', 'Mark complete'],
+};
+const CATS = {
+  hr: ['الموارد البشرية', 'HR'], admin: ['الطلبات الإدارية', 'Administration'], quality: ['السلامة والجودة', 'Safety & quality'],
+  ops: ['التشغيل اليومي', 'Daily operations'], family: ['الأسر', 'Families'], finance: ['المالية', 'Finance'], supervision: ['الإشراف والتطوير', 'Supervision & development'],
+};
+const badge = (st) => `<span class="badge b-${st}">${LI(...(STATUS[st] || [st, '']))}</span>`;
+const staffName = (id) => { const s = S.staff.find((x) => x.id === id); return s ? s.full_name_ar : '—'; };
+const staffNameEn = (id) => { const s = S.staff.find((x) => x.id === id); return s ? (s.full_name_en || '') : ''; };
+const roleName = (c) => S.roles[c] ? L(S.roles[c].name_ar, S.roles[c].name_en) : esc(c);
+const deptName = (c) => S.depts[c] ? L(S.depts[c].name_ar, S.depts[c].name_en) : esc(c || '—');
+
+function toast(msg, err = false) {
+  const t = $('#toast'); t.innerHTML = msg; t.className = 'toast' + (err ? ' err' : ''); t.hidden = false;
+  clearTimeout(t._h); t._h = setTimeout(() => (t.hidden = true), err ? 6000 : 3000);
+}
+const ERRORS = {
+  NOT_ALLOWED_TO_SUBMIT: ['لا تملك صلاحية رفع هذا النموذج', 'You cannot submit this form'],
+  NOT_YOUR_STEP: ['هذه الخطوة ليست لك', 'This step is not yours'],
+  COMMENT_REQUIRED: ['اكتب سببًا عند الرفض أو الإعادة', 'Add a reason when rejecting or returning'],
+  SUBJECT_REQUIRED: ['اختر الموظف', 'Choose the staff member'],
+  NOT_ALLOWED: ['غير مسموح', 'Not allowed'], GM_ONLY: ['للمدير العام فقط', 'GM only'],
+  CANNOT_VERIFY_SELF: ['لا يمكنك التحقق من بندك بنفسك', 'You cannot verify your own item'],
+  NO_STAFF_PROFILE: ['حسابك غير مربوط بملف موظف', 'Your login is not linked to a staff profile'],
+};
+function errMsg(e) {
+  const m = (e && (e.message || e.error || e)) + '';
+  for (const k in ERRORS) if (m.includes(k)) return `${ERRORS[k][0]} · ${ERRORS[k][1]}`;
+  return esc(m);
+}
+async function rpc(fn, args) { const { data, error } = await sb.rpc(fn, args); if (error) throw error; return data; }
+
+/* ---------------- boot & auth ---------------- */
+async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return renderLogin();
+  S.user = session.user;
+  if (S.user.user_metadata?.must_change_password) return renderChangePassword(true);
+  try {
+    const [ctx, staff, depts, roles, forms] = await Promise.all([
+      rpc('my_context'),
+      sb.from('staff').select('id,code,full_name_ar,full_name_en,role_code,extra_roles,dept_code,supervisor_id,job_title_ar,job_title_en,status').order('full_name_ar'),
+      sb.from('departments').select('*').order('sort'),
+      sb.from('roles').select('*').order('sort'),
+      sb.from('form_defs').select('*').eq('active', true).order('sort'),
+    ]);
+    S.ctx = ctx;
+    if (!ctx.staff) return renderNoProfile();
+    S.staff = staff.data || [];
+    (depts.data || []).forEach((d) => (S.depts[d.code] = d));
+    (roles.data || []).forEach((r) => (S.roles[r.code] = r));
+    (forms.data || []).forEach((f) => (S.forms[f.code] = f));
+  } catch (e) { return renderFatal(e); }
+  window.addEventListener('hashchange', route);
+  route();
+}
+sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') location.reload(); });
+
+function renderLogin() {
+  $('#app').innerHTML = `<div class="login"><div class="card">
+    <h1>${L('مساحة عمل سكاد', 'SCADD Workspace')}</h1>
+    <p class="sub">${L('سكاد للعلاج السلوكي', 'SCADD Behavioral Therapy')}</p>
+    <form id="lf" class="form">
+      <div class="field"><label class="lbl">${L('البريد الإلكتروني', 'Email')}</label><input type="email" id="le" required autocomplete="username" class="ltr"></div>
+      <div class="field"><label class="lbl">${L('كلمة المرور', 'Password')}</label><input type="password" id="lp" required autocomplete="current-password" class="ltr"></div>
+      <button class="btn primary" type="submit">${LI('دخول', 'Sign in')}</button>
+      <p class="sub">${L('نسيت كلمة المرور؟ اطلب من المدير العام إعادة تعيينها.', 'Forgot your password? Ask the GM to reset it.')}</p>
+    </form></div></div>`;
+  $('#lf').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const { error } = await sb.auth.signInWithPassword({ email: $('#le').value.trim(), password: $('#lp').value });
+    if (error) return toast(`${L('تعذر الدخول', 'Sign-in failed')}: ${esc(error.message)}`, true);
+    location.hash = '#/home'; location.reload();
+  };
+}
+function renderChangePassword(forced) {
+  const html = `<div class="${forced ? 'login' : ''}"><div class="card" style="max-width:420px;margin:auto">
+    <h2>${L('تعيين كلمة مرور جديدة', 'Set a new password')}</h2>
+    ${forced ? `<p class="sub">${L('هذا أول دخول لك. اختر كلمة مرور خاصة بك.', 'This is your first sign-in. Choose your own password.')}</p>` : ''}
+    <form id="pf" class="form">
+      <div class="field"><label class="lbl">${L('كلمة المرور الجديدة (8 أحرف على الأقل)', 'New password (at least 8 characters)')}</label><input type="password" id="p1" minlength="8" required class="ltr"></div>
+      <div class="field"><label class="lbl">${L('تأكيدها', 'Confirm')}</label><input type="password" id="p2" minlength="8" required class="ltr"></div>
+      <button class="btn primary">${LI('حفظ', 'Save')}</button>
+    </form></div></div>`;
+  if (forced) $('#app').innerHTML = html; else $('#view').innerHTML = html;
+  $('#pf').onsubmit = async (ev) => {
+    ev.preventDefault();
+    if ($('#p1').value !== $('#p2').value) return toast(L('كلمتا المرور غير متطابقتين', 'Passwords do not match'), true);
+    const { error } = await sb.auth.updateUser({ password: $('#p1').value, data: { must_change_password: false } });
+    if (error) return toast(esc(error.message), true);
+    toast(L('تم الحفظ', 'Saved')); setTimeout(() => { location.hash = '#/home'; location.reload(); }, 800);
+  };
+}
+function renderNoProfile() {
+  $('#app').innerHTML = `<div class="login"><div class="card"><h2>${L('حسابك غير مربوط بملف موظف', 'Your login is not linked to a staff profile')}</h2>
+  <p>${L('تواصل مع المدير العام.', 'Please contact the GM.')}</p><button class="btn" id="lo">${LI('خروج', 'Sign out')}</button></div></div>`;
+  $('#lo').onclick = () => sb.auth.signOut();
+}
+function renderFatal(e) { $('#app').innerHTML = `<div class="card" style="margin:30px">${L('حدث خطأ', 'Something went wrong')}: ${errMsg(e)}</div>`; }
+
+/* ---------------- shell ---------------- */
+function navItems() {
+  const c = S.ctx; const items = [
+    ['home', 'لوحتي وتطوري', 'My dashboard'],
+    ['forms', 'النماذج والطلبات', 'Forms & requests'],
+    ['mine', 'طلباتي', 'My requests'],
+    ['inbox', 'بانتظار إجرائي', 'Waiting for me', c.inbox],
+    ['records', 'السجلات', 'Records'],
+  ];
+  const clinRoles = ['BT', 'ST', 'TT', 'TE', 'BA', 'QS', 'SL', 'OT', 'IH', 'IS', 'PD'];
+  if (has(...clinRoles)) items.push(['clinical', 'نظام بيانات الجلسات', 'Session data system']);
+  if (c.is_supervisor) items.push(['team', 'فريقي', 'My team']);
+  if (c.kpi_collector) items.push(['kpi', 'إدخال المؤشرات', 'KPI entry']);
+  if (has('OP', 'PD', 'GM', 'AD', 'BA', 'QS', 'SL', 'OT', 'IH')) items.push(['absences', 'الغياب والتغطية', 'Absences & cover']);
+  if ((c.dashboards || []).length) items.push(['dash', 'لوحات الإدارة', 'Management dashboards']);
+  items.push(['library', 'المكتبة والإعلانات', 'Library & notices']);
+  if (isGM()) items.push(['admin', 'الإدارة والصلاحيات', 'Admin & access']);
+  return items;
+}
+function renderShell(active) {
+  const me = S.ctx.staff;
+  $('#app').innerHTML = `<div class="topbar"><b>${L('مساحة عمل سكاد', 'SCADD Workspace')}</b><button id="mb">☰</button></div>
+  <div class="shell"><aside class="side" id="side">
+    <div class="brand">${L('مساحة عمل سكاد', 'SCADD Workspace')}</div>
+    ${navItems().map(([k, a, e, n]) => `<a class="nav ${k === active ? 'active' : ''}" href="#/${k}"><span>${L(a, e)}</span>${n ? `<span class="count">${n}</span>` : ''}</a>`).join('')}
+    <div class="who">${L(me.name_ar, me.name_en)}<div>${roleName(me.role)}</div>
+      ${me.status === 'trial' ? `<div class="badge b-returned" style="margin-top:6px">${LI('فترة تجربة', 'Probation')}</div>` : ''}
+      <div class="row" style="margin-top:8px"><a class="btn small" href="#/password">${LI('كلمة المرور', 'Password')}</a><button class="btn small" id="lo">${LI('خروج', 'Sign out')}</button></div>
+      <div class="sub" style="margin-top:8px">${esc(CFG.version)}</div></div>
+  </aside><main class="main" id="view"><div class="boot">…</div></main></div>`;
+  $('#lo').onclick = () => sb.auth.signOut();
+  $('#mb').onclick = () => $('#side').classList.toggle('open');
+}
+async function route() {
+  const [, page, arg, arg2] = (location.hash || '#/home').split('/');
+  renderShell(page || 'home');
+  const v = $('#view');
+  try {
+    switch (page) {
+      case 'forms': return await (arg ? viewNewForm(v, arg) : viewForms(v));
+      case 'mine': return await viewList(v, 'mine');
+      case 'inbox': return await viewList(v, 'inbox');
+      case 'records': return await viewList(v, 'records', arg);
+      case 'sub': return await viewSubmission(v, arg);
+      case 'team': return await viewTeam(v);
+      case 'person': return await viewPerson(v, arg);
+      case 'kpi': return await viewKpi(v);
+      case 'absences': return await viewAbsences(v);
+      case 'dash': return await viewDash(v, arg);
+      case 'library': return await viewLibrary(v);
+      case 'clinical': return await viewClinical(v);
+      case 'admin': return await viewAdmin(v, arg, arg2);
+      case 'password': return await renderChangePassword(false);
+      default: return await viewPerson(v, null);
+    }
+  } catch (e) { if (!v.isConnected) return; v.innerHTML = `<div class="card">${L('حدث خطأ', 'Something went wrong')}: ${errMsg(e)}</div>`; }
+}
+
+/* ---------------- personal development dashboard ---------------- */
+async function viewPerson(v, sid) {
+  const d = await rpc('person_dashboard', sid ? { sid } : {});
+  const p = d.profile; const self = !sid || sid === S.ctx.staff.id;
+  const onb = d.onboarding || []; const done = onb.filter((o) => o.done_at).length; const ver = onb.filter((o) => o.verified_at).length;
+  const req = d.requests || {}; const open = (req.submitted || 0) + (req.in_review || 0) + (req.returned || 0);
+  const ann = self ? ((await sb.from('announcements').select('*').order('created_at', { ascending: false }).limit(3)).data || []) : [];
+  const trial = p.status === 'trial';
+  const hr = new Date().getHours();
+  const greet = hr < 12 ? ['صباح الخير', 'Good morning'] : hr < 18 ? ['مساء الخير', 'Good afternoon'] : ['مساء الخير', 'Good evening'];
+  const firstAr = (p.name_ar || '').split(' ')[0], firstEn = (p.name_en || '').split(' ')[0];
+  const inboxN = S.ctx.inbox || 0; const onbLeft = onb.length - done;
+  const overview = self ? `<div class="overview">
+    <a class="ov" href="#/inbox"><span class="ic blue">✓</span><span><b>${inboxN}</b>${L('بانتظار إجرائي', 'waiting for my action')}</span></a>
+    <a class="ov" href="#/mine"><span class="ic teal">⇄</span><span><b>${open}</b>${L('طلبات مفتوحة لي', 'my open requests')}</span></a>
+    ${onb.length ? `<a class="ov" href="javascript:void 0" onclick="document.getElementById('onb').scrollIntoView({behavior:'smooth'})"><span class="ic amber">◔</span><span><b>${onbLeft}</b>${L('بنود تهيئة متبقية', 'onboarding items left')}</span></a>` : ''}
+    <a class="ov" href="#/forms"><span class="ic violet">＋</span><span><b>${L('نموذج جديد', 'New form')}</b>${L('إجازة، طلب، ملاحظة…', 'leave, request, note…')}</span></a>
+  </div>` : '';
+  v.innerHTML = `
+  <div class="page-head"><div>${self ? `<p class="hello">${esc(greet[0])}، ${esc(firstAr)}</p><div class="sub ltr" style="text-align:right">${esc(greet[1])}, ${esc(firstEn)} · ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>` : `<h1>${L(p.name_ar, p.name_en)}</h1>`}
+    <div class="sub">${L(p.job_title_ar || '', p.job_title_en || '')} · ${deptName(p.dept)}${p.supervisor ? ` · ${LI('المشرف', 'Supervisor')}: ${esc(p.supervisor.ar)}` : ''}</div></div>
+    ${self ? `<div class="row"><a class="btn primary" href="#/forms">${LI('نموذج جديد', 'New form')}</a></div>` : `<a class="btn" href="#/team">${LI('رجوع للفريق', 'Back to team')}</a>`}</div>
+  ${overview}
+  ${ann.map((a) => `<div class="note"><b>${esc(a.title_ar)}</b>${a.title_en ? ` <span class="ltr">· ${esc(a.title_en)}</span>` : ''}<div>${esc(a.body_ar || '')}</div>${a.body_en ? `<div class="ltr">${esc(a.body_en)}</div>` : ''}</div>`).join('')}
+  <div class="grid g4">
+    <div class="tile"><div class="l">${L('الحالة الوظيفية', 'Employment status')}</div><div class="v">${trial ? LI('تجربة', 'Probation') : LI('مثبت', 'Confirmed')}</div>
+      ${trial && p.days_left != null ? `<div class="n">${L(`متبقٍ ${p.days_left} يومًا`, `${p.days_left} days left`)}</div>` : ''}</div>
+    <div class="tile"><div class="l">${L('خطة التهيئة', 'Onboarding plan')}</div><div class="v">${onb.length ? Math.round(100 * done / onb.length) + '%' : '—'}</div>
+      <div class="n">${L(`${done} من ${onb.length} منجز، ${ver} متحقق`, `${done} of ${onb.length} done, ${ver} verified`)}</div></div>
+    <div class="tile"><div class="l">${L('التغذية الراجعة المستلمة', 'Feedback received')}</div><div class="v">${(d.feedback || []).length}</div>
+      <div class="n">${d.feedback?.[0] ? L('آخرها ' + fmtDate(d.feedback[0].date), 'latest ' + fmtDate(d.feedback[0].date)) : L('لا يوجد بعد', 'none yet')}</div></div>
+    <div class="tile"><div class="l">${L('طلبات مفتوحة', 'Open requests')}</div><div class="v">${open}</div><div class="n"><a href="#/mine">${LI('عرض', 'View')}</a></div></div>
+  </div>
+
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><div class="row"><h2>${L('أهداف التطوير', 'Development goals')}</h2><span class="spacer"></span><button class="btn small" id="addGoal">${LI('هدف جديد', 'New goal')}</button></div>
+      ${(d.goals || []).length ? `<div class="tbl"><table><tr><th>${L('الهدف', 'Goal')}</th><th>${L('الموعد', 'Due')}</th><th>${L('الحالة', 'Status')}</th></tr>
+        ${d.goals.map((g) => `<tr class="click" data-goal="${g.id}"><td>${esc(g.title)}${g.progress_note ? `<div class="sub">${esc(g.progress_note)}</div>` : ''}</td><td>${fmtDate(g.due_date)}</td><td>${goalBadge(g.status)}</td></tr>`).join('')}</table></div>`
+      : `<div class="empty">${L('لم تحدد أهداف بعد. حدد 3 أهداف مع مشرفك خلال أول أسبوعين.', 'No goals yet. Set 3 goals with your supervisor in the first two weeks.')}</div>`}
+    </div>
+    <div class="card" id="onb"><h2>${L('خطة التهيئة وفترة التجربة', 'Onboarding and probation plan')}</h2>
+      ${onb.length ? `<div class="progress"><div style="width:${Math.round(100 * done / onb.length)}%"></div></div>
+      <div class="tbl" style="margin-top:8px;max-height:360px"><table>${onb.map((o) => `<tr><td>${L(o.item_ar, o.item_en)}<div class="sub">${LI('المسؤول', 'Owner')}: ${esc(o.owner_role)} · ${LI('الموعد', 'Due')}: ${fmtDate(o.due_date)}</div></td>
+        <td style="white-space:nowrap">${o.verified_at ? `<span class="badge b-approved">${LI('متحقق', 'Verified')}</span>` : o.done_at ? `<span class="badge b-in_review">${LI('منجز', 'Done')}</span>` : (o.due_date < today() ? `<span class="badge b-rejected">${LI('متأخر', 'Overdue')}</span>` : '')}
+          <div class="row" style="margin-top:4px">${!o.done_at ? `<button class="btn small" data-onb="${o.id}" data-what="done">${LI('تم', 'Done')}</button>` : ''}
+          ${!self && !o.verified_at ? `<button class="btn small ok" data-onb="${o.id}" data-what="verify">${LI('تحقق', 'Verify')}</button>` : ''}</div></td></tr>`).join('')}</table></div>`
+      : `<div class="empty">${L('لا توجد خطة تهيئة (الموظف مثبت).', 'No onboarding plan (confirmed staff).')}</div>`}
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:14px"><h2>${L('مؤشرات أدائي', 'My performance indicators')}</h2>
+    <div class="note">${L('المؤشرات للتطوير والتغذية الراجعة. لا مستهدفات ولا مساءلة قبل خط أساس 30 يومًا واعتماد المدير العام. المؤشرات العيادية تأتي من نظام بيانات الجلسات.', 'Indicators are for development and feedback. No targets or accountability before a 30-day baseline and GM approval. Clinical indicators come from the session data system.')}</div>
+    ${(d.kpis || []).length ? `<div class="grid g3">${d.kpis.map(kpiTile).join('')}</div>` : `<div class="empty">${L('لا مؤشرات فردية لهذا الدور.', 'No individual indicators for this role.')}</div>`}
+  </div>
+
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h2>${L('السلوكيات الوظيفية المتوقعة', 'Expected job behaviours')}</h2>
+      ${(d.behaviours || []).length ? `<ul style="margin:0;padding-inline-start:18px">${d.behaviours.map((b) => `<li style="margin-bottom:8px">${L(b.text_ar, b.text_en)} ${b.clinical_owned ? `<span class="badge b-clin">${LI('عيادي', 'Clinical')}</span>` : ''}<div class="sub">${esc(b.measure_ar || '')}</div></li>`).join('')}</ul>` : `<div class="empty">—</div>`}
+    </div>
+    <div class="card"><h2>${L('التغذية الراجعة الإشرافية', 'Supervisory feedback')}</h2>
+      ${(d.feedback || []).length ? d.feedback.map((f) => `<div class="card tight" style="margin-bottom:8px"><div class="row"><b>${fmtDate(f.date)}</b> · ${esc(f.by_ar)} <span class="spacer"></span>${badge(f.status)} <a href="#/sub/${f.id}">${esc(f.ref)}</a></div>
+        <div style="margin-top:6px"><b>${LI('ما تم بصورة صحيحة', 'Done well')}:</b> ${esc(f.data.well)}</div><div><b>${LI('ما يحتاج تعديل', 'To change')}:</b> ${esc(f.data.change)}</div>
+        <div class="sub">${LI('الهدف التالي', 'Next goal')}: ${esc(f.data.next_goal)} · ${fmtDate(f.data.next_date)}</div></div>`).join('')
+      : `<div class="empty">${L('لا توجد تغذية راجعة بعد.', 'No feedback yet.')}</div>`}
+    </div>
+  </div>`;
+  $('#addGoal').onclick = () => goalModal(null, p.id, () => route());
+  v.querySelectorAll('[data-goal]').forEach((tr) => tr.onclick = () => goalModal(d.goals.find((g) => g.id === tr.dataset.goal), p.id, () => route()));
+  v.querySelectorAll('[data-onb]').forEach((b) => b.onclick = async () => {
+    try { await rpc('onboarding_mark', { p_id: b.dataset.onb, p_what: b.dataset.what }); toast(L('تم', 'Done')); route(); } catch (e) { toast(errMsg(e), true); }
+  });
+}
+function goalBadge(s) {
+  const m = { open: ['مفتوح', 'Open', 'submitted'], in_progress: ['قيد التنفيذ', 'In progress', 'in_review'], done: ['منجز', 'Done', 'approved'], dropped: ['ملغى', 'Dropped', 'cancelled'] }[s] || [s, '', ''];
+  return `<span class="badge b-${m[2]}">${LI(m[0], m[1])}</span>`;
+}
+function kpiTile(k) {
+  const vals = k.values || []; const last = vals[vals.length - 1];
+  const max = Math.max(100, ...vals.map((x) => x.v || 0));
+  return `<div class="tile"><div class="row"><span class="badge">${esc(k.code)}</span>${k.clinical_owned ? `<span class="badge b-clin">${LI('عيادي', 'Clinical')}</span>` : ''}</div>
+    <div style="margin-top:6px">${L(k.name_ar, k.name_en)}</div>
+    <div class="v">${last && last.v != null ? last.v + '%' : '—'}</div>
+    <div class="n">${last ? `${LI('الفترة', 'Period')}: ${fmtDate(last.p)} · ${last.n ?? '—'}/${last.d ?? '—'}` : L('بانتظار خط الأساس', 'Awaiting baseline')}${k.target != null ? ` · ${LI('المستهدف', 'Target')} ${k.target}%` : ''}</div>
+    ${vals.length > 1 ? `<div class="spark">${vals.slice(-12).map((x) => `<span style="height:${Math.max(4, 100 * (x.v || 0) / max)}%"></span>`).join('')}</div>` : ''}
+    <div class="n">${esc(k.period || '')}</div></div>`;
+}
+function goalModal(g, staffId, done) {
+  const beh = S._beh;
+  modal(`<h2>${g ? L('تعديل هدف', 'Edit goal') : L('هدف تطوير جديد', 'New development goal')}</h2>
+   <form id="gf" class="form">
+     <div class="field"><label class="lbl">${L('الهدف (سلوك محدد قابل للقياس)', 'Goal (specific, measurable behaviour)')}</label><input type="text" id="gt" required value="${esc(g?.title || '')}"></div>
+     <div class="field"><label class="lbl">${L('التفاصيل وخطة التنفيذ', 'Details and plan')}</label><textarea id="gd">${esc(g?.detail || '')}</textarea></div>
+     <div class="grid g2"><div class="field"><label class="lbl">${L('الموعد', 'Due date')}</label><input type="date" id="gdue" value="${esc(g?.due_date || '')}"></div>
+     <div class="field"><label class="lbl">${L('الحالة', 'Status')}</label><select id="gs">${['open', 'in_progress', 'done', 'dropped'].map((s) => `<option value="${s}" ${g?.status === s ? 'selected' : ''}>${{ open: 'مفتوح · Open', in_progress: 'قيد التنفيذ · In progress', done: 'منجز · Done', dropped: 'ملغى · Dropped' }[s]}</option>`).join('')}</select></div></div>
+     <div class="field"><label class="lbl">${L('ملاحظة التقدم', 'Progress note')}</label><textarea id="gp">${esc(g?.progress_note || '')}</textarea></div>
+     <div class="row"><button class="btn primary">${LI('حفظ', 'Save')}</button><button type="button" class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div>
+   </form>`);
+  $('#gf').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const row = { title: $('#gt').value.trim(), detail: $('#gd').value || null, due_date: $('#gdue').value || null, status: $('#gs').value, progress_note: $('#gp').value || null };
+    const q = g ? sb.from('dev_goals').update(row).eq('id', g.id) : sb.from('dev_goals').insert({ ...row, staff_id: staffId, created_by: S.ctx.staff.id });
+    const { error } = await q; if (error) return toast(errMsg(error), true);
+    closeModal(); toast(L('تم الحفظ', 'Saved')); done();
+  };
+}
+function modal(html) {
+  closeModal();
+  const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'mbg';
+  bg.innerHTML = `<div class="modal">${html}</div>`; document.body.appendChild(bg);
+  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-close]')) closeModal(); });
+}
+function closeModal() { const m = $('#mbg'); if (m) m.remove(); }
+
+/* ---------------- forms ---------------- */
+function canSubmit(f) { return f.submit_roles.includes('ALL') || has(...f.submit_roles); }
+function viewForms(v) {
+  const list = Object.values(S.forms).filter(canSubmit);
+  const cats = Object.keys(CATS).filter((c) => list.some((f) => f.category === c));
+  v.innerHTML = `<div class="page-head"><div><h1>${L('النماذج والطلبات', 'Forms and requests')}</h1>
+    <div class="sub">${L('اختر النموذج. يمر كل طلب بمسار الاعتماد المحدد له وتصلك حالته هنا.', 'Pick a form. Each request follows its approval route and you can track it here.')}</div></div></div>
+    ${cats.map((c) => `<h2 style="margin-top:18px">${L(...CATS[c])}</h2><div class="grid g3">${list.filter((f) => f.category === c).map((f) => `
+      <a class="card" style="text-decoration:none;color:inherit" href="#/forms/${f.code}"><div class="row"><span class="badge">${esc(f.code)}</span>${f.restricted ? `<span class="badge b-returned">${LI('سري', 'Confidential')}</span>` : ''}</div>
+      <h3 style="margin-top:6px">${L(f.title_ar, f.title_en)}</h3>
+      <div class="sub">${f.route.length ? f.route.map((s) => esc(s.label_en.split(':')[0])).join(' → ') : L('يسجل مباشرة', 'Recorded directly')}</div></a>`).join('')}</div>`).join('')}`;
+}
+function fieldHtml(f, val) {
+  const id = 'f_' + f.key; const req = f.required ? ' required' : '';
+  const lab = `<label class="lbl" for="${id}">${L(f.label_ar, f.label_en)}${f.required ? ' <span class="req">*</span>' : ''}</label>`;
+  const vv = val ?? '';
+  switch (f.type) {
+    case 'textarea': return `<div class="field">${lab}<textarea id="${id}" name="${f.key}"${req}>${esc(vv)}</textarea></div>`;
+    case 'date': case 'time': case 'number': case 'text':
+      return `<div class="field">${lab}<input type="${f.type}" id="${id}" name="${f.key}" value="${esc(vv)}"${f.type === 'number' ? ' step="any"' : ''}${req}></div>`;
+    case 'select': return `<div class="field">${lab}<select id="${id}" name="${f.key}"${req}><option value="">—</option>${f.options.map((o) => `<option value="${esc(o.v)}" ${vv === o.v ? 'selected' : ''}>${esc(o.ar)} · ${esc(o.en)}</option>`).join('')}</select></div>`;
+    case 'multiselect': return `<div class="field">${lab}<div class="choice" data-multi="${f.key}">${f.options.map((o) => `<label class="${(vv || []).includes(o.v) ? 'on' : ''}"><input type="checkbox" value="${esc(o.v)}" ${(vv || []).includes(o.v) ? 'checked' : ''}>${LI(o.ar, o.en)}</label>`).join('')}</div></div>`;
+    case 'bool': return `<div class="field">${lab}<div class="choice" data-bool="${f.key}">${[['true', 'نعم', 'Yes'], ['false', 'لا', 'No']].map(([x, a, e]) => `<label class="${String(vv) === x ? 'on' : ''}"><input type="radio" name="${f.key}" value="${x}" ${String(vv) === x ? 'checked' : ''}${req}>${LI(a, e)}</label>`).join('')}</div></div>`;
+    case 'rating5': return `<div class="field">${lab}<div class="rating" data-rating="${f.key}">${[5, 4, 3, 2, 1].map((n) => `<label class="${String(vv) === String(n) ? 'on' : ''}"><input type="radio" name="${f.key}" value="${n}" ${String(vv) === String(n) ? 'checked' : ''}${req}>${n}</label>`).join('')}</div></div>`;
+    case 'staff': return `<div class="field">${lab}<select id="${id}" name="${f.key}"${req}><option value="">—</option>${S.staff.filter((s) => s.status !== 'left').map((s) => `<option value="${s.id}" ${vv === s.id ? 'selected' : ''}>${esc(s.full_name_ar)}${s.full_name_en ? ' · ' + esc(s.full_name_en) : ''}</option>`).join('')}</select></div>`;
+    case 'checklist': return `<div class="field">${lab}<div class="checklist" data-check="${f.key}">${f.items.map((it) => `<div class="item"><span>${L(it.ar, it.en)}</span><span class="opts">${[['ok', '✓'], ['no', '✗'], ['na', 'N/A']].map(([x, t]) => `<label class="${x} ${(vv || {})[it.v] === x ? 'on' : ''}"><input type="radio" name="${f.key}_${it.v}" value="${x}" ${(vv || {})[it.v] === x ? 'checked' : ''}>${t}</label>`).join('')}</span></div>`).join('')}</div></div>`;
+  }
+  return '';
+}
+function wireChoices(root) {
+  root.querySelectorAll('.choice input, .rating input, .checklist input').forEach((i) => i.addEventListener('change', () => {
+    const grp = i.type === 'radio' ? root.querySelectorAll(`input[name="${i.name}"]`) : [i];
+    grp.forEach((x) => x.parentElement.classList.toggle('on', x.checked));
+  }));
+}
+function readForm(root, def) {
+  const data = {}; const missing = [];
+  for (const f of def.fields) {
+    let val;
+    if (f.type === 'multiselect') val = [...root.querySelectorAll(`[data-multi="${f.key}"] input:checked`)].map((x) => x.value);
+    else if (f.type === 'bool') { const c = root.querySelector(`[data-bool="${f.key}"] input:checked`); val = c ? c.value === 'true' : null; }
+    else if (f.type === 'rating5') { const c = root.querySelector(`[data-rating="${f.key}"] input:checked`); val = c ? Number(c.value) : null; }
+    else if (f.type === 'checklist') { val = {}; f.items.forEach((it) => { const c = root.querySelector(`input[name="${f.key}_${it.v}"]:checked`); if (c) val[it.v] = c.value; }); if (!Object.keys(val).length) val = null; }
+    else { const el = root.querySelector(`[name="${f.key}"]`); val = el ? el.value.trim() : ''; if (f.type === 'number' && val !== '') val = Number(val); if (val === '') val = null; }
+    if (f.required && (val == null || (Array.isArray(val) && !val.length))) missing.push(f.label_ar);
+    if (f.type === 'checklist' && f.required && val && Object.keys(val).length < f.items.length) missing.push(f.label_ar);
+    if (val != null) data[f.key] = val;
+  }
+  return { data, missing };
+}
+function routeSteps(def, step, status) {
+  if (!def.route.length) return `<div class="sub">${L('يسجل مباشرة دون مسار اعتماد', 'Recorded directly, no approval route')}</div>`;
+  return `<div class="steps">${def.route.map((s, i) => `<span class="step ${step > i || ['approved', 'closed'].includes(status) ? 'done' : (step === i && ['submitted', 'in_review'].includes(status) ? 'now' : '')}">${i + 1}. ${L(s.label_ar, s.label_en)}</span>`).join('')}</div>`;
+}
+function viewNewForm(v, code, existing) {
+  const def = S.forms[code]; if (!def) { v.innerHTML = `<div class="card">${L('النموذج غير موجود', 'Form not found')}</div>`; return; }
+  const init = existing?.data || (def.fields.some((f) => f.key === 'date') ? { date: today() } : {});
+  v.innerHTML = `<div class="page-head"><div><div class="row"><span class="badge">${esc(def.code)}</span>${def.master_ref ? `<span class="sub">${esc(def.master_ref)}</span>` : ''}</div>
+    <h1>${L(def.title_ar, def.title_en)}</h1></div><a class="btn" href="#/forms">${LI('رجوع', 'Back')}</a></div>
+    ${def.desc_ar ? `<div class="note ${def.restricted ? 'warn' : ''}">${L(def.desc_ar, def.desc_en)}</div>` : ''}
+    <div class="card"><h3>${L('مسار الاعتماد', 'Approval route')}</h3>${routeSteps(def, -1, '')}</div>
+    <form class="card form" id="nf" style="margin-top:14px">${def.fields.map((f) => fieldHtml(f, init[f.key])).join('')}
+      <div class="row"><button class="btn primary" type="submit">${existing ? LI('إعادة الرفع', 'Resubmit') : LI('رفع', 'Submit')}</button><a class="btn" href="#/forms">${LI('إلغاء', 'Cancel')}</a></div></form>`;
+  const root = $('#nf'); wireChoices(root);
+  root.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const { data, missing } = readForm(root, def);
+    if (missing.length) return toast(`${L('حقول مطلوبة', 'Required fields')}: ${missing.map(esc).join('، ')}`, true);
+    const btn = root.querySelector('button[type=submit]'); btn.disabled = true;
+    try {
+      const s = existing ? await rpc('resubmit', { p_id: existing.id, p_data: data }) : await rpc('submit_form', { p_form: code, p_data: data });
+      toast(`${L('تم الرفع', 'Submitted')} · ${esc(s.ref_no)}`); location.hash = '#/sub/' + s.id;
+    } catch (e) { btn.disabled = false; toast(errMsg(e), true); }
+  };
+}
+
+/* ---------------- lists ---------------- */
+async function viewList(v, mode, formFilter) {
+  let rows; const me = S.ctx.staff.id;
+  if (mode === 'inbox') rows = await rpc('my_inbox');
+  else {
+    let q = sb.from('submissions').select('*').order('created_at', { ascending: false }).limit(300);
+    if (mode === 'mine') q = q.eq('submitted_by', me);
+    else { q = q.neq('submitted_by', me); if (formFilter) q = q.eq('form_code', formFilter); }
+    const { data, error } = await q; if (error) throw error; rows = data;
+  }
+  const title = { mine: ['طلباتي', 'My requests'], inbox: ['بانتظار إجرائي', 'Waiting for my action'], records: ['السجلات المتاحة لي', 'Records I can see'] }[mode];
+  const formsSeen = mode === 'records' ? Object.values(S.forms) : [];
+  v.innerHTML = `<div class="page-head"><div><h1>${L(...title)}</h1>
+    <div class="sub">${mode === 'records' ? L('سجلات الآخرين التي يسمح دورك بالاطلاع عليها.', 'Other people\'s records your role is allowed to see.') : mode === 'inbox' ? L('الطلبات التي تنتظر قرارك أو إجراءك الآن.', 'Requests waiting for your decision or action now.') : ''}</div></div>
+    ${mode === 'records' ? `<select id="ff" style="max-width:320px"><option value="">${esc('كل النماذج · All forms')}</option>${formsSeen.map((f) => `<option value="${f.code}" ${formFilter === f.code ? 'selected' : ''}>${esc(f.code)} · ${esc(f.title_ar)}</option>`).join('')}</select>` : ''}</div>
+    ${rows.length ? `<div class="tbl"><table><tr><th>${L('المرجع', 'Ref')}</th><th>${L('النموذج', 'Form')}</th>${mode !== 'mine' ? `<th>${L('مقدم الطلب', 'From')}</th>` : ''}<th>${L('التاريخ', 'Date')}</th><th>${L('الحالة', 'Status')}</th><th>${L('الخطوة الحالية', 'Current step')}</th></tr>
+      ${rows.map((r) => { const f = S.forms[r.form_code] || { route: [], title_ar: r.form_code, title_en: '' }; const st = f.route[r.step];
+        return `<tr class="click" data-id="${r.id}"><td class="ltr">${esc(r.ref_no)}</td><td>${L(f.title_ar, f.title_en)}</td>${mode !== 'mine' ? `<td>${L(staffName(r.submitted_by), staffNameEn(r.submitted_by))}</td>` : ''}
+        <td>${fmtDate(r.record_date)}</td><td>${badge(r.status)}</td><td>${st && ['submitted', 'in_review'].includes(r.status) ? L(st.label_ar, st.label_en) : '—'}</td></tr>`; }).join('')}</table></div>`
+    : `<div class="empty">${L('لا يوجد شيء هنا.', 'Nothing here.')}</div>`}`;
+  v.querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = () => (location.hash = '#/sub/' + tr.dataset.id));
+  const ff = $('#ff'); if (ff) ff.onchange = () => (location.hash = '#/records/' + ff.value);
+}
+
+/* ---------------- submission detail ---------------- */
+function showVal(f, val) {
+  if (val == null || val === '') return '—';
+  switch (f.type) {
+    case 'select': { const o = f.options.find((x) => x.v === val); return o ? L(o.ar, o.en) : esc(val); }
+    case 'multiselect': return (val || []).map((x) => { const o = f.options.find((y) => y.v === x); return o ? LI(o.ar, o.en) : esc(x); }).join('، ');
+    case 'bool': return val ? LI('نعم', 'Yes') : LI('لا', 'No');
+    case 'staff': return L(staffName(val), staffNameEn(val));
+    case 'rating5': return `${esc(val)} / 5`;
+    case 'checklist': return `<ul style="margin:0;padding-inline-start:16px">${f.items.map((it) => `<li>${esc(it.ar)} <span class="en" style="display:inline">${esc(it.en)}</span>: <b>${{ ok: '✓', no: '✗', na: 'N/A' }[val[it.v]] || '—'}</b></li>`).join('')}</ul>`;
+    case 'textarea': return esc(val).replace(/\n/g, '<br>');
+  }
+  return esc(val);
+}
+async function viewSubmission(v, id) {
+  const [{ data: s, error }, { data: acts }, canAct] = await Promise.all([
+    sb.from('submissions').select('*').eq('id', id).maybeSingle(),
+    sb.from('submission_actions').select('*').eq('submission_id', id).order('created_at'),
+    rpc('can_act_id', { p_id: id }),
+  ]);
+  if (error) throw error;
+  if (!s) { v.innerHTML = `<div class="card">${L('غير موجود أو لا تملك صلاحية الاطلاع', 'Not found or not visible to you')}</div>`; return; }
+  const def = S.forms[s.form_code]; const st = def.route[s.step]; const mine = s.submitted_by === S.ctx.staff.id;
+  if (mine && s.status === 'returned' && location.hash.endsWith('/edit')) return viewNewForm(v, s.form_code, s);
+  const canReject = st && ['approve', 'review'].includes(st.action);
+  v.innerHTML = `<div class="page-head"><div><div class="row"><span class="badge ltr">${esc(s.ref_no)}</span>${badge(s.status)}</div>
+    <h1>${L(def.title_ar, def.title_en)}</h1>
+    <div class="sub">${LI('مقدم الطلب', 'Submitted by')}: ${esc(staffName(s.submitted_by))} · ${fmtDT(s.created_at)}${s.subject_staff ? ` · ${LI('الموظف المعني', 'About')}: ${esc(staffName(s.subject_staff))}` : ''}</div></div>
+    <div class="row no-print"><button class="btn" onclick="window.print()">${LI('طباعة', 'Print')}</button><a class="btn" href="javascript:history.back()">${LI('رجوع', 'Back')}</a></div></div>
+    <div class="card"><h3>${L('مسار الاعتماد', 'Approval route')}</h3>${routeSteps(def, s.step, s.status)}</div>
+    ${canAct ? `<div class="card no-print" style="margin-top:14px;border-color:#b9cdf2;background:#f6f9ff"><h3>${L('إجراؤك مطلوب', 'Your action is needed')}: ${L(st.label_ar, st.label_en)}</h3>
+      <textarea id="cm" placeholder="ملاحظة أو قرار · Note or decision${canReject ? ' (مطلوبة عند الرفض أو الإعادة · required to reject or return)' : ''}"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn ok" data-act="${st.action}">${LI(...ACTION_BTN[st.action])}</button>
+      ${canReject ? `<button class="btn" data-act="return">${LI('إعادة للتعديل', 'Return for changes')}</button><button class="btn bad" data-act="reject">${LI('رفض', 'Reject')}</button>` : ''}</div></div>` : ''}
+    ${mine && s.status === 'returned' ? `<div class="note warn no-print">${L('أعيد الطلب للتعديل. راجع الملاحظة في السجل أدناه.', 'This request was returned. See the note in the history below.')} <a class="btn small" href="#/sub/${s.id}/edit">${LI('تعديل وإعادة الرفع', 'Edit and resubmit')}</a></div>` : ''}
+    <div class="card" style="margin-top:14px"><div class="kv">${def.fields.map((f) => `<div class="k">${L(f.label_ar, f.label_en)}</div><div>${showVal(f, s.data[f.key])}</div>`).join('')}</div></div>
+    <div class="card" style="margin-top:14px"><h3>${L('السجل', 'History')}</h3><ul class="timeline">${(acts || []).map((a) => `<li><b>${LI(...(DECISION[a.decision] || [a.decision, '']))}</b> · ${esc(staffName(a.actor))} · <span class="sub">${fmtDT(a.created_at)}</span>${a.comment ? `<div>${esc(a.comment)}</div>` : ''}</li>`).join('')}</ul>
+      <div class="row no-print" style="margin-top:10px"><input type="text" id="cmt" placeholder="تعليق · Comment"><button class="btn" id="addc">${LI('إضافة تعليق', 'Add comment')}</button>
+      ${mine && ['submitted', 'returned'].includes(s.status) && s.step === 0 ? `<button class="btn bad" id="cancel">${LI('إلغاء الطلب', 'Cancel request')}</button>` : ''}</div></div>`;
+  v.querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    try { await rpc('act_on', { p_id: id, p_decision: b.dataset.act, p_comment: $('#cm').value || null }); toast(L('تم', 'Done')); S.ctx = await rpc('my_context'); route(); }
+    catch (e) { b.disabled = false; toast(errMsg(e), true); }
+  });
+  $('#addc').onclick = async () => { if (!$('#cmt').value.trim()) return; try { await rpc('act_on', { p_id: id, p_decision: 'comment', p_comment: $('#cmt').value }); route(); } catch (e) { toast(errMsg(e), true); } };
+  const c = $('#cancel'); if (c) c.onclick = async () => { try { await rpc('cancel_submission', { p_id: id }); route(); } catch (e) { toast(errMsg(e), true); } };
+}
+
+/* ---------------- team ---------------- */
+async function viewTeam(v) {
+  const t = await rpc('team_overview');
+  v.innerHTML = `<div class="page-head"><div><h1>${L('فريقي', 'My team')}</h1><div class="sub">${L('التهيئة والتغذية الراجعة والأهداف لكل موظف تشرف عليه.', 'Onboarding, feedback and goals for everyone you supervise.')}</div></div>
+    <div class="row">${has('BA', 'QS', 'SL', 'OT', 'IH', 'IS', 'PD', 'GM') ? `<a class="btn primary" href="#/forms/F11">${LI('تغذية راجعة جديدة F11', 'New feedback F11')}</a><a class="btn" href="#/forms/HR-PRB">${LI('تقييم فترة التجربة', 'Probation review')}</a>` : ''}</div></div>
+    ${t.length ? `<div class="tbl"><table><tr><th>${L('الموظف', 'Staff')}</th><th>${L('الدور', 'Role')}</th><th>${L('القسم', 'Dept')}</th><th>${L('الحالة', 'Status')}</th><th>${L('التهيئة', 'Onboarding')}</th><th>${L('تغذية راجعة 30 يومًا', 'Feedback 30 days')}</th><th>${L('أهداف مفتوحة', 'Open goals')}</th></tr>
+    ${t.map((r) => `<tr class="click" data-p="${r.id}"><td>${L(r.name_ar, r.name_en)}${r.direct ? '' : `<div class="sub">${LI('غير مباشر', 'Indirect')}</div>`}</td><td>${roleName(r.role)}</td><td>${deptName(r.dept)}</td>
+      <td>${r.status === 'trial' ? `<span class="badge b-returned">${LI('تجربة', 'Probation')}</span><div class="sub">${fmtDate(r.probation_end)}</div>` : `<span class="badge b-approved">${LI('مثبت', 'Confirmed')}</span>`}</td>
+      <td>${r.onb_total ? `${r.onb_done}/${r.onb_total} <span class="sub">(${r.onb_verified} ✓)</span>` : '—'}</td><td>${r.fb_30d}<div class="sub">${r.last_fb ? fmtDate(r.last_fb) : ''}</div></td><td>${r.goals_open}</td></tr>`).join('')}</table></div>`
+    : `<div class="empty">${L('لا يوجد موظفون تحت إشرافك.', 'No one reports to you.')}</div>`}`;
+  v.querySelectorAll('[data-p]').forEach((tr) => tr.onclick = () => (location.hash = '#/person/' + tr.dataset.p));
+}
+
+/* ---------------- KPI entry ---------------- */
+async function viewKpi(v) {
+  const [{ data: defs }, { data: vals }] = await Promise.all([
+    sb.from('kpi_defs').select('*').order('sort'),
+    sb.from('kpi_values').select('*').order('period_start', { ascending: false }).limit(200),
+  ]);
+  const mine = defs.filter((k) => has(...k.collector_roles) && (!k.clinical_owned || isGM()));
+  v.innerHTML = `<div class="page-head"><div><h1>${L('إدخال المؤشرات', 'KPI entry')}</h1>
+    <div class="sub">${L('سجل البسط والمقام لكل فترة؛ النسبة تحسب تلقائيًا. خط الأساس 30 يومًا قبل أي مستهدف.', 'Enter numerator and denominator per period; the % is calculated. A 30-day baseline comes before any target.')}</div></div></div>
+    <form class="card form" id="kf"><div class="grid g3">
+      <div class="field"><label class="lbl">${L('المؤشر', 'Indicator')}</label><select id="kc" required><option value="">—</option>${mine.map((k) => `<option value="${k.code}">${esc(k.code)} · ${esc(k.name_ar)}${k.clinical_owned ? ' (استيراد عيادي · clinical import)' : ''}</option>`).join('')}</select></div>
+      <div class="field" id="kwho"></div>
+      <div class="field"><label class="lbl">${L('بداية الفترة', 'Period start')}</label><input type="date" id="kp" required value="${today().slice(0, 8)}01"></div>
+      <div class="field"><label class="lbl">${L('البسط', 'Numerator')}</label><input type="number" step="any" id="kn" required></div>
+      <div class="field"><label class="lbl">${L('المقام', 'Denominator')}</label><input type="number" step="any" id="kd" required></div>
+      <div class="field"><label class="lbl">${L('ملاحظة أو مصدر', 'Note or source')}</label><input type="text" id="kno"></div></div>
+      <div id="kdef" class="note" hidden></div>
+      <div class="row"><button class="btn primary">${LI('حفظ', 'Save')}</button></div></form>
+    <h2 style="margin-top:18px">${L('آخر القيم', 'Latest values')}</h2>
+    ${vals.length ? `<div class="tbl"><table><tr><th>${L('المؤشر', 'KPI')}</th><th>${L('الموظف أو القسم', 'Staff or dept')}</th><th>${L('الفترة', 'Period')}</th><th>${L('البسط/المقام', 'N/D')}</th><th>%</th><th>${L('ملاحظة', 'Note')}</th></tr>
+      ${vals.map((x) => `<tr><td>${esc(x.kpi_code)}</td><td>${x.staff_id ? esc(staffName(x.staff_id)) : x.dept_code ? deptName(x.dept_code) : LI('المؤسسة', 'Organisation')}</td><td>${fmtDate(x.period_start)}</td><td>${x.numerator ?? ''}/${x.denominator ?? ''}</td><td><b>${x.value ?? '—'}</b></td><td>${esc(x.note || '')}</td></tr>`).join('')}</table></div>` : `<div class="empty">${L('لا قيم بعد.', 'No values yet.')}</div>`}`;
+  const kc = $('#kc');
+  kc.onchange = () => {
+    const k = defs.find((x) => x.code === kc.value); const w = $('#kwho'); const nd = $('#kdef');
+    if (!k) { w.innerHTML = ''; nd.hidden = true; return; }
+    nd.hidden = false; nd.innerHTML = `<b>${esc(k.name_ar)}</b> · ${esc(k.name_en || '')}<div>${esc(k.definition_ar || '')}</div><div class="sub">${LI('المصدر', 'Source')}: ${esc(k.source || '')} · ${LI('الدورية', 'Frequency')}: ${esc(k.period || '')}</div>`;
+    if (['IND', 'SUP'].includes(k.level)) {
+      const cand = S.staff.filter((s) => s.status !== 'left' && [s.role_code, ...(s.extra_roles || [])].some((r) => k.role_codes.includes(r)));
+      w.innerHTML = `<label class="lbl">${L('الموظف', 'Staff member')}</label><select id="ks" required><option value="">—</option>${cand.map((s) => `<option value="${s.id}">${esc(s.full_name_ar)}</option>`).join('')}</select>`;
+    } else if (k.level === 'DEP' || k.level === 'PRG') {
+      w.innerHTML = `<label class="lbl">${L('القسم أو البرنامج', 'Department or program')}</label><select id="kdp"><option value="">${esc('الكل · All')}</option>${Object.values(S.depts).map((d) => `<option value="${d.code}">${esc(d.name_ar)}</option>`).join('')}</select>`;
+    } else w.innerHTML = `<label class="lbl">${L('المستوى', 'Level')}</label><div>${LI('المؤسسة', 'Organisation')}</div>`;
+  };
+  $('#kf').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const row = { kpi_code: kc.value, staff_id: $('#ks')?.value || null, dept_code: $('#kdp')?.value || null, period_start: $('#kp').value,
+      numerator: Number($('#kn').value), denominator: Number($('#kd').value), note: $('#kno').value || null, entered_by: S.ctx.staff.id,
+      source: defs.find((x) => x.code === kc.value)?.clinical_owned ? 'clinical_import' : 'manual' };
+    const { error } = await sb.from('kpi_values').upsert(row, { onConflict: 'kpi_code,staff_id,dept_code,period_start' });
+    if (error) return toast(errMsg(error), true);
+    toast(L('تم الحفظ', 'Saved')); route();
+  };
+}
+
+/* ---------------- absences ---------------- */
+async function viewAbsences(v) {
+  const from = today(), to = addDays(today(), 30);
+  const rows = await rpc('ops_absences', { p_from: from, p_to: to });
+  v.innerHTML = `<div class="page-head"><div><h1>${L('الغياب والتغطية', 'Absences and cover')}</h1>
+    <div class="sub">${L('الإجازات المقدمة والمعتمدة للثلاثين يومًا القادمة: الأسماء والتواريخ فقط، دون نوع الإجازة أو سببها.', 'Leave requested or approved for the next 30 days: names and dates only, no leave type or reason.')}</div></div>
+    ${has('OP', 'PD', 'GM') ? `<a class="btn primary" href="#/forms/F07">${LI('إجراء تغطية F07', 'Coverage action F07')}</a>` : ''}</div>
+    ${rows.length ? `<div class="tbl"><table><tr><th>${L('الموظف', 'Staff')}</th><th>${L('القسم', 'Dept')}</th><th>${L('من', 'From')}</th><th>${L('إلى', 'To')}</th><th>${L('الحالة', 'Status')}</th></tr>
+      ${rows.map((r) => `<tr><td>${L(r.name_ar, r.name_en)}</td><td>${deptName(r.dept_code)}</td><td>${fmtDate(r.from_date)}</td><td>${fmtDate(r.to_date)}</td><td>${badge(r.status)}</td></tr>`).join('')}</table></div>`
+    : `<div class="empty">${L('لا غياب مسجل.', 'No absences recorded.')}</div>`}`;
+}
+
+/* ---------------- management dashboards ---------------- */
+async function viewDash(v, code) {
+  const list = S.ctx.dashboards || []; code = code || list[0]?.code;
+  const from = sessionStorage.dfrom || addDays(today(), -30), to = sessionStorage.dto || today();
+  v.innerHTML = `<div class="page-head"><div><h1>${L('لوحات الإدارة', 'Management dashboards')}</h1></div>
+    <div class="row"><input type="date" id="df" value="${from}"><input type="date" id="dt" value="${to}"><button class="btn" id="dgo">${LI('تحديث', 'Update')}</button></div></div>
+    <div class="row" style="margin-bottom:14px">${list.map((d) => `<a class="btn ${d.code === code ? 'primary' : ''}" href="#/dash/${d.code}">${LI(d.ar, d.en)}</a>`).join('')}</div><div id="dbody"><div class="boot">…</div></div>`;
+  $('#dgo').onclick = () => { sessionStorage.dfrom = $('#df').value; sessionStorage.dto = $('#dt').value; route(); };
+  const d = await rpc('dashboard', { p_code: code, p_from: from, p_to: to });
+  $('#dbody').innerHTML = DASH[code] ? DASH[code](d) : `<pre>${esc(JSON.stringify(d, null, 2))}</pre>`;
+}
+const tile = (ar, en, val, note) => `<div class="tile"><div class="l">${L(ar, en)}</div><div class="v">${val ?? '—'}</div>${note ? `<div class="n">${note}</div>` : ''}</div>`;
+const pct = (n, d) => (d > 0 ? Math.round(100 * n / d) + '%' : '—');
+const DASH = {
+  'DB-OPS': (d) => `<div class="grid g4">
+    ${tile('جاهزية اليوم (الجولات)', 'Readiness (rounds)', d.rounds.days, L(`${d.rounds.before_first} قبل أول جلسة`, `${d.rounds.before_first} before first session`))}
+    ${tile('الجلسات المنفذة كاملة', 'Sessions delivered in full', pct(d.eod.full || 0, d.eod.planned || 0), `${d.eod.full ?? 0} / ${d.eod.planned ?? 0}`)}
+    ${tile('دقائق الخدمة المنفذة', 'Service minutes delivered', pct(d.eod.min_delivered || 0, d.eod.min_planned || 0), `${d.eod.min_delivered ?? 0} / ${d.eod.min_planned ?? 0}`)}
+    ${tile('تقارير نهاية اليوم', 'End-of-day reports', d.eod.reports)}
+    ${tile('المشكلات المفتوحة', 'Open issues', Object.values(d.issues_open).reduce((a, b) => a + b, 0), Object.entries(d.issues_open).map(([k, n]) => `${esc(k)}: ${n}`).join(' · '))}
+    ${tile('مشكلات أغلقت', 'Issues closed', d.issues_closed)}
+    ${tile('إجراءات التغطية', 'Coverage actions', d.coverage.total, L(`${d.coverage.approved} معتمدة، ${d.coverage.pending} معلقة`, `${d.coverage.approved} approved, ${d.coverage.pending} pending`))}
+    ${tile('إشغال الغرف', 'Room use', pct(d.rooms.slots_used || 0, d.rooms.slots_planned || 0), `${d.rooms.entries} ${LI('إدخال', 'entries')}`)}
+    ${tile('مهام تشغيلية مفتوحة', 'Open operational tasks', d.tasks_open)}</div>
+    <div class="card" style="margin-top:14px"><h3>${L('الغياب في الفترة', 'Absences in period')}</h3>${d.absences.length ? `<div class="tbl"><table>${d.absences.map((a) => `<tr><td>${L(a.ar, a.en)}</td><td>${deptName(a.dept)}</td><td>${esc(a.from)} → ${esc(a.to)}</td><td>${badge(a.status)}</td></tr>`).join('')}</table></div>` : `<div class="empty">—</div>`}</div>`,
+  'DB-HR': (d) => `<div class="grid g4">
+    ${tile('الكادر على رأس العمل', 'Headcount', d.headcount.reduce((a, b) => a + b.n, 0), Object.entries(d.by_status).map(([k, n]) => `${esc(k)}: ${n}`).join(' · '))}
+    ${tile('طلبات الإجازة', 'Leave requests', d.leave.requests, L(`${d.leave.approved} معتمد، ${d.leave.pending} معلق، ${d.leave.days ?? 0} يوم`, `${d.leave.approved} approved, ${d.leave.pending} pending, ${d.leave.days ?? 0} days`))}
+    ${tile('التهيئة (موظفو التجربة)', 'Onboarding (probation staff)', pct(d.onboarding.done, d.onboarding.items), L(`${d.onboarding.overdue} متأخر`, `${d.onboarding.overdue} overdue`))}
+    ${tile('طلبات الموارد البشرية والإدارة', 'HR and admin requests', d.admin_requests.total, L(`${d.admin_requests.open} مفتوح`, `${d.admin_requests.open} open`))}
+    ${tile('تظلمات مفتوحة', 'Open grievances', d.grievances_open)}
+    ${tile('استقالات', 'Resignations', d.resignations)}</div>
+    <div class="grid g2" style="margin-top:14px"><div class="card"><h3>${L('الكادر حسب القسم والدور', 'Headcount by department and role')}</h3><div class="tbl"><table>${d.headcount.map((h) => `<tr><td>${deptName(h.dept)}</td><td>${roleName(h.role)}</td><td><b>${h.n}</b></td></tr>`).join('')}</table></div></div>
+    <div class="card"><h3>${L('التغذية الراجعة حسب المشرف', 'Feedback by supervisor')}</h3>${d.feedback.length ? `<div class="tbl"><table>${d.feedback.map((f) => `<tr><td>${L(f.ar, f.en)}</td><td><b>${f.n}</b></td></tr>`).join('')}</table></div>` : '<div class="empty">—</div>'}
+    <h3 style="margin-top:12px">${L('نهاية فترات التجربة خلال 60 يومًا', 'Probation ends in the next 60 days')}</h3>${d.due_60.length ? `<div class="tbl"><table>${d.due_60.map((x) => `<tr><td>${L(x.ar, x.en)}</td><td>${fmtDate(x.date)}</td></tr>`).join('')}</table></div>` : '<div class="empty">—</div>'}</div></div>`,
+  'DB-SRV': (d) => `<div class="grid g4">
+    ${tile('رضا الأسرة (من 5)', 'Family satisfaction (of 5)', d.family.avg, L(`${d.family.surveys} استبيان`, `${d.family.surveys} surveys`))}
+    ${tile('الشكاوى', 'Complaints', d.complaints.total, L(`${d.complaints.open} مفتوحة`, `${d.complaints.open} open`))}
+    ${tile('استفسارات الأسر', 'Family inquiries', d.inquiries.total, L(`${pct(d.inquiries.replied_1day, d.inquiries.total)} رد خلال يوم`, `${pct(d.inquiries.replied_1day, d.inquiries.total)} replied within a day`))}</div>
+    <div class="card" style="margin-top:14px"><h3>${L('الجلسات حسب القسم (F06)', 'Sessions by department (F06)')}</h3>${d.sessions_by_dept.length ? `<div class="tbl"><table><tr><th>${L('القسم', 'Dept')}</th><th>${L('كاملة/مخططة', 'Full/planned')}</th><th>%</th><th>${L('متأخرة', 'Late')}</th><th>${L('دقائق منفذة', 'Minutes delivered')}</th><th>${L('فاقد التغطية', 'Lost to cover')}</th></tr>
+      ${d.sessions_by_dept.map((r) => `<tr><td>${deptName(r.dept)}</td><td>${r.full_ ?? 0}/${r.planned ?? 0}</td><td>${pct(r.full_ || 0, r.planned || 0)}</td><td>${r.late ?? 0}</td><td>${pct(r.min_delivered || 0, r.min_planned || 0)}</td><td>${r.min_lost ?? 0}</td></tr>`).join('')}</table></div>` : '<div class="empty">—</div>'}</div>
+    <div class="card" style="margin-top:14px"><h3>${L('رضا الأسرة حسب البرنامج', 'Family satisfaction by program')}</h3>${Object.keys(d.family_by_program).length ? Object.entries(d.family_by_program).map(([k, a]) => `<span class="badge" style="margin:3px">${esc(k)}: ${a}</span>`).join('') : '<div class="empty">—</div>'}</div>`,
+  'DB-FIN': (d) => `<div class="grid g4">${tile('العهدة النثرية', 'Petty cash', d.petty_cash.total ?? 0, L(`${d.petty_cash.entries} مصروف، ${d.petty_cash.pending} بانتظار المراجعة`, `${d.petty_cash.entries} expenses, ${d.petty_cash.pending} pending`))}
+    ${tile('طلبات الشراء', 'Purchase requests', d.purchases.total, L(`${d.purchases.open} مفتوح`, `${d.purchases.open} open`))}</div>
+    <div class="card" style="margin-top:14px"><h3>${L('مؤشرات المالية', 'Finance indicators')}</h3>${d.kpis.length ? `<div class="tbl"><table>${d.kpis.map((k) => `<tr><td>${esc(k.code)}</td><td>${L(k.ar, k.en)}</td><td>${fmtDate(k.p)}</td><td><b>${k.v ?? '—'}</b></td><td>${esc(k.note || '')}</td></tr>`).join('')}</table></div>` : `<div class="empty">${L('تدخل من شاشة المؤشرات بواسطة المالية.', 'Entered by Finance from the KPI screen.')}</div>`}</div>`,
+  'DB-GOV': (d) => `<div class="grid g4">${d.snapshot.map((g) => tile(g.label_ar, g.label_en, `${g.done}/${g.total}`, esc(g.note || '') + ` · ${esc(g.master_version || '')}`)).join('')}
+    ${tile('موظفون في النظام', 'Staff in system', d.system.staff, L(`${d.system.logins} لديهم دخول`, `${d.system.logins} with a login`))}
+    ${tile('نماذج مفعلة', 'Active forms', d.system.forms)}${tile('سجلات في الفترة', 'Records in period', d.system.records_period)}
+    ${tile('حوادث السلامة', 'Safety incidents', d.safety.incidents)}${tile('حوادث البيانات', 'Data incidents', d.safety.data_incidents)}</div>`,
+  'DB-CLN': (d) => `<div class="note">${L('ملخص مستورد من المشروع العيادي (نظام بيانات ABA). لا تعدل المعايير هنا.', 'Summary imported from the clinical project (ABA data system). Standards are not edited here.')}
+    ${d.clinical_app_url ? ` <a href="${esc(d.clinical_app_url)}" target="_blank" rel="noopener">${LI('فتح النظام العيادي', 'Open clinical system')}</a>` : ''}</div>
+    <div class="grid g3">${d.kpis.map((k) => tile(k.ar, k.en + ' · ' + k.code, k.v != null ? k.v + '%' : '—', `${k.target != null ? LI('المستهدف', 'Target') + ' ' + k.target + '% · ' : ''}${esc(k.target_note || '')}${k.p ? ' · ' + fmtDate(k.p) : ''}`)).join('')}</div>`,
+};
+
+/* ---------------- library ---------------- */
+async function viewLibrary(v) {
+  const [{ data: docs }, { data: ann }] = await Promise.all([
+    sb.from('documents').select('*').order('category').order('title_ar'),
+    sb.from('announcements').select('*').order('created_at', { ascending: false }).limit(30),
+  ]);
+  const canAnn = has('GM', 'PD', 'AD'); const canDoc = has('GM', 'AD');
+  v.innerHTML = `<div class="page-head"><div><h1>${L('المكتبة والإعلانات', 'Library and notices')}</h1></div>
+    <div class="row">${canAnn ? `<button class="btn" id="na">${LI('إعلان جديد', 'New notice')}</button>` : ''}${canDoc ? `<button class="btn" id="nd">${LI('إضافة وثيقة', 'Add document')}</button>` : ''}</div></div>
+    <div class="grid g2"><div class="card"><h2>${L('الوثائق والسياسات', 'Documents and policies')}</h2>${(docs || []).length ? `<div class="tbl"><table>${docs.map((d) => `<tr><td>${d.code ? `<span class="badge">${esc(d.code)}</span> ` : ''}${L(d.title_ar, d.title_en)}<div class="sub">${esc(d.version || '')}</div></td><td>${d.url ? `<a class="btn small" href="${esc(d.url)}" target="_blank" rel="noopener">${LI('فتح', 'Open')}</a>` : ''}</td></tr>`).join('')}</table></div>` : `<div class="empty">—</div>`}</div>
+    <div class="card"><h2>${L('الإعلانات', 'Notices')}</h2>${(ann || []).length ? ann.map((a) => `<div class="card tight" style="margin-bottom:8px"><b>${esc(a.title_ar)}</b>${a.title_en ? `<span class="en">${esc(a.title_en)}</span>` : ''}<div>${esc(a.body_ar || '')}</div>${a.body_en ? `<div class="ltr sub">${esc(a.body_en)}</div>` : ''}<div class="sub">${fmtDT(a.created_at)}</div></div>`).join('') : `<div class="empty">—</div>`}</div></div>`;
+  const na = $('#na'); if (na) na.onclick = () => {
+    modal(`<h2>${L('إعلان جديد', 'New notice')}</h2><form id="af" class="form">
+      <div class="field"><label class="lbl">${L('العنوان بالعربية', 'Title (Arabic)')}</label><input type="text" id="t1" required></div>
+      <div class="field"><label class="lbl">${L('العنوان بالإنجليزية', 'Title (English)')}</label><input type="text" id="t2" class="ltr"></div>
+      <div class="field"><label class="lbl">${L('النص بالعربية', 'Text (Arabic)')}</label><textarea id="b1"></textarea></div>
+      <div class="field"><label class="lbl">${L('النص بالإنجليزية', 'Text (English)')}</label><textarea id="b2" class="ltr"></textarea></div>
+      <div class="row"><button class="btn primary">${LI('نشر', 'Publish')}</button><button type="button" class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div></form>`);
+    $('#af').onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.from('announcements').insert({ title_ar: $('#t1').value, title_en: $('#t2').value || null, body_ar: $('#b1').value || null, body_en: $('#b2').value || null, created_by: S.ctx.staff.id }); if (error) return toast(errMsg(error), true); closeModal(); route(); };
+  };
+  const nd = $('#nd'); if (nd) nd.onclick = () => {
+    modal(`<h2>${L('إضافة وثيقة', 'Add document')}</h2><form id="df2" class="form">
+      <div class="grid g2"><div class="field"><label class="lbl">${L('الرمز', 'Code')}</label><input type="text" id="dc"></div><div class="field"><label class="lbl">${L('الإصدار', 'Version')}</label><input type="text" id="dv"></div></div>
+      <div class="field"><label class="lbl">${L('العنوان بالعربية', 'Title (Arabic)')}</label><input type="text" id="d1" required></div>
+      <div class="field"><label class="lbl">${L('العنوان بالإنجليزية', 'Title (English)')}</label><input type="text" id="d2" class="ltr"></div>
+      <div class="field"><label class="lbl">${L('الرابط', 'Link')}</label><input type="text" id="du" class="ltr" placeholder="https://"></div>
+      <div class="row"><button class="btn primary">${LI('حفظ', 'Save')}</button><button type="button" class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div></form>`);
+    $('#df2').onsubmit = async (e) => { e.preventDefault(); const { error } = await sb.from('documents').insert({ code: $('#dc').value || null, version: $('#dv').value || null, title_ar: $('#d1').value, title_en: $('#d2').value || null, url: $('#du').value || null }); if (error) return toast(errMsg(error), true); closeModal(); route(); };
+  };
+}
+
+/* ---------------- clinical link ---------------- */
+function viewClinical(v) {
+  const url = S.ctx.settings?.clinical_app_url; const sched = S.ctx.settings?.scheduling_url;
+  v.innerHTML = `<div class="page-head"><div><h1>${L('نظام بيانات الجلسات', 'Session data system')}</h1>
+    <div class="sub">${L('جمع بيانات الجلسات وسلامة التطبيق والاتفاق بين المراقبين يتم في نظام بيانات ABA الذي يملكه المشروع العيادي، بحسابك الخاص هناك.', 'Session data collection, treatment integrity and IOA are done in the ABA data system owned by the clinical project, with your own account there.')}</div></div></div>
+    <div class="grid g2"><div class="card"><h2>${L('نظام بيانات ABA', 'ABA data system')}</h2>
+      ${url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">${LI('فتح نظام الجلسات', 'Open session system')}</a>` : `<div class="note warn">${L('سيضاف الرابط من المدير العام عند جاهزيته.', 'The GM will add the link when it is ready.')}</div>`}
+      <p class="sub">${L('مؤشراتك العيادية (مثل الإدخال الآني وسلامة التطبيق) تظهر في لوحتك بعد استيرادها شهريًا.', 'Your clinical indicators (such as real-time entry and integrity) appear on your dashboard once imported each month.')}</p></div>
+    <div class="card"><h2>${L('نظام الجدولة', 'Scheduling system')}</h2>${sched ? `<a class="btn" href="${esc(sched)}" target="_blank" rel="noopener">${LI('فتح الجدولة', 'Open scheduling')}</a>` : ''}</div></div>`;
+}
+
+/* ---------------- admin (GM) ---------------- */
+async function viewAdmin(v, tab = 'staff') {
+  tab = tab || 'staff';
+  const tabs = [['staff', 'الموظفون والحسابات', 'Staff and logins'], ['access', 'صلاحيات اللوحات', 'Dashboard access'], ['settings', 'الإعدادات', 'Settings'], ['audit', 'سجل التدقيق', 'Audit log']];
+  v.innerHTML = `<div class="page-head"><div><h1>${L('الإدارة والصلاحيات', 'Admin and access')}</h1></div></div>
+   <div class="row" style="margin-bottom:14px">${tabs.map(([k, a, e]) => `<a class="btn ${k === tab ? 'primary' : ''}" href="#/admin/${k}">${LI(a, e)}</a>`).join('')}</div><div id="ab"></div>`;
+  const ab = $('#ab');
+  if (tab === 'staff') {
+    const privs = await Promise.all(S.staff.map((s) => rpc('staff_private', { sid: s.id }).then((r) => r[0] || {})));
+    ab.innerHTML = `<div class="row" style="margin-bottom:10px"><button class="btn primary" id="ns">${LI('موظف جديد', 'New staff member')}</button></div>
+     <div class="tbl"><table><tr><th>${L('الاسم', 'Name')}</th><th>${L('الدور', 'Role')}</th><th>${L('القسم', 'Dept')}</th><th>${L('المشرف', 'Supervisor')}</th><th>${L('الحالة', 'Status')}</th><th>${L('البريد', 'Email')}</th><th>${L('الدخول', 'Login')}</th><th></th></tr>
+     ${S.staff.map((s, i) => `<tr><td>${L(s.full_name_ar, s.full_name_en)}<div class="sub">${esc(s.code || '')}</div></td><td>${roleName(s.role_code)}${(s.extra_roles || []).length ? `<div class="sub">+ ${esc(s.extra_roles.join(', '))}</div>` : ''}</td><td>${deptName(s.dept_code)}</td><td>${esc(staffName(s.supervisor_id))}</td>
+       <td>${esc(s.status)}</td><td class="ltr">${esc(privs[i].email || '')}</td><td>${privs[i].has_login ? `<span class="badge b-approved">${LI('مفعل', 'Active')}</span>` : `<span class="badge">${LI('لا يوجد', 'None')}</span>`}</td>
+       <td style="white-space:nowrap"><button class="btn small" data-edit="${s.id}">${LI('تعديل', 'Edit')}</button>
+       ${privs[i].has_login ? `<button class="btn small" data-acc="reset_password" data-id="${s.id}">${LI('كلمة مرور مؤقتة', 'Temp password')}</button>` : `<button class="btn small ok" data-acc="create_login" data-id="${s.id}">${LI('إنشاء دخول', 'Create login')}</button>`}</td></tr>`).join('')}</table></div>`;
+    $('#ns').onclick = () => staffModal(null, {});
+    ab.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => { const i = S.staff.findIndex((x) => x.id === b.dataset.edit); staffModal(S.staff[i], privs[i]); });
+    ab.querySelectorAll('[data-acc]').forEach((b) => b.onclick = () => accountAction(b.dataset.acc, b.dataset.id, privs[S.staff.findIndex((x) => x.id === b.dataset.id)]));
+  } else if (tab === 'access') {
+    const { data } = await sb.from('dashboard_access').select('*').order('sort');
+    const roles = Object.keys(S.roles);
+    ab.innerHTML = `<div class="note">${L('القرار D13-01: اللوحات للمدير العام فقط حاليًا. فعّل الأدوار هنا عند الحاجة.', 'Decision D13-01: dashboards are GM-only for now. Turn roles on here when needed.')}</div>
+     <div class="tbl"><table><tr><th>${L('اللوحة', 'Dashboard')}</th>${roles.map((r) => `<th>${esc(r)}</th>`).join('')}</tr>
+     ${data.map((d) => `<tr><td>${L(d.name_ar, d.name_en)}</td>${roles.map((r) => `<td><input type="checkbox" data-d="${d.code}" data-r="${r}" ${d.roles.includes(r) ? 'checked' : ''} ${r === 'GM' ? 'disabled' : ''}></td>`).join('')}</tr>`).join('')}</table></div>`;
+    ab.querySelectorAll('input[data-d]').forEach((c) => c.onchange = async () => {
+      const d = data.find((x) => x.code === c.dataset.d); d.roles = c.checked ? [...new Set([...d.roles, c.dataset.r])] : d.roles.filter((r) => r !== c.dataset.r);
+      const { error } = await sb.from('dashboard_access').update({ roles: d.roles }).eq('code', d.code); toast(error ? errMsg(error) : L('تم الحفظ', 'Saved'), !!error);
+    });
+  } else if (tab === 'settings') {
+    const { data } = await sb.from('settings').select('*').order('key');
+    ab.innerHTML = `<div class="card form">${data.map((s) => `<div class="field"><label class="lbl">${L(s.label_ar || s.key, s.label_en)}</label><div class="row"><input type="text" value="${esc(s.value || '')}" data-k="${s.key}" class="ltr" style="flex:1"><button class="btn small" data-save="${s.key}">${LI('حفظ', 'Save')}</button></div></div>`).join('')}</div>`;
+    ab.querySelectorAll('[data-save]').forEach((b) => b.onclick = async () => {
+      const val = ab.querySelector(`input[data-k="${b.dataset.save}"]`).value;
+      const { error } = await sb.from('settings').update({ value: val }).eq('key', b.dataset.save); toast(error ? errMsg(error) : L('تم الحفظ', 'Saved'), !!error);
+    });
+  } else if (tab === 'audit') {
+    const { data } = await sb.from('audit_log').select('id,at,actor,table_name,row_id,action').order('id', { ascending: false }).limit(200);
+    ab.innerHTML = `<div class="tbl"><table><tr><th>#</th><th>${L('الوقت', 'Time')}</th><th>${L('الجدول', 'Table')}</th><th>${L('العملية', 'Action')}</th><th>${L('السجل', 'Row')}</th></tr>${(data || []).map((a) => `<tr><td>${a.id}</td><td>${fmtDT(a.at)}</td><td>${esc(a.table_name)}</td><td>${esc(a.action)}</td><td class="ltr sub">${esc(a.row_id)}</td></tr>`).join('')}</table></div>`;
+  }
+}
+async function accountAction(action, id, priv, confirmed) {
+  const s = S.staff.find((x) => x.id === id);
+  let email = priv.email;
+  if (!confirmed) {
+    const titles = { create_login: ['إنشاء حساب دخول', 'Create login'], reset_password: ['إصدار كلمة مرور مؤقتة جديدة', 'Issue a new temporary password'], disable_login: ['إيقاف الدخول', 'Disable login'], enable_login: ['إعادة تفعيل الدخول', 'Enable login'] }[action] || [action, action];
+    modal(`<h2>${L(titles[0], titles[1])}</h2><p>${L(s.full_name_ar, s.full_name_en || '')}</p>
+      ${action === 'create_login' ? `<div class="field"><label class="lbl">${L('البريد الإلكتروني للدخول', 'Login email')}</label><input type="email" id="acEmail" class="ltr" value="${esc(email || '')}"></div>` : ''}
+      <div class="row"><button class="btn primary" id="acGo">${LI('تأكيد', 'Confirm')}</button><button type="button" class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div>`);
+    $('#acGo').onclick = () => {
+      const em = $('#acEmail') ? $('#acEmail').value.trim() : email;
+      if (action === 'create_login' && !em) return toast(L('اكتب البريد', 'Enter the email'), true);
+      closeModal(); accountAction(action, id, { ...priv, email: em }, true);
+    };
+    return;
+  }
+  const { data: { session } } = await sb.auth.getSession();
+  const r = await fetch(`${CFG.url}/functions/v1/admin-users`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, apikey: CFG.key }, body: JSON.stringify({ action, staff_id: id, email }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) return toast(errMsg(j.error || r.statusText), true);
+  if (!j.temp_password) { toast(L('تم', 'Done')); return route(); }
+  modal(`<h2>${L('بيانات الدخول', 'Login details')}</h2><p>${L(s.full_name_ar, s.full_name_en)}</p>
+    <div class="card"><div class="kv"><div class="k">${L('الرابط', 'Link')}</div><div class="ltr">${esc(location.origin + location.pathname)}</div>
+    <div class="k">${L('البريد', 'Email')}</div><div class="ltr">${esc(j.email || email)}</div><div class="k">${L('كلمة المرور المؤقتة', 'Temporary password')}</div><div class="ltr"><b>${esc(j.temp_password)}</b></div></div></div>
+    <div class="note">${L('سلّمها للموظف شخصيًا. سيطلب منه النظام تغييرها عند أول دخول. لن تظهر مرة أخرى.', 'Hand it to the staff member in person. They must change it at first sign-in. It will not be shown again.')}</div>
+    <button class="btn" data-close>${LI('إغلاق', 'Close')}</button>`);
+  route();
+}
+function staffModal(s, priv) {
+  s = s || {}; const rs = Object.values(S.roles);
+  modal(`<h2>${s.id ? L('تعديل موظف', 'Edit staff member') : L('موظف جديد', 'New staff member')}</h2><form id="sf" class="form">
+    <div class="grid g2">
+      <div class="field"><label class="lbl">${L('الاسم بالعربية', 'Name (Arabic)')} *</label><input type="text" name="full_name_ar" required value="${esc(s.full_name_ar || '')}"></div>
+      <div class="field"><label class="lbl">${L('الاسم بالإنجليزية', 'Name (English)')}</label><input type="text" name="full_name_en" class="ltr" value="${esc(s.full_name_en || '')}"></div>
+      <div class="field"><label class="lbl">${L('الدور الرئيسي', 'Main role')} *</label><select name="role_code" required>${rs.map((r) => `<option value="${r.code}" ${s.role_code === r.code ? 'selected' : ''}>${esc(r.code)} · ${esc(r.name_ar)}</option>`).join('')}</select></div>
+      <div class="field"><label class="lbl">${L('أدوار إضافية', 'Extra roles')}</label><div class="choice" data-multi="extra_roles">${rs.map((r) => `<label class="${(s.extra_roles || []).includes(r.code) ? 'on' : ''}"><input type="checkbox" value="${r.code}" ${(s.extra_roles || []).includes(r.code) ? 'checked' : ''}>${esc(r.code)}</label>`).join('')}</div></div>
+      <div class="field"><label class="lbl">${L('القسم', 'Department')}</label><select name="dept_code"><option value="">—</option>${Object.values(S.depts).map((d) => `<option value="${d.code}" ${s.dept_code === d.code ? 'selected' : ''}>${esc(d.name_ar)}</option>`).join('')}</select></div>
+      <div class="field"><label class="lbl">${L('المشرف المباشر', 'Direct supervisor')}</label><select name="supervisor_id"><option value="">—</option>${S.staff.filter((x) => x.id !== s.id).map((x) => `<option value="${x.id}" ${s.supervisor_id === x.id ? 'selected' : ''}>${esc(x.full_name_ar)}</option>`).join('')}</select></div>
+      <div class="field"><label class="lbl">${L('المسمى بالعربية', 'Job title (Arabic)')}</label><input type="text" name="job_title_ar" value="${esc(s.job_title_ar || '')}"></div>
+      <div class="field"><label class="lbl">${L('المسمى بالإنجليزية', 'Job title (English)')}</label><input type="text" name="job_title_en" class="ltr" value="${esc(s.job_title_en || '')}"></div>
+      <div class="field"><label class="lbl">${L('البريد', 'Email')}</label><input type="email" name="email" class="ltr" value="${esc(priv.email || '')}"></div>
+      <div class="field"><label class="lbl">${L('الهاتف', 'Phone')}</label><input type="text" name="phone" class="ltr" value="${esc(priv.phone || '')}"></div>
+      <div class="field"><label class="lbl">${L('تاريخ التعيين', 'Hire date')}</label><input type="date" name="hire_date" value="${esc(priv.hire_date || '')}"></div>
+      <div class="field"><label class="lbl">${L('نهاية فترة التجربة', 'Probation end')}</label><input type="date" name="probation_end" value="${esc(priv.probation_end || '')}"></div>
+      <div class="field"><label class="lbl">${L('الحالة', 'Status')}</label><select name="status">${[['trial', 'تجربة · Probation'], ['active', 'مثبت · Confirmed'], ['suspended', 'موقوف · Suspended'], ['left', 'غادر · Left']].map(([k, t]) => `<option value="${k}" ${(s.status || 'trial') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="field"><label class="lbl">${L('الرمز الوظيفي', 'Staff code')}</label><input type="text" name="code" class="ltr" value="${esc(s.code || '')}"></div>
+      <div class="field"><label class="lbl">${L('رمز الموظف في النظام العيادي', 'Clinical system staff code')}</label><input type="text" name="clinical_app_code" class="ltr" value="${esc(s.clinical_app_code || '')}"></div>
+    </div>
+    <div class="note">${L('الموظف الجديد بحالة "تجربة" تنشأ له خطة تهيئة تلقائيًا من تاريخ التعيين.', 'A new staff member in probation gets an onboarding plan automatically from the hire date.')}</div>
+    <div class="row"><button class="btn primary">${LI('حفظ', 'Save')}</button><button type="button" class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div></form>`);
+  const f = $('#sf'); wireChoices(f);
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const p = Object.fromEntries(new FormData(f).entries()); p.id = s.id || null;
+    p.extra_roles = [...f.querySelectorAll('[data-multi="extra_roles"] input:checked')].map((x) => x.value);
+    try { await rpc('admin_save_staff', { p }); closeModal(); toast(L('تم الحفظ', 'Saved')); location.reload(); } catch (err) { toast(errMsg(err), true); }
+  };
+}
+
+boot();
