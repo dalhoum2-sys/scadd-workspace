@@ -128,19 +128,24 @@ function renderFatal(e) { $('#app').innerHTML = `<div class="card" style="margin
 
 /* ---------------- shell ---------------- */
 function navItems() {
-  const c = S.ctx; const items = [
+  const c = S.ctx; const items = isGM() ? [
+    ['home', 'لوحة القيادة', 'Executive overview'],
+    ['roles', 'لوحات المناصب', 'Position dashboards'],
+    ['dash', 'لوحات الإدارة', 'Management dashboards'],
+  ] : [
     ['home', 'لوحتي وتطوري', 'My dashboard'],
-    ['forms', 'النماذج والطلبات', 'Forms & requests'],
-    ['mine', 'طلباتي', 'My requests'],
-    ['inbox', 'بانتظار إجرائي', 'Waiting for me', c.inbox],
-    ['records', 'السجلات', 'Records'],
   ];
+  items.push(
+  ['forms', 'النماذج والطلبات', 'Forms & requests'],
+    ['inbox', 'بانتظار إجرائي', 'Waiting for me', c.inbox],
+    ['mine', 'طلباتي', 'My requests'],
+    ['records', 'السجلات', 'Records']);
   const clinRoles = ['BT', 'ST', 'TT', 'TE', 'BA', 'QS', 'SL', 'OT', 'IH', 'IS', 'PD'];
   if (has(...clinRoles)) items.push(['clinical', 'نظام بيانات الجلسات', 'Session data system']);
   if (c.is_supervisor) items.push(['team', 'فريقي', 'My team']);
   if (c.kpi_collector) items.push(['kpi', 'إدخال المؤشرات', 'KPI entry']);
   if (has('OP', 'PD', 'GM', 'AD', 'BA', 'QS', 'SL', 'OT', 'IH')) items.push(['absences', 'الغياب والتغطية', 'Absences & cover']);
-  if ((c.dashboards || []).length) items.push(['dash', 'لوحات الإدارة', 'Management dashboards']);
+  if (!isGM() && (c.dashboards || []).length) items.push(['dash', 'لوحات الإدارة', 'Management dashboards']);
   items.push(['library', 'المكتبة والإعلانات', 'Library & notices']);
   if (isGM()) items.push(['admin', 'الإدارة والصلاحيات', 'Admin & access']);
   return items;
@@ -150,7 +155,7 @@ function renderShell(active) {
   $('#app').innerHTML = `<div class="topbar"><b>${L('مساحة عمل سكاد', 'SCADD Workspace')}</b><button id="mb">☰</button></div>
   <div class="shell"><aside class="side" id="side">
     <div class="brand">${L('مساحة عمل سكاد', 'SCADD Workspace')}</div>
-    ${navItems().map(([k, a, e, n]) => `<a class="nav ${k === active ? 'active' : ''}" href="#/${k}"><span>${L(a, e)}</span>${n ? `<span class="count">${n}</span>` : ''}</a>`).join('')}
+    ${navItems().map(([k, a, e, n]) => `<a class="nav ${k === active || (k === 'roles' && active === 'role') ? 'active' : ''}" href="#/${k}"><span>${L(a, e)}</span>${n ? `<span class="count">${n}</span>` : ''}</a>`).join('')}
     <div class="who">${L(me.name_ar, me.name_en)}<div>${roleName(me.role)}</div>
       ${me.status === 'trial' ? `<div class="badge b-returned" style="margin-top:6px">${LI('فترة تجربة', 'Probation')}</div>` : ''}
       <div class="row" style="margin-top:8px"><a class="btn small" href="#/password">${LI('كلمة المرور', 'Password')}</a><button class="btn small" id="lo">${LI('خروج', 'Sign out')}</button></div>
@@ -179,7 +184,10 @@ async function route() {
       case 'clinical': return await viewClinical(v);
       case 'admin': return await viewAdmin(v, arg, arg2);
       case 'password': return await renderChangePassword(false);
-      default: return await viewPerson(v, null);
+      case 'roles': return await viewRoles(v);
+      case 'role': return await viewRole(v, arg);
+      case 'me': return await viewPerson(v, null);
+      default: return await (isGM() ? viewExec(v) : viewPerson(v, null));
     }
   } catch (e) { if (!v.isConnected) return; v.innerHTML = `<div class="card">${L('حدث خطأ', 'Something went wrong')}: ${errMsg(e)}</div>`; }
 }
@@ -608,6 +616,98 @@ function viewClinical(v) {
       ${url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">${LI('فتح نظام الجلسات', 'Open session system')}</a>` : `<div class="note">${L('افتح تطبيق ABA المثبت على جهازك. يعمل دون إنترنت ويرفع البيانات عند عودة الاتصال، فافتحه متصلًا مرة على الأقل يوميًا.', 'Open the ABA app installed on your device. It works offline and uploads data when you are back online, so open it while connected at least once a day.')}</div>`}
       <p class="sub">${L('مؤشراتك العيادية (مثل الإدخال الآني وسلامة التطبيق) تظهر في لوحتك بعد استيرادها شهريًا.', 'Your clinical indicators (such as real-time entry and integrity) appear on your dashboard once imported each month.')}</p></div>
     ${sched ? `<div class="card"><h2>${L('نظام الجدولة', 'Scheduling system')}</h2><a class="btn" href="${esc(sched)}" target="_blank" rel="noopener">${LI('فتح الجدولة', 'Open scheduling')}</a></div>` : ''}</div>`;
+}
+
+
+/* ---------------- GM: executive overview & position dashboards ---------------- */
+const ROLE_ICON = { GM: '★', FM: '¤', PD: '◆', OP: '⚙', AD: '✉', BA: '◎', QS: '◉', SL: '❝', OT: '✋', IH: '⌂', IS: '⌂', BT: '●', ST: '❞', TT: '✋', TE: '✎', TR: '▲' };
+async function viewExec(v) {
+  const d = await rpc('gm_overview');
+  const hr = new Date().getHours(); const g = hr < 12 ? ['صباح الخير', 'Good morning'] : ['مساء الخير', hr < 18 ? 'Good afternoon' : 'Good evening'];
+  const me = S.ctx.staff; const a = d.approvals; const sf = d.staff; const sen = d.sensitive; const dev = d.development;
+  const govRow = (c) => (d.gov || []).find((x) => x.code === c) || {};
+  const gauge = (c, ar, en) => { const r = govRow(c); const pc = r.total ? Math.round(100 * (r.done || 0) / r.total) : 0;
+    return `<div class="tile"><div class="l">${L(ar, en)}</div><div class="v">${r.done ?? 0}<span class="en">/ ${r.total ?? '—'}</span></div><div class="progress" style="margin-top:8px"><div style="width:${pc}%"></div></div></div>`; };
+  const dashes = S.ctx.dashboards || [];
+  v.innerHTML = `
+  <div class="page-head"><div><p class="hello">${esc(g[0])}، ${esc((me.name_ar || '').split(' ')[0])}</p>
+    <div class="sub ltr" style="text-align:right">${esc(g[1])}, ${esc((me.name_en || '').split(' ')[0])} · ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div></div>
+    <div class="row"><a class="btn" href="#/me">${LI('تطويري الشخصي', 'My own development')}</a><a class="btn primary" href="#/forms">${LI('نموذج جديد', 'New form')}</a></div></div>
+
+  <div class="overview">
+    <a class="ov" href="#/inbox"><span class="ic blue">✓</span><span><b>${S.ctx.inbox || 0}</b>${L('بانتظار قراري', 'waiting for my decision')}</span></a>
+    <a class="ov" href="#/records"><span class="ic amber">⏱</span><span><b>${a.open}</b>${L(`طلبات مفتوحة في المركز، ${a.over3} تجاوزت 3 أيام`, `open requests centre-wide, ${a.over3} over 3 days`)}</span></a>
+    <a class="ov" href="#/records/HR-GRV"><span class="ic violet">⚑</span><span><b>${sen.grievances + sen.incidents + sen.data_incidents}</b>${L('تظلمات وحوادث مفتوحة', 'open grievances and incidents')}</span></a>
+    <a class="ov" href="#/absences"><span class="ic teal">☾</span><span><b>${d.leave_7d.length}</b>${L('إجازات خلال 7 أيام', 'leaves in the next 7 days')}</span></a>
+  </div>
+
+  <div class="grid g4">
+    ${tile('الكادر', 'Staff', sf.total, L(`${sf.active} مثبت · ${sf.trial} تجربة · ${sf.logins} لديهم دخول`, `${sf.active} confirmed · ${sf.trial} probation · ${sf.logins} with login`))}
+    ${tile('تغذية راجعة (30 يومًا)', 'Feedback (30 days)', dev.feedback_30d, L(`${dev.staff_no_goals} موظفًا بلا أهداف`, `${dev.staff_no_goals} staff without goals`))}
+    ${tile('أهداف التطوير المفتوحة', 'Open development goals', dev.goals_open, L(`${dev.goals_overdue} متأخرة`, `${dev.goals_overdue} overdue`))}
+    ${tile('تغطية المؤشرات', 'KPI coverage', `${d.kpi_coverage.with_values_this_month}<span class="en">/ ${d.kpi_coverage.defs}</span>`, L('مؤشرات لها قيم هذا الشهر', 'indicators with values this month'))}
+  </div>
+
+  <div class="card" style="margin-top:16px"><div class="row"><h2>${L('لوحات المناصب', 'Position dashboards')}</h2><span class="spacer"></span><a href="#/roles" class="sub">${LI('الكل', 'All')}</a></div>
+    <div class="sub" style="margin-bottom:12px">${L('ما يراه كل منصب: موظفوه، مؤشراته، سلوكياته، تهيئته وتطوره. افتح أي موظف لترى لوحته كما يراها.', 'What each position sees: its people, indicators, behaviours, onboarding and development. Open anyone to see their dashboard as they see it.')}</div>
+    <div class="overview" style="margin:0">${d.positions.filter((r) => r.code !== 'GM').map((r) => `<a class="ov" href="#/role/${r.code}"><span class="ic ${r.people ? 'blue' : 'amber'}">${ROLE_ICON[r.code] || '•'}</span><span><b>${L(r.name_ar, r.name_en)}</b><span class="sub">${L(`${r.people} موظف · ${r.kpis} مؤشر`, `${r.people} staff · ${r.kpis} KPIs`)}</span></span></a>`).join('')}</div></div>
+
+  <div class="card" style="margin-top:16px"><h2>${L('لوحات الإدارة', 'Management dashboards')}</h2>
+    <div class="overview" style="margin:0">${dashes.map((x) => `<a class="ov" href="#/dash/${x.code}"><span class="ic teal">▦</span><span><b>${L(x.ar, x.en)}</b><span class="sub ltr">${esc(x.code)}</span></span></a>`).join('')}</div></div>
+
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card"><h2>${L('أقدم الطلبات المفتوحة', 'Oldest open requests')}</h2>
+      ${d.open_list.length ? `<div class="tbl"><table><tr><th>${L('المرجع', 'Ref')}</th><th>${L('النموذج', 'Form')}</th><th>${L('من', 'From')}</th><th>${L('الخطوة', 'Step')}</th><th>${L('أيام', 'Days')}</th></tr>
+        ${d.open_list.map((x) => `<tr class="click" onclick="location.hash='#/sub/${x.id}'"><td class="ltr">${esc(x.ref)}</td><td>${L(x.form_ar, x.form_en)}</td><td>${L(x.by_ar, x.by_en)}</td><td>${L(x.step_ar || '', x.step_en || '')}</td><td><b>${x.days}</b></td></tr>`).join('')}</table></div>`
+      : `<div class="empty">${L('لا طلبات مفتوحة.', 'No open requests.')}</div>`}</div>
+    <div class="card"><h2>${L('فترة التجربة والتهيئة', 'Probation and onboarding')}</h2>
+      ${d.probation.length ? d.probation.map((p) => `<a class="ov" style="margin-bottom:8px" href="#/person/${p.id}"><span class="ic amber">◔</span><span style="flex:1"><b>${L(p.name_ar, p.name_en)}</b>
+        <span class="sub">${L(`${p.done}/${p.total} منجز · ${p.verified} متحقق · ${p.overdue} متأخر`, `${p.done}/${p.total} done · ${p.verified} verified · ${p.overdue} overdue`)}${p.days_left != null ? ' · ' + L(`متبقٍ ${p.days_left} يومًا`, `${p.days_left} days left`) : ''}</span>
+        <div class="progress" style="margin-top:6px"><div style="width:${p.total ? Math.round(100 * p.done / p.total) : 0}%"></div></div></span></a>`).join('')
+      : `<div class="empty">${L('لا أحد في فترة التجربة.', 'No one on probation.')}</div>`}</div>
+  </div>
+
+  <div class="card" style="margin-top:16px"><h2>${L('مسيرة الحوكمة والتفعيل', 'Governance and activation progress')}</h2>
+    <div class="grid g3">${gauge('GOV-01', 'اختبارات القبول', 'Acceptance tests')}${gauge('GOV-02', 'بوابات التفعيل', 'Activation gates')}${gauge('GOV-03', 'المسارات المفعلة', 'Workflows live')}
+      ${gauge('GOV-03b', 'إجراءات SOP النافذة', 'SOPs in force')}${gauge('GOV-04', 'الفجوات المغلقة', 'Gaps closed')}${gauge('GOV-05', 'القرارات المستلمة', 'Decisions received')}</div></div>`;
+}
+async function viewRoles(v) {
+  const d = await rpc('gm_overview');
+  v.innerHTML = `<div class="page-head"><div><h1>${L('لوحات المناصب', 'Position dashboards')}</h1>
+    <div class="sub">${L('اختر منصبًا لترى لوحته: موظفوه ومؤشراته وسلوكياته ونماذجه، ثم افتح لوحة أي موظف كما يراها.', 'Pick a position to see its dashboard: people, indicators, behaviours and forms; then open anyone\'s dashboard as they see it.')}</div></div></div>
+    <div class="overview">${d.positions.map((r) => `<a class="ov" href="#/role/${r.code}"><span class="ic ${r.people ? 'blue' : 'amber'}">${ROLE_ICON[r.code] || '•'}</span><span><b>${L(r.name_ar, r.name_en)}</b><span class="sub">${L(`${r.people} موظف · ${r.kpis} مؤشر · ${r.behaviours} سلوك`, `${r.people} staff · ${r.kpis} KPIs · ${r.behaviours} behaviours`)}</span></span></a>`).join('')}</div>`;
+}
+async function viewRole(v, code) {
+  const d = await rpc('role_dashboard', { p_role: code });
+  const r = d.role || { code, name_ar: code, name_en: code }; const ppl = d.people || [];
+  const onbT = ppl.reduce((a, p) => a + p.onb_total, 0), onbD = ppl.reduce((a, p) => a + p.onb_done, 0);
+  v.innerHTML = `<div class="page-head"><div><h1>${L(r.name_ar, r.name_en)}</h1>
+    <div class="sub">${r.scope_ar ? L(r.scope_ar, r.scope_en || '') : L('لوحة المنصب', 'Position dashboard')}</div></div>
+    <a class="btn" href="#/roles">${LI('كل المناصب', 'All positions')}</a></div>
+  <div class="grid g4">
+    ${tile('الموظفون', 'People', ppl.length, L(`${ppl.filter((p) => p.status === 'trial').length} في التجربة · ${ppl.filter((p) => p.has_login).length} لديهم دخول`, `${ppl.filter((p) => p.status === 'trial').length} on probation · ${ppl.filter((p) => p.has_login).length} with login`))}
+    ${tile('التهيئة', 'Onboarding', onbT ? Math.round(100 * onbD / onbT) + '%' : '—', L(`${ppl.reduce((a, p) => a + p.onb_overdue, 0)} بند متأخر`, `${ppl.reduce((a, p) => a + p.onb_overdue, 0)} items overdue`))}
+    ${tile('تغذية راجعة (90 يومًا)', 'Feedback (90 days)', ppl.reduce((a, p) => a + p.feedback_90d, 0), L(`${ppl.filter((p) => !p.feedback_90d).length} بلا تغذية راجعة`, `${ppl.filter((p) => !p.feedback_90d).length} without feedback`))}
+    ${tile('أهداف مفتوحة', 'Open goals', ppl.reduce((a, p) => a + p.goals_open, 0), L(`${ppl.reduce((a, p) => a + p.requests_open, 0)} طلبات مفتوحة`, `${ppl.reduce((a, p) => a + p.requests_open, 0)} open requests`))}
+  </div>
+  <div class="card" style="margin-top:16px"><h2>${L('الموظفون في هذا المنصب', 'People in this position')}</h2>
+    ${ppl.length ? `<div class="tbl"><table><tr><th>${L('الموظف', 'Staff')}</th><th>${L('الحالة', 'Status')}</th><th>${L('المشرف', 'Supervisor')}</th><th>${L('التهيئة', 'Onboarding')}</th><th>${L('آخر تغذية راجعة', 'Last feedback')}</th><th>${L('أهداف', 'Goals')}</th><th>${L('الدخول', 'Login')}</th><th></th></tr>
+      ${ppl.map((p) => `<tr><td>${L(p.name_ar, p.name_en)}${p.main_role !== code ? `<div class="sub">${roleName(p.main_role)}</div>` : ''}</td>
+        <td>${p.status === 'trial' ? `<span class="badge b-returned">${LI('تجربة', 'Probation')}</span>` : `<span class="badge b-approved">${LI('مثبت', 'Confirmed')}</span>`}</td>
+        <td>${esc(p.supervisor_ar || '—')}</td><td>${p.onb_total ? `${p.onb_done}/${p.onb_total}${p.onb_overdue ? ` <span class="badge b-rejected">${p.onb_overdue}</span>` : ''}` : '—'}</td>
+        <td>${fmtDate(p.last_feedback)}</td><td>${p.goals_open}</td><td>${p.has_login ? (p.last_sign_in ? fmtDate(p.last_sign_in) : LI('لم يدخل بعد', 'Not yet')) : '—'}</td>
+        <td><a class="btn small" href="#/person/${p.id}">${LI('لوحته', 'Their dashboard')}</a></td></tr>`).join('')}</table></div>`
+    : `<div class="empty">${L('لا يوجد موظفون في هذا المنصب بعد. أضفهم من الإدارة والصلاحيات.', 'No one in this position yet. Add staff in Admin & access.')}</div>`}</div>
+  <div class="card" style="margin-top:16px"><h2>${L('مؤشرات المنصب', 'Position indicators')}</h2>
+    <div class="note">${L('متوسط كل الموظفين في المنصب لكل فترة. لا مستهدفات قبل خط أساس 30 يومًا واعتمادك.', 'Average of everyone in the position per period. No targets before a 30-day baseline and your approval.')}</div>
+    ${(d.kpis || []).length ? `<div class="grid g3">${d.kpis.map(kpiTile).join('')}</div>` : `<div class="empty">${L('لا مؤشرات لهذا المنصب.', 'No indicators for this position.')}</div>`}</div>
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card"><h2>${L('السلوكيات المتوقعة', 'Expected behaviours')}</h2>
+      ${(d.behaviours || []).length ? `<ul style="margin:0;padding-inline-start:18px">${d.behaviours.map((b) => `<li style="margin-bottom:8px">${L(b.text_ar, b.text_en)} ${b.clinical_owned ? `<span class="badge b-clin">${LI('عيادي', 'Clinical')}</span>` : ''}</li>`).join('')}</ul>` : `<div class="empty">—</div>`}</div>
+    <div class="card"><h2>${L('نماذج المنصب', 'Forms this position uses')}</h2>
+      <div class="tbl"><table><tr><th>${L('النموذج', 'Form')}</th><th>${L('آخر 30 يومًا', 'Last 30 days')}</th></tr>
+      ${(d.forms || []).map((f) => `<tr class="click" onclick="location.hash='#/records/${f.code}'"><td><span class="badge">${esc(f.code)}</span> ${L(f.title_ar, f.title_en)}</td><td>${f.used_30d}</td></tr>`).join('')}</table></div></div>
+  </div>`;
 }
 
 /* ---------------- admin (GM) ---------------- */
