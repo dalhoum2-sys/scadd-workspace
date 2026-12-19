@@ -147,6 +147,7 @@ function navItems() {
   if (has('OP', 'PD', 'GM', 'AD', 'BA', 'QS', 'SL', 'OT', 'IH')) items.push(['absences', 'الغياب والتغطية', 'Absences & cover']);
   if (!isGM() && (c.dashboards || []).length) items.push(['dash', 'لوحات الإدارة', 'Management dashboards']);
   if (has('GM', 'PD', 'AD', 'FM')) items.push(['hr', 'سجل الموارد البشرية', 'HR records']);
+  if (has('GM', 'FM')) items.push(['pay', 'العقود والرواتب', 'Contracts and payroll']);
   items.push(['library', 'المكتبة والإعلانات', 'Library & notices']);
   if (isGM()) items.push(['admin', 'الإدارة والصلاحيات', 'Admin & access']);
   return items;
@@ -185,6 +186,7 @@ async function route() {
       case 'clinical': return await viewClinical(v);
       case 'admin': return await viewAdmin(v, arg, arg2);
       case 'hr': return await viewHR(v, arg, arg2);
+      case 'pay': return await viewPay(v, arg, arg2);
       case 'password': return await renderChangePassword(false);
       case 'roles': return await viewRoles(v);
       case 'role': return await viewRole(v, arg);
