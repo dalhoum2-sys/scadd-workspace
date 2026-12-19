@@ -15,7 +15,7 @@ const DOC_TYPE = {
   id_copy: ['صورة هوية', 'ID copy'], other: ['أخرى', 'Other'],
 };
 const curPeople = (people) => people.filter((p) => ['active', 'suspended', 'consultant'].includes(p.hr_status || p.proposed_status));
-const personOpts = (people, sel) => curPeople(people).map((p) => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.staff_no)} · ${esc(p.full_name_ar)}</option>`).join('');
+const personOpts = (people, sel) => curPeople(people).map((p) => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.staff_no)} · ${esc(T(p.full_name_ar, p.full_name_en))}</option>`).join('');
 const monthStr = (d) => (d || today()).slice(0, 7);
 
 /* Working days between two dates: Friday is the weekly rest day. Public holidays are deducted by hand. */
@@ -42,7 +42,7 @@ async function hrAttendance(b, d, month) {
       ${rows.map((r) => `<tr class="click" data-p="${r.person_id}"><td>${esc(r.name_ar)}<div class="sub ltr">${esc(r.staff_no)}</div></td><td>${deptName(r.dept_code)}</td><td>${r.days_recorded}</td><td>${r.present}</td>
         <td>${r.absent ? `<span class="badge b-rejected">${r.absent}</span>` : 0}</td><td>${r.on_leave}</td><td>${r.late_days ? `<span class="badge b-returned ltr">${r.late_days} / ${r.late_minutes}</span>` : 0}</td><td>${Number(r.hours).toFixed(1)}</td><td>${r.missing_out || 0}</td></tr>`).join('')}</table></div>`
       : `<div class="empty">${L('لا حركات حضور لهذا الشهر. استورد ملف البصمة الشهري.', 'No attendance for this month. Import the monthly fingerprint file.')}</div>`}`;
-  $('#am').onchange = () => (location.hash = `#/hr/attendance/${$('#am').value}`);
+  $('#am').onchange = () => (location.hash = `#/hr/month/${$('#am').value}`);
   b.querySelectorAll('[data-p]').forEach((r) => r.onclick = () => (location.hash = `#/hr/p/${r.dataset.p}`));
   if ($('#aman')) $('#aman').onclick = () => attManualModal(d.people);
   if ($('#aimp')) $('#aimp').onclick = () => attImportModal(d.people);
@@ -150,7 +150,7 @@ async function hrLeave(b, d, year) {
         <td>${fmtDate(l.from_date)}</td><td>${fmtDate(l.to_date)}</td><td>${l.work_days}</td><td>${hrLbl(LV_ST, l.status)}</td>
         <td>${l.submission_id ? `<a href="#/sub/${l.submission_id}">${esc(l.approval_ref)}</a>` : esc(l.approval_ref || '—')}</td></tr>`).join('')}</table></div>`
       : `<div class="empty">${L('لا إجازات مسجلة في هذه السنة.', 'No leave recorded this year.')}</div>`}`;
-  $('#ly').onchange = () => (location.hash = `#/hr/leave/${$('#ly').value}`);
+  $('#ly').onchange = () => (location.hash = `#/hr/month/${$('#ly').value}-${today().slice(5, 7)}`);
   if ($('#lnew')) $('#lnew').onclick = () => leaveModal(d.people);
   b.querySelectorAll('[data-co]').forEach((x) => x.onclick = () => {
     modal(`<h2>${L('الرصيد المدور', 'Carried-forward balance')} ${year}</h2><form id="cof" class="form">

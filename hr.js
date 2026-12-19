@@ -42,29 +42,25 @@ async function viewHR(v, tab, arg) {
   tab = tab || 'register';
   if (tab === 'p') return viewHRPerson(v, arg);
   const d = await hrLoad();
-  const tabs = [['register', 'سجل الموظفين', 'Staff register'], ['attendance', 'الحضور', 'Attendance'], ['leave', 'الإجازات والأرصدة', 'Leave and balances'],
-    ['docs', 'الوثائق والتراخيص', 'Documents and licences'], ['review', 'المتابعات', 'Review queue'], ['moves', 'الخروج والعودة', 'Exits and returns']];
-  const openRv = d.reviews.filter((r) => r.status !== 'closed');
+  if (tab === 'review' || tab === 'moves') { location.hash = '#/check'; return; }
   const eff = (p) => p.hr_status || p.proposed_status;
   const current = d.people.filter((p) => ['active', 'suspended', 'consultant'].includes(eff(p)));
-  v.innerHTML = `<div class="page-head"><div><h1>${L('سجل الموارد البشرية', 'HR records')}</h1>
-    <div class="sub">${L('الملف الرئيسي لكل من عمل في سكاد. لا تُعتمد حالة أي ملف إلا بمرجع إثبات (عقد، كشف، كتاب).', 'The master file for everyone who has worked at SCADD. No status is confirmed without a supporting reference (contract, payroll, letter).')}</div></div>
-    ${hrCanWrite() ? `<button class="btn primary" id="hrNew">${LI('ملف جديد', 'New file')}</button>` : ''}</div>
-  <div class="grid g4">
-    ${tile('ملفات الموظفين', 'Staff files', d.people.length, L(`${current.length} حاليون · ${d.people.length - current.length} سابقون أو للمراجعة`, `${current.length} current · ${d.people.length - current.length} past or to review`))}
-    ${tile('حالة معتمدة', 'Status confirmed', `${d.people.filter((p) => p.hr_status).length}/${d.people.length}`, L('الهدف: كل الملفات', 'Target: every file'))}
-    ${tile('متابعات مفتوحة', 'Open review items', openRv.length, L(`${openRv.filter((r) => r.owner === 'FIN').length} مالية`, `${openRv.filter((r) => r.owner === 'FIN').length} finance`))}
-    ${tile('حاليون بلا تاريخ تعيين', 'Current, no hire date', current.filter((p) => !p.hire_date).length, L(`${current.filter((p) => !p.staff_id).length} بلا حساب في مساحة العمل`, `${current.filter((p) => !p.staff_id).length} without a Workspace profile`))}
-  </div>
-  <div class="row" style="margin:16px 0 12px">${tabs.map(([k, a, e]) => `<a class="btn ${k === tab ? 'primary' : ''}" href="#/hr/${k}">${LI(a, e)}</a>`).join('')}</div>
+  const month = ['month', 'attendance', 'leave'].includes(tab);
+  const head = month ? ['هذا الشهر', 'This month', 'الحضور من ملف البصمة والإجازات وأرصدتها.', 'Attendance from the fingerprint file, leave and balances.']
+    : tab === 'docs' ? ['الوثائق والتراخيص', 'Documents and licences', 'العقود والرخص والشهادات وتواريخ انتهائها.', 'Contracts, licences and certificates with their expiry dates.']
+    : ['الموظفون', 'Staff', 'الملف الرئيسي لكل من عمل في سكاد. لا تُعتمد حالة أي ملف إلا بمرجع إثبات (عقد، كشف، كتاب).', 'The master file for everyone who has worked at SCADD. No status is confirmed without a supporting reference (contract, payroll, letter).'];
+  v.innerHTML = `<div class="page-head"><div><h1>${L(head[0], head[1])}</h1><div class="sub">${L(head[2], head[3])}</div></div>
+    ${!month && tab !== 'docs' && hrCanWrite() ? `<button class="btn primary" id="hrNew">${LI('ملف جديد', 'New file')}</button>` : ''}</div>
+  ${!month && tab !== 'docs' ? `<p class="muted" style="margin:-6px 0 14px">${L(`${current.length} موظفين حاليين، و${d.people.length - current.length} ملفات سابقة أو للمراجعة.`, `${current.length} current staff, and ${d.people.length - current.length} past files or files to review.`)}</p>` : ''}
   <div id="hrb"></div>`;
   if ($('#hrNew')) $('#hrNew').onclick = () => hrPersonModal(null);
   const b = $('#hrb');
-  if (tab === 'register') hrRegister(b, d);
-  else if (tab === 'review') hrReviewList(b, d);
-  else if (tab === 'moves') hrMovesList(b, d);
-  else if (tab === 'attendance') await hrAttendance(b, d, arg);
-  else if (tab === 'leave') await hrLeave(b, d, arg);
+  if (month) {
+    const m = /^\d{4}-\d{2}$/.test(arg || '') ? arg : today().slice(0, 7);
+    b.innerHTML = `<div id="hm1"></div><h2 style="margin-top:30px">${L('الإجازات والأرصدة', 'Leave and balances')}</h2><div id="hm2"></div>`;
+    await hrAttendance($('#hm1'), d, m); await hrLeave($('#hm2'), d, m.slice(0, 4));
+  }
+  else if (tab === 'register') hrRegister(b, d);
   else if (tab === 'docs') await hrDocs(b, d);
 }
 
@@ -105,7 +101,7 @@ function hrRegister(b, d) {
 function hrReviewTable(list, people, withPerson = true) {
   return list.length ? `<div class="tbl"><table><tr><th>${L('المرجع', 'Ref')}</th>${withPerson ? `<th>${L('الموظف', 'Staff')}</th>` : ''}<th>${L('الموضوع', 'Topic')}</th><th>${L('ما يجب التحقق منه', 'What to check')}</th><th>${L('الجهة', 'Owner')}</th><th>${L('الحالة', 'Status')}</th><th></th></tr>
     ${list.map((r) => { const p = people.find((x) => x.id === r.person_id); return `<tr><td class="ltr">${esc(r.ref)}${r.legacy_ref ? `<div class="sub">${esc(r.legacy_ref)}</div>` : ''}</td>
-      ${withPerson ? `<td>${p ? `<a href="#/hr/p/${p.id}">${esc(p.full_name_ar)}</a><div class="sub ltr">${esc(p.staff_no)}</div>` : '—'}</td>` : ''}
+      ${withPerson ? `<td>${p ? `<a href="#/hr/p/${p.id}">${esc(T(p.full_name_ar, p.full_name_en))}</a><div class="sub ltr">${esc(p.staff_no)}</div>` : '—'}</td>` : ''}
       <td>${esc(r.topic)}</td><td style="max-width:420px">${esc(r.what_to_check)}${r.status === 'closed' ? `<div class="sub">${L('أُغلق ' + fmtDate(r.closed_on) + ' · المرجع: ' + (r.closing_ref || ''), 'Closed ' + fmtDate(r.closed_on) + ' · Ref: ' + (r.closing_ref || ''))}${r.closing_note ? ' · ' + esc(r.closing_note) : ''}</div>` : ''}</td>
       <td>${r.owner === 'FIN' ? LI('المالية', 'Finance') : LI('الموارد البشرية', 'HR')}</td><td>${hrRvBadge(r.status)}</td>
       <td style="white-space:nowrap">${r.status !== 'closed' ? `<button class="btn small" data-rvp="${r.id}">${LI('قيد المتابعة', 'In progress')}</button> <button class="btn small ok" data-rvc="${r.id}">${LI('إغلاق', 'Close')}</button>` : ''}</td></tr>`; }).join('')}</table></div>`
@@ -133,7 +129,7 @@ function hrWireReviews(root, reviews) {
 }
 function hrReviewModal(personId, people) {
   modal(`<h2>${L('متابعة جديدة', 'New review item')}</h2><form id="nrf" class="form">
-    <div class="field"><label class="lbl">${L('الموظف', 'Staff')}</label><select name="person_id"><option value="">—</option>${people.map((p) => `<option value="${p.id}" ${p.id === personId ? 'selected' : ''}>${esc(p.staff_no)} · ${esc(p.full_name_ar)}</option>`).join('')}</select></div>
+    <div class="field"><label class="lbl">${L('الموظف', 'Staff')}</label><select name="person_id"><option value="">—</option>${people.map((p) => `<option value="${p.id}" ${p.id === personId ? 'selected' : ''}>${esc(p.staff_no)} · ${esc(T(p.full_name_ar, p.full_name_en))}</option>`).join('')}</select></div>
     <div class="field"><label class="lbl">${L('الموضوع', 'Topic')} *</label><input type="text" name="topic" required></div>
     <div class="field"><label class="lbl">${L('ما يجب التحقق منه', 'What to check')} *</label><textarea name="what_to_check" rows="3" required></textarea></div>
     <div class="field"><label class="lbl">${L('الجهة المسؤولة', 'Owner')}</label><select name="owner"><option value="HR">الموارد البشرية · HR</option>${has('GM', 'FM') ? '<option value="FIN">المالية · Finance</option>' : ''}</select></div>
@@ -161,7 +157,7 @@ function hrReviewList(b, d) {
 function hrMovesTable(list, people, withPerson = true) {
   return list.length ? `<div class="tbl"><table><tr><th>${L('الرقم', 'No.')}</th>${withPerson ? `<th>${L('الموظف', 'Staff')}</th>` : ''}<th>${L('البدء', 'Start')}</th><th>${L('الخروج', 'Exit')}</th><th>${L('العودة', 'Return')}</th><th>${L('القراءة الأولية', 'Initial reading')}</th><th>${L('آخر يوم معتمد', 'Approved last day')}</th><th></th></tr>
     ${list.map((m) => { const p = people.find((x) => x.id === m.person_id); return `<tr><td class="ltr">${esc(m.ref)}</td>
-      ${withPerson ? `<td>${p ? `<a href="#/hr/p/${p.id}">${esc(p.full_name_ar)}</a>` : '—'}</td>` : ''}
+      ${withPerson ? `<td>${p ? `<a href="#/hr/p/${p.id}">${esc(T(p.full_name_ar, p.full_name_en))}</a>` : '—'}</td>` : ''}
       <td>${esc(m.start_text || '—')}</td><td>${m.exit_date ? fmtDate(m.exit_date) : esc(m.exit_text || '—')}</td><td>${fmtDate(m.return_date)}</td>
       <td>${esc(m.review_status || '')}<div class="sub" style="max-width:380px">${esc(m.explanation || '')}</div></td>
       <td>${m.approved_last_day ? `${fmtDate(m.approved_last_day)}<div class="sub">${esc(m.approval_ref)}</div>` : `<span class="badge b-returned">${LI('بانتظار الإثبات', 'Awaiting proof')}</span>`}</td>
@@ -240,10 +236,11 @@ async function viewHRPerson(v, id) {
   <div class="card" style="margin-top:16px"><div class="row"><h2 style="margin:0">${L('المتابعات', 'Review items')}</h2><span class="spacer"></span>${hrCanWrite() ? `<button class="btn small" id="prn">${LI('متابعة جديدة', 'New item')}</button>` : ''}</div>
     <div id="prv" style="margin-top:10px">${hrReviewTable(rv, d.people, false)}</div></div>
   ${mv.length ? `<div class="card" style="margin-top:16px"><h2>${L('الخروج والعودة', 'Exits and returns')}</h2><div id="pmv">${hrMovesTable(mv, d.people, false)}</div></div>` : ''}
-  <div id="pdaily"></div>`;
+  <div id="pdaily"></div><div id="pcontract"></div>`;
   hrWireReviews($('#prv'), rv); if ($('#pmv')) hrWireMoves($('#pmv'), mv);
   if ($('#prn')) $('#prn').onclick = () => hrReviewModal(id, d.people);
   if (has('GM', 'PD', 'AD')) hrPersonDaily($('#pdaily'), p, d.people);
+  if (has('GM', 'FM')) hrPersonContracts($('#pcontract'), p, d.people);
   if ($('#pe')) $('#pe').onclick = () => hrPersonModal(p);
   if ($('#csf')) $('#csf').onsubmit = async (e) => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target).entries()); f.status_verified_ref = f.status_verified_ref.trim();
@@ -263,7 +260,7 @@ function hrPersonModal(p) {
   p = p || {};
   const types = Object.entries(HR_TYPE);
   modal(`<h2>${p.id ? L('تعديل ملف', 'Edit file') : L('ملف جديد', 'New staff file')}${p.staff_no ? ` <span class="badge ltr">${esc(p.staff_no)}</span>` : ''}</h2><form id="hpf" class="form"><div class="grid g2">
-    <div class="field"><label class="lbl">${L('الاسم الرباعي بالعربية', 'Full name (Arabic)')} *</label><input type="text" name="full_name_ar" required value="${esc(p.full_name_ar || '')}"></div>
+    <div class="field"><label class="lbl">${L('الاسم الرباعي بالعربية', 'Full name (Arabic)')} *</label><input type="text" name="full_name_ar" required value="${esc(T(p.full_name_ar || '', p.full_name_en))}"></div>
     <div class="field"><label class="lbl">${L('الاسم بالإنجليزية', 'Name (English)')}</label><input type="text" name="full_name_en" class="ltr" value="${esc(p.full_name_en || '')}"></div>
     <div class="field"><label class="lbl">${L('نوع السجل', 'Record type')}</label><select name="record_type">${types.map(([k, t]) => `<option value="${k}" ${(p.record_type || 'employee') === k ? 'selected' : ''}>${t[0]} · ${t[1]}</option>`).join('')}</select></div>
     <div class="field"><label class="lbl">${L('القسم', 'Department')}</label><select name="dept_code"><option value="">—</option>${Object.values(S.depts).map((x) => `<option value="${x.code}" ${p.dept_code === x.code ? 'selected' : ''}>${esc(x.name_ar)} · ${esc(x.name_en)}</option>`).join('')}</select></div>
@@ -289,4 +286,17 @@ function hrPersonModal(p) {
     if (error) return toast(error.code === '23505' ? L('حساب مساحة العمل مربوط بملف آخر', 'That Workspace profile is linked to another file') : errMsg(error), true);
     closeModal(); toast(L('تم الحفظ', 'Saved')); location.hash = `#/hr/p/${data.id}`; route();
   };
+}
+
+/* Contracts sit on the person's page (GM + FM only), not in a separate tab. */
+async function hrPersonContracts(el, p, people) {
+  const { data: cts, error } = await sb.from('hr_contract').select('*').eq('person_id', p.id).order('role_start', { ascending: false });
+  if (error || !el.isConnected) return;
+  el.innerHTML = `<div class="row" style="margin-top:26px"><h3 style="margin:0">${L('العقد والراتب المرجعي', 'Contract and reference salary')}</h3><span class="spacer"></span><button class="btn small" id="pcn">${LI('عقد جديد', 'New contract')}</button></div>
+    ${cts.length ? `<div class="tbl" style="margin-top:8px"><table><tr><th>${L('المرجع', 'Ref')}</th><th>${L('المسمى', 'Title')}</th><th>${L('من', 'From')}</th><th>${L('إلى', 'To')}</th><th>${L('الراتب المرجعي', 'Ref. salary')}</th><th>${L('رقم العقد', 'Contract no.')}</th><th>${L('التوثيق', 'Documentation')}</th></tr>
+      ${cts.map((c) => `<tr class="click" data-ct="${c.id}"><td class="ltr">${esc(c.ref)}</td><td>${esc(c.title_in_source || '')}</td><td style="white-space:nowrap">${fmtDate(c.role_start)}</td><td style="white-space:nowrap">${fmtDate(c.role_end)}</td>
+        <td class="ltr">${c.ref_salary != null ? jd(c.ref_salary) : '—'}</td><td class="ltr">${esc(c.contract_ref || '—')}</td><td><span class="badge b-${CT_DOC[c.doc_status][2]}">${LI(CT_DOC[c.doc_status][0], CT_DOC[c.doc_status][1])}</span></td></tr>`).join('')}</table></div>`
+      : `<div class="empty">${L('لا عقد مسجل.', 'No contract recorded.')}</div>`}`;
+  $('#pcn').onclick = () => payContractModal({ person_id: p.id, doc_status: 'contract_review', _new: true }, people);
+  el.querySelectorAll('[data-ct]').forEach((r) => r.onclick = () => payContractModal(cts.find((c) => c.id === r.dataset.ct), people));
 }

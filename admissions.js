@@ -49,20 +49,18 @@ async function viewAdm(v, tab, arg) {
   tab = tab || 'enquiries';
   const [d, sm] = await Promise.all([admLoad(), rpc('adm_summary')]);
   if (tab === 'c') return admClient(v, d, arg);
-  const tabs = [['enquiries', 'طلبات القبول', 'Enquiries'], ['clients', 'ملفات المستفيدين', 'Client files'], ['enrolments', 'التسجيل والبرامج', 'Enrolments'], ['review', 'المتابعات', 'Review queue']];
-  v.innerHTML = `<div class="page-head"><div><h1>${L('القبول والتسجيل', 'Admissions and registration')}</h1>
-    <div class="sub">${L('بالرموز فقط (SCADD-C). لا تُسجَّل هنا أسماء الأطفال أو أولياء الأمور أو أرقام هواتفهم؛ ملف الأسرة يبقى لدى الاستقبال.', 'Codes only (SCADD-C). Child and parent names and phone numbers are not recorded here; the family file stays with reception.')}</div></div></div>
-  <div class="grid g4">
-    ${tile('طلبات مفتوحة', 'Open enquiries', sm.enquiries_open ?? '—', L(`${sm.enquiries_no_owner ?? 0} بلا مسؤول · ${sm.enquiries_overdue ?? 0} متأخرة`, `${sm.enquiries_no_owner ?? 0} without owner · ${sm.enquiries_overdue ?? 0} overdue`))}
-    ${tile('ملفات المستفيدين', 'Client files', sm.clients, L(`${sm.active} منتظمون حسب القائمة · ${sm.unconfirmed} غير مؤكدة`, `${sm.active} active per list · ${sm.unconfirmed} unconfirmed`))}
-    ${tile('تسجيلات قائمة', 'Enrolments', sm.enrolments, L(`${sm.enrol_need_match} تحتاج مطابقة`, `${sm.enrol_need_match} need matching`))}
-    ${tile('متابعات مفتوحة', 'Open review items', sm.open_reviews, L(`${sm.incomplete} ملفاً ناقص البيانات`, `${sm.incomplete} files incomplete`))}</div>
-  <div class="row" style="margin:16px 0 12px">${tabs.map(([k, a, e]) => `<a class="btn ${k === tab ? 'primary' : ''}" href="#/adm/${k}">${LI(a, e)}</a>`).join('')}</div>
+  if (tab === 'review') { location.hash = '#/check'; return; }
+  const head = { enquiries: ['طلبات القبول', 'Enquiries', `${sm.enquiries_open ?? 0} طلبات مفتوحة.`, `${sm.enquiries_open ?? 0} open enquiries.`],
+    clients: ['ملفات الأطفال', "Children's files", `${sm.active} أطفال مسجلون، و${sm.incomplete} ملفات ناقصة.`, `${sm.active} children enrolled, and ${sm.incomplete} files incomplete.`],
+    enrolments: ['البرامج', 'Programmes', `${sm.enrolments} تسجيلات، منها ${sm.enrol_need_match} تحتاج مطابقة.`, `${sm.enrolments} enrolments, ${sm.enrol_need_match} needing a match.`] }[tab] || ['', '', '', ''];
+  v.innerHTML = `<div class="page-head"><div><h1>${L(head[0], head[1])}</h1>
+    <div class="sub">${L('بالرموز فقط (SCADD-C). لا تُسجَّل هنا أسماء الأطفال أو أولياء الأمور أو أرقام هواتفهم؛ ملف الأسرة يبقى لدى الاستقبال.', 'Codes only (SCADD-C). Child and parent names and phone numbers are not recorded here; the family file stays with reception.')}</div></div>
+    ${tab === 'clients' ? `<a class="btn" href="#/adm/enrolments">${LI('البرامج', 'Programmes')}</a>` : tab === 'enrolments' ? `<a class="btn" href="#/adm/clients">${LI('الملفات', 'Files')}</a>` : ''}</div>
+  <p class="muted" style="margin:-6px 0 14px">${L(head[2], head[3])}</p>
   <div id="admb"></div>`;
   const b = $('#admb');
   if (tab === 'clients') admClients(b, d);
   else if (tab === 'enrolments') admEnrols(b, d);
-  else if (tab === 'review') admReviews(b, d);
   else admEnquiries(b, d);
 }
 function admEnquiries(b, d) {
@@ -245,10 +243,11 @@ async function viewInc(v, tab, arg) {
   const [C, N] = await Promise.all([sb.from('client').select('id,client_no,legacy_code').order('client_no'), sb.from('enrolment').select('id,ref,legacy_ref,client_id,track,program,state')]);
   if (C.error) throw C.error; if (N.error) throw N.error;
   const ctx = { clients: C.data || [], enrols: N.data || [] }; ctx.cm = Object.fromEntries(ctx.clients.map((c) => [c.id, c]));
-  const tabs = [['fees', 'الرسوم والتحصيل', 'Fees and collection'], ['receipts', 'سندات القبض', 'Receipts'], ['bank', 'مطابقة البنك', 'Bank matching'], ['revenue', 'الإيراد المعتمد', 'Approved revenue'], ['archive', 'أرشيف الفواتير', 'Invoice archive']];
-  v.innerHTML = `<div class="page-head"><div><h1>${L('الدخل والتحصيل', 'Income and collection')}</h1>
-    <div class="sub">${L('سري: للمدير العام والمدير المالي فقط. التحصيل لا يُعدّ إيرادًا إلا بعد اعتماد مستند الخدمة.', 'Confidential: General Manager and Financial Manager only. Collection is not revenue until the service document is approved.')}</div></div></div>
-    <div class="row" style="margin:0 0 12px">${tabs.map(([k, a, e]) => `<a class="btn ${k === tab ? 'primary' : ''}" href="#/inc/${k}">${LI(a, e)}</a>`).join('')}</div><div id="incb"></div>`;
+  const head = { fees: ['الرسوم', 'Fees'], receipts: ['سندات القبض', 'Receipts'], bank: ['البنك', 'Bank'], revenue: ['الإيراد المعتمد', 'Approved revenue'], archive: ['أرشيف الفواتير', 'Invoice archive'] }[tab] || ['', ''];
+  v.innerHTML = `<div class="page-head"><div><h1>${L(head[0], head[1])}</h1>
+    <div class="sub">${L('سري: للمدير العام والمدير المالي فقط. التحصيل لا يُعدّ إيرادًا إلا بعد اعتماد مستند الخدمة. سطر لكل مطالبة؛ التخفيض يُذكر سببه ومرجعه؛ الشيك المعلّق لا يُحسب نقدًا قبل إشعار البنك؛ سند القبض مكتمل حين يحمل الرقم والتاريخ والطريقة والمحصّل.', 'Confidential: General Manager and Financial Manager only. Collection is not revenue until the service document is approved. One line per claim; every discount has a reason and reference; a pending cheque is not cash until the bank confirms it; a receipt is complete with its number, date, method and collector.')}</div></div>
+    ${['fees', 'archive'].includes(tab) ? `<div class="row"><a class="btn" href="#/inc/receipts">${LI('سندات القبض', 'Receipts')}</a><a class="btn" href="#/inc/revenue">${LI('الإيراد', 'Revenue')}</a></div>` : tab === 'bank' ? '' : `<a class="btn" href="#/inc">${LI('الرسوم', 'Fees')}</a>`}</div>
+    <div id="incb"></div>`;
   const b = $('#incb');
   if (tab === 'receipts') return incReceipts(b, ctx);
   if (tab === 'bank') return incBank(b, ctx);
@@ -263,6 +262,7 @@ async function incFees(b, ctx, month) {
   }
   const [{ data: ch, error }, sm] = await Promise.all([sb.from('fin_charge_v').select('*').eq('service_month', month + '-01').order('legacy_ref'), rpc('fin_summary', { p_month: month + '-01' })]);
   if (error) throw error;
+  if (!ch.length) { const { count } = await sb.from('fin_charge_archive').select('id', { count: 'exact', head: true }).eq('service_month', month + '-01'); if (count) return incArchive(b, ctx, month); }
   const cover = sm.net > 0 ? Math.round((sm.paid / sm.net) * 1000) / 10 : null;
   b.innerHTML = `<div class="card tight" style="margin-bottom:12px"><div class="row"><label class="lbl" style="margin:0">${L('شهر الخدمة', 'Service month')}</label><input type="month" id="fm" value="${month}" style="max-width:200px">
       <span class="spacer"></span><button class="btn primary" id="fnew">${LI('رسم جديد', 'New charge')}</button></div></div>
@@ -271,13 +271,9 @@ async function incFees(b, ctx, month) {
       ${tile('دفعات مسجلة', 'Payments recorded', jd(sm.paid), L(`نسبة التغطية ${cover ?? '—'}% · شيكات معلّقة ${jd(sm.pending_cheque)}`, `Coverage ${cover ?? '—'}% · cheques pending ${jd(sm.pending_cheque)}`))}
       ${tile('رصيد مفتوح', 'Open balance', jd(sm.balance), L(`${sm.open_charges} رسماً مفتوحاً · المفتوح مع المعلّق ${jd(+sm.balance + +sm.pending_cheque)}`, `${sm.open_charges} open charges · open incl. pending ${jd(+sm.balance + +sm.pending_cheque)}`))}
       ${tile('جودة الإثبات', 'Proof quality', sm.receipts_no_proof, L(`سندات قبض ناقصة · ${sm.no_invoice} رسوم بلا فاتورة · ${sm.bank_unmatched} حركة بنكية غير مطابقة`, `receipts missing proof · ${sm.no_invoice} charges without invoice · ${sm.bank_unmatched} bank lines unmatched`))}</div>
-    <div class="grid g2" style="margin-bottom:12px"><div class="card tight"><h3 style="margin-top:0">${L('حسب المسار', 'By track')}</h3><div class="tbl"><table><tr><th>${L('المسار', 'Track')}</th><th>${L('الصافي', 'Net')}</th><th>${L('المدفوع', 'Paid')}</th><th>${L('الرصيد', 'Balance')}</th><th>${L('التغطية', 'Coverage')}</th></tr>
+    <div style="margin-bottom:12px"><div class="card tight"><h3 style="margin-top:0">${L('حسب المسار', 'By track')}</h3><div class="tbl"><table><tr><th>${L('المسار', 'Track')}</th><th>${L('الصافي', 'Net')}</th><th>${L('المدفوع', 'Paid')}</th><th>${L('الرصيد', 'Balance')}</th><th>${L('التغطية', 'Coverage')}</th></tr>
       ${Object.entries(sm.by_track || {}).map(([k, t]) => `<tr><td>${LI(...(TRACK[k] || [k, '']))}</td><td class="ltr">${jd(t.net)}</td><td class="ltr">${jd(t.paid)}</td><td class="ltr">${+t.balance > 0.0005 ? `<b class="bad">${jd(t.balance)}</b>` : jd(t.balance)}</td><td>${t.net > 0 ? Math.round((t.paid / t.net) * 1000) / 10 + '%' : '—'}</td></tr>`).join('')}</table></div></div>
-      <div class="card tight"><h3 style="margin-top:0">${L('قواعد', 'Rules')}</h3><ul class="sub" style="margin:0;padding-inline-start:18px">
-        <li>${L('سطر لكل مطالبة؛ رمز الرسم داخلي ويختلف عن رقم الفاتورة.', 'One line per claim; the charge code is internal and differs from the invoice number.')}</li>
-        <li>${L('التخفيض مبلغ موجب يخفّض الرسم، ويُذكر سببه ومرجعه.', 'A discount is a positive amount that reduces the fee, with its reason and reference.')}</li>
-        <li>${L('الدفعات المسجلة تشمل الشيكات المستلمة؛ الشيك المعلّق لا يُحسب نقدًا متاحًا قبل إشعار البنك.', 'Recorded payments include cheques received; a pending cheque is not available cash until the bank confirms it.')}</li>
-        <li>${L('سند القبض مكتمل الإثبات حين يحمل رقم السند والتاريخ والطريقة والمحصّل.', 'A receipt has full proof when it carries the voucher number, date, method and collector.')}</li></ul></div></div>
+</div>
     <div class="row" style="margin-bottom:8px"><select id="fs"><option value="">كل الحالات · All</option>${selOpts(PAY_ST)}</select><select id="ft"><option value="">كل المسارات · All tracks</option>${selOpts(TRACK)}</select></div>
     <div id="fl"></div>`;
   const draw = () => { const s = $('#fs').value, t = $('#ft').value; const list = ch.filter((c) => (!s || c.pay_status === s) && (!t || c.track === t));
@@ -418,5 +414,5 @@ async function incArchive(b, ctx, month) {
     <div class="card tight">${sel ? `<h3 style="margin-top:0" class="ltr">${sel.slice(0, 7)}</h3><div class="tbl"><table><tr><th>${L('المستفيد', 'Client')}</th><th>${L('المسار', 'Track')}</th><th>${L('البرنامج في المصدر', 'Programme in source')}</th><th>${L('الفاتورة', 'Invoice')}</th><th>${L('القيمة', 'Amount')}</th><th>${L('وضع المصدر', 'Source status')}</th><th>${L('الفحص', 'Check')}</th></tr>
       ${list.map((r) => `<tr><td>${clCode(ctx.cm[r.client_id])}</td><td>${TRACK[r.track] ? LI(...TRACK[r.track]) : esc(r.track || '')}</td><td>${esc(r.program_source || '')}</td><td class="ltr">${esc(r.invoice_no || '—')}</td><td class="ltr">${r.amount != null ? jd(r.amount) : '—'}</td><td>${esc(r.source_status || '')}</td><td class="sub">${esc(r.check_note || '')}</td></tr>`).join('')}</table></div>`
       : `<div class="empty">${L('اختر شهرًا لعرض فواتيره.', 'Choose a month to see its invoices.')}</div>`}</div></div>`;
-  b.querySelectorAll('[data-m]').forEach((r) => r.onclick = () => (location.hash = `#/inc/archive/${r.dataset.m}`));
+  b.querySelectorAll('[data-m]').forEach((r) => r.onclick = () => (location.hash = `#/inc/fees/${r.dataset.m}`));
 }

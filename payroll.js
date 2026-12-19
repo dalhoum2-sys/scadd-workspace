@@ -18,10 +18,10 @@ async function viewPay(v, tab, arg) {
   const P = await sb.from('hr_person').select('id,staff_no,full_name_ar,full_name_en,dept_code,record_type,hr_status,proposed_status').order('staff_no');
   if (P.error) throw P.error;
   const people = P.data || []; const pm = Object.fromEntries(people.map((p) => [p.id, p]));
-  const tabs = [['month', 'كشف الشهر', 'Monthly payroll'], ['contracts', 'العقود', 'Contracts'], ['archive', 'أرشيف الرواتب', 'Payroll archive']];
-  v.innerHTML = `<div class="page-head"><div><h1>${L('العقود والرواتب', 'Contracts and payroll')}</h1>
-    <div class="sub">${L('سري: للمدير العام والمدير المالي فقط. لا يُعتمد أي صرف إلا بسند صرف مرقّم.', 'Confidential: General Manager and Financial Manager only. No payment is approved without a numbered payment voucher.')}</div></div></div>
-    <div class="row" style="margin:0 0 12px">${tabs.map(([k, a, e]) => `<a class="btn ${k === tab ? 'primary' : ''}" href="#/pay/${k}">${LI(a, e)}</a>`).join('')}</div>
+  const head = tab === 'contracts' ? ['العقود', 'Contracts'] : ['الرواتب', 'Payroll'];
+  v.innerHTML = `<div class="page-head"><div><h1>${L(head[0], head[1])}</h1>
+    <div class="sub">${L('سري: للمدير العام والمدير المالي فقط. لا يُعتمد أي صرف إلا بسند صرف مرقّم. الصافي = المستحق + الإضافات − الضمان − الضريبة − السلف (يحسبه النظام)؛ حصة الضمان مقترحة 7.5% ويعدّلها المدير المالي.', 'Confidential: General Manager and Financial Manager only. No payment is approved without a numbered voucher. Net = due + additions − social security − tax − advances (calculated); social security is proposed at 7.5% and the Financial Manager adjusts it.')}</div></div>
+    ${tab === 'contracts' ? `<a class="btn" href="#/pay">${LI('الرواتب', 'Payroll')}</a>` : `<a class="btn" href="#/pay/contracts">${LI('العقود', 'Contracts')}</a>`}</div>
     <div id="payb"></div>`;
   const b = $('#payb');
   if (tab === 'contracts') return payContracts(b, people, pm);
@@ -37,6 +37,7 @@ async function payMonth(b, people, pm, month) {
   }
   const { data: lines, error } = await sb.from('pay_line_v').select('*').eq('pay_month', month + '-01').order('ref');
   if (error) throw error;
+  if (!lines.length) { const { count } = await sb.from('pay_archive').select('id', { count: 'exact', head: true }).eq('pay_month', month + '-01'); if (count) return payArchive(b, pm, month); }
   const sum = (k) => lines.reduce((a, l) => a + Number(l[k] || 0), 0);
   const byDept = {};
   lines.forEach((l) => { const d = byDept[l.dept_code || '—'] ||= { n: 0, gross: 0, net: 0, bal: 0 }; d.n++; d.gross += +l.gross; d.net += +l.net; d.bal += +l.balance; });
@@ -49,19 +50,15 @@ async function payMonth(b, people, pm, month) {
       ${tile('الإجمالي', 'Gross', jd(sum('gross')), 'JOD')}
       ${tile('الصافي', 'Net', jd(sum('net')), L(`المدفوع ${jd(sum('paid_total'))}`, `Paid ${jd(sum('paid_total'))}`))}
       ${tile('الرصيد غير المدفوع', 'Unpaid balance', jd(sum('balance')), L(`${open.length} بنداً مفتوحاً`, `${open.length} open lines`))}</div>
-    ${lines.length ? `<div class="grid g2" style="margin-bottom:12px"><div class="card tight"><h3 style="margin-top:0">${L('حسب القسم', 'By department')}</h3><div class="tbl"><table>
+    ${lines.length ? `<div style="margin-bottom:12px"><div class="card tight"><h3 style="margin-top:0">${L('حسب القسم', 'By department')}</h3><div class="tbl"><table>
       <tr><th>${L('القسم', 'Dept')}</th><th>${L('العدد', 'Count')}</th><th>${L('الإجمالي', 'Gross')}</th><th>${L('الصافي', 'Net')}</th><th>${L('الرصيد', 'Balance')}</th></tr>
       ${Object.entries(byDept).sort((a, b2) => b2[1].net - a[1].net).map(([k, d]) => `<tr><td>${k === '—' ? '—' : deptName(k)}</td><td>${d.n}</td><td class="ltr">${jd(d.gross)}</td><td class="ltr">${jd(d.net)}</td><td class="ltr">${d.bal > 0.0005 ? `<b class="bad">${jd(d.bal)}</b>` : jd(d.bal)}</td></tr>`).join('')}</table></div></div>
-      <div class="card tight"><h3 style="margin-top:0">${L('قواعد الكشف', 'Payroll rules')}</h3><ul class="sub" style="margin:0;padding-inline-start:18px">
-        <li>${L('الصافي = المستحق + الإضافات − الضمان − الضريبة − السلف والتسويات (يحسبه النظام).', 'Net = due + additions − social security − tax − advances and settlements (calculated by the system).')}</li>
-        <li>${L('حصة الموظف في الضمان مقترحة بنسبة 7.5% عند بدء الشهر، ويعدّلها المدير المالي لكل بند.', 'The employee social security share is proposed at 7.5% when a month starts; the Financial Manager adjusts it per line.')}</li>
-        <li>${L('المدفوع قبل النظام منقول من كشف نوفمبر (الأعمدة Q و R).', 'Paid before the system is carried over from the November sheet (columns Q and R).')}</li>
-        <li>${L('الدفعة لا تُعتمد إلا برقم سند صرف، وتُسجَّل باسم من اعتمدها.', 'A payment is approved only with a voucher number, and is stamped with the approver.')}</li></ul></div></div>
+</div>
     <div class="row" style="margin-bottom:8px"><input type="search" id="pq" placeholder="بحث بالاسم أو الرمز · Search name or code" style="max-width:280px">
       <label class="row" style="gap:6px"><input type="checkbox" id="popen"> ${L('غير المدفوع فقط', 'Unpaid only')}</label></div>
     <div class="tbl"><table id="ptab"><tr><th>${L('المرجع', 'Ref')}</th><th>${L('الموظف', 'Staff')}</th><th>${L('الفئة', 'Category')}</th><th>${L('الأيام', 'Days')}</th><th>${L('الإجمالي', 'Gross')}</th><th>${L('الاقتطاعات', 'Deductions')}</th><th>${L('الصافي', 'Net')}</th><th>${L('المدفوع', 'Paid')}</th><th>${L('الرصيد', 'Balance')}</th><th>${L('الحالة', 'Status')}</th></tr>
       ${lines.map((l) => { const p = pm[l.person_id] || {}; return `<tr class="click" data-l="${l.id}" data-s="${esc((p.staff_no || '') + ' ' + (p.full_name_ar || '') + ' ' + (p.full_name_en || '')).toLowerCase()}" data-o="${+l.balance > 0.0005 ? 1 : 0}">
-        <td class="ltr" style="white-space:nowrap">${esc(l.ref)}</td><td style="min-width:150px">${esc(p.full_name_ar || '')}<div class="sub ltr" style="white-space:nowrap">${esc(p.staff_no || '')} · ${deptName(l.dept_code)}</div></td><td>${LI(...PAY_CAT[l.category])}</td><td>${+l.days}</td>
+        <td class="ltr" style="white-space:nowrap">${esc(l.ref)}</td><td style="min-width:150px">${esc(T(p.full_name_ar || '', p.full_name_en))}<div class="sub ltr" style="white-space:nowrap">${esc(p.staff_no || '')} · ${deptName(l.dept_code)}</div></td><td>${LI(...PAY_CAT[l.category])}</td><td>${+l.days}</td>
         <td class="ltr">${jd(l.gross)}</td><td class="ltr">${jd(+l.ssc + +l.tax + +l.advances)}</td><td class="ltr"><b>${jd(l.net)}</b></td><td class="ltr">${jd(l.paid_total)}${l.draft_payments ? ` <span class="badge b-returned">${l.draft_payments}</span>` : ''}</td>
         <td class="ltr">${+l.balance > 0.0005 ? `<b class="bad">${jd(l.balance)}</b>` : jd(l.balance)}</td><td>${payStBadge(l.status)}</td></tr>`; }).join('')}</table></div>`
     : `<div class="empty">${L('لا كشف لهذا الشهر. اضغط «بدء كشف الشهر» لإنشاء بنود مسودة من الرواتب المرجعية في العقود.', 'No payroll for this month. Press "Start month" to create draft lines from the contracts\' reference salaries.')}</div>`}`;
@@ -93,7 +90,7 @@ async function payLineModal(l, pm) {
   if (error) return toast(errMsg(error), true);
   const ro = l.status === 'approved';
   const num = (k, lbl) => `<div class="field"><label class="lbl">${lbl}</label><input type="number" step="0.001" name="${k}" value="${l[k]}" ${ro ? 'disabled' : ''}></div>`;
-  modal(`<h2>${esc(l.ref)} · ${esc(p.full_name_ar || '')}</h2><div class="sub ltr" style="margin-bottom:10px">${esc(p.staff_no || '')} · ${esc(p.full_name_en || '')}</div>
+  modal(`<h2>${esc(l.ref)} · ${esc(T(p.full_name_ar || '', p.full_name_en))}</h2><div class="sub ltr" style="margin-bottom:10px">${esc(p.staff_no || '')} · ${esc(p.full_name_en || '')}</div>
     <form id="plf" class="form"><div class="grid g3">
       <div class="field"><label class="lbl">${L('الأيام', 'Days')}</label><input type="number" step="0.5" min="0" max="31" name="days" value="${l.days}" ${ro ? 'disabled' : ''}></div>
       ${num('basic', L('الراتب الأساسي', 'Basic salary'))}${num('due', L('المستحق عن الأيام', 'Due for the days'))}
@@ -170,17 +167,17 @@ async function payContracts(b, people, pm) {
     <div class="row" style="margin:12px 0"><input type="search" id="cq" placeholder="بحث · Search" style="max-width:280px"><span class="spacer"></span><button class="btn primary" id="cnew">${LI('عقد جديد', 'New contract')}</button></div>
     <div class="tbl"><table id="ctab"><tr><th>${L('المرجع', 'Ref')}</th><th>${L('الموظف', 'Staff')}</th><th>${L('المسمى في المصدر', 'Title in source')}</th><th>${L('النوع', 'Type')}</th><th>${L('من', 'From')}</th><th>${L('إلى', 'To')}</th><th>${L('الراتب المرجعي', 'Ref. salary')}</th><th>${L('رقم العقد', 'Contract no.')}</th><th>${L('التوثيق', 'Documentation')}</th></tr>
     ${cts.map((c) => { const p = pm[c.person_id] || {}; const st = CT_DOC[c.doc_status]; return `<tr class="click" data-c="${c.id}" data-s="${esc((c.ref + ' ' + (p.staff_no || '') + ' ' + (p.full_name_ar || '') + ' ' + (p.full_name_en || '') + ' ' + (c.title_in_source || '')).toLowerCase())}">
-      <td class="ltr">${esc(c.ref)}</td><td>${esc(p.full_name_ar || '')}<div class="sub ltr" style="white-space:nowrap">${esc(p.staff_no || '')}</div></td><td>${esc(c.title_in_source || '')}</td><td>${c.contract_type ? LI(...CT_TYPE[c.contract_type]) : '—'}</td>
+      <td class="ltr">${esc(c.ref)}</td><td>${esc(T(p.full_name_ar || '', p.full_name_en))}<div class="sub ltr" style="white-space:nowrap">${esc(p.staff_no || '')}</div></td><td>${esc(c.title_in_source || '')}</td><td>${c.contract_type ? LI(...CT_TYPE[c.contract_type]) : '—'}</td>
       <td style="white-space:nowrap">${fmtDate(c.role_start)}</td><td style="white-space:nowrap">${fmtDate(c.role_end)}</td><td class="ltr">${c.ref_salary != null ? jd(c.ref_salary) : '—'}</td><td class="ltr">${esc(c.contract_ref || '—')}</td><td><span class="badge b-${st[2]}">${LI(st[0], st[1])}</span></td></tr>`; }).join('')}</table></div>`;
   $('#cq').oninput = () => { const q = $('#cq').value.toLowerCase().trim(); b.querySelectorAll('#ctab tr[data-c]').forEach((r) => (r.style.display = !q || r.dataset.s.includes(q) ? '' : 'none')); };
   $('#cnew').onclick = () => payContractModal(null, people);
   b.querySelectorAll('[data-c]').forEach((r) => r.onclick = () => payContractModal(cts.find((c) => c.id === r.dataset.c), people));
 }
-function payContractModal(c, people) {
-  const x = c || { doc_status: 'contract_review' };
+function payContractModal(c0, people) {
+  const x = c0 || { doc_status: 'contract_review' }; const c = c0 && !c0._new ? c0 : null;
   const sorted = [...people].sort((a, b2) => a.staff_no.localeCompare(b2.staff_no));
   modal(`<h2>${c ? esc(c.ref) : L('عقد جديد', 'New contract')}</h2><form id="ctf" class="form"><div class="grid g2">
-    <div class="field"><label class="lbl">${L('الموظف', 'Staff')} *</label><select name="person_id" required ${c ? 'disabled' : ''}><option value="">—</option>${sorted.map((p) => `<option value="${p.id}" ${p.id === x.person_id ? 'selected' : ''}>${esc(p.staff_no)} · ${esc(p.full_name_ar)}</option>`).join('')}</select></div>
+    <div class="field"><label class="lbl">${L('الموظف', 'Staff')} *</label><select name="person_id" required ${c ? 'disabled' : ''}><option value="">—</option>${sorted.map((p) => `<option value="${p.id}" ${p.id === x.person_id ? 'selected' : ''}>${esc(p.staff_no)} · ${esc(T(p.full_name_ar, p.full_name_en))}</option>`).join('')}</select></div>
     <div class="field"><label class="lbl">${L('المسمى الوظيفي', 'Job title')}</label><input type="text" name="title_in_source" value="${esc(x.title_in_source || '')}"></div>
     <div class="field"><label class="lbl">${L('نوع العقد', 'Contract type')}</label><select name="contract_type"><option value="">—</option>${opt(CT_TYPE, x.contract_type)}</select></div>
     <div class="field"><label class="lbl">${L('الراتب المرجعي (دينار)', 'Reference salary (JOD)')}</label><input type="number" step="0.001" min="0" name="ref_salary" value="${x.ref_salary ?? ''}"></div>
@@ -223,5 +220,5 @@ async function payArchive(b, pm, month) {
     <div class="card tight">${sel ? `<h3 style="margin-top:0" class="ltr">${sel.slice(0, 7)}</h3><div class="tbl"><table><tr><th>${L('الموظف', 'Staff')}</th><th>${L('الأيام', 'Days')}</th><th>${L('الإجمالي', 'Gross')}</th><th>${L('الاقتطاعات', 'Deductions')}</th><th>${L('الصافي', 'Net')}</th></tr>
       ${list.map((r) => { const p = pm[r.person_id] || {}; return `<tr><td>${esc(p.full_name_ar || r.source_name || '')}<div class="sub ltr" style="white-space:nowrap">${esc(p.staff_no || '')}</div></td><td>${r.days ?? ''}</td><td class="ltr">${jd(r.gross)}</td><td class="ltr">${jd((+r.ssc || 0) + (+r.tax || 0) + (+r.advances || 0))}</td><td class="ltr">${jd(r.net)}</td></tr>`; }).join('')}</table></div>`
       : `<div class="empty">${L('اختر شهراً لعرض بنوده.', 'Choose a month to see its lines.')}</div>`}</div></div>`;
-  b.querySelectorAll('[data-m]').forEach((r) => r.onclick = () => (location.hash = `#/pay/archive/${r.dataset.m}`));
+  b.querySelectorAll('[data-m]').forEach((r) => r.onclick = () => (location.hash = `#/pay/month/${r.dataset.m}`));
 }
