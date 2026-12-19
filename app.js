@@ -649,6 +649,8 @@ async function viewExec(v) {
     <a class="ov" href="#/absences"><span class="ic teal">☾</span><span><b>${d.leave_7d.length}</b>${L('إجازات خلال 7 أيام', 'leaves in the next 7 days')}</span></a>
   </div>
 
+  <div id="mgmt"><div class="card" style="margin-top:16px"><div class="sub">${L('جارٍ تحميل لوحة الإدارة…', 'Loading the management dashboard…')}</div></div></div>
+
   <div class="grid g4">
     ${tile('الكادر', 'Staff', sf.total, L(`${sf.active} مثبت · ${sf.trial} تجربة · ${sf.logins} لديهم دخول`, `${sf.active} confirmed · ${sf.trial} probation · ${sf.logins} with login`))}
     ${tile('تغذية راجعة (30 يومًا)', 'Feedback (30 days)', dev.feedback_30d, L(`${dev.staff_no_goals} موظفًا بلا أهداف`, `${dev.staff_no_goals} staff without goals`))}
@@ -678,6 +680,7 @@ async function viewExec(v) {
   <div class="card" style="margin-top:16px"><h2>${L('مسيرة الحوكمة والتفعيل', 'Governance and activation progress')}</h2>
     <div class="grid g3">${gauge('GOV-01', 'اختبارات القبول', 'Acceptance tests')}${gauge('GOV-02', 'بوابات التفعيل', 'Activation gates')}${gauge('GOV-03', 'المسارات المفعلة', 'Workflows live')}
       ${gauge('GOV-03b', 'إجراءات SOP النافذة', 'SOPs in force')}${gauge('GOV-04', 'الفجوات المغلقة', 'Gaps closed')}${gauge('GOV-05', 'القرارات المستلمة', 'Decisions received')}</div></div>`;
+  mgmtBoard().then((h) => { const m = $('#mgmt'); if (m) m.innerHTML = h; }).catch(() => { const m = $('#mgmt'); if (m) m.innerHTML = ''; });
 }
 async function viewRoles(v) {
   const d = await rpc('gm_overview');
