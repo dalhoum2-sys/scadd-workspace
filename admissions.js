@@ -87,6 +87,7 @@ function admEnquiries(b, d) {
 }
 function admEnquiryModal(e, d) {
   const x = e || { enquiry_date: today(), stage: 'follow_up', enquiry_type: 'consultation' };
+  S.recNext = e && e.id ? { t: 'adm_enquiry', id: e.id } : null;
   modal(`<h2>${e ? esc(e.legacy_ref || e.ref) : L('طلب قبول جديد', 'New enquiry')}</h2><form id="eqf" class="form"><div class="grid g2">
     <div class="field"><label class="lbl">${L('التاريخ', 'Date')} *</label><input type="date" name="enquiry_date" required value="${x.enquiry_date || ''}"></div>
     <div class="field"><label class="lbl">${L('النوع', 'Type')} *</label><select name="enquiry_type">${selOpts(EQ_TYPE, x.enquiry_type)}</select></div>
@@ -123,6 +124,7 @@ function admClients(b, d) {
 }
 function admClientModal(c) {
   const x = c || { file_check: 'incomplete', proposed_status: 'active' };
+  S.recNext = c && c.id ? { t: 'client', id: c.id } : null;
   modal(`<h2>${c ? esc(c.client_no) : L('ملف مستفيد جديد', 'New client file')}</h2>
     ${c ? '' : `<div class="note">${L('يُنشأ الرمز تلقائيًا (SCADD-C). ابحث أولًا عن ملف قائم لدى الاستقبال حتى لا يتكرر الطفل بملفين.', 'The code is created automatically (SCADD-C). Check reception\'s records first so no child gets two files.')}</div>`}
     <form id="clf" class="form"><div class="grid g2">
@@ -182,6 +184,7 @@ function admEnrols(b, d) {
 }
 function admEnrolModal(e, d) {
   const x = e || { state: 'needs_match', track: 'center', program: 'unspecified', start_date: today() };
+  S.recNext = e && e.id ? { t: 'enrolment', id: e.id } : null;
   modal(`<h2>${e ? esc(e.legacy_ref || e.ref) : L('تسجيل جديد', 'New enrolment')}</h2><form id="enf" class="form"><div class="grid g2">
     <div class="field"><label class="lbl">${L('المستفيد', 'Client')} *</label><select name="client_id" required ${e ? 'disabled' : ''}>${clOpts(d.clients, x.client_id)}</select></div>
     <div class="field"><label class="lbl">${L('المسار', 'Track')} *</label><select name="track">${selOpts(TRACK, x.track)}</select></div>
@@ -201,7 +204,7 @@ function admEnrolModal(e, d) {
 function admReviewTable(list, d, withClient = true) {
   const cm = Object.fromEntries(d.clients.map((c) => [c.id, c]));
   return list.length ? `<div class="tbl"><table><tr><th>${L('المرجع', 'Ref')}</th>${withClient ? `<th>${L('المستفيد', 'Client')}</th>` : ''}<th>${L('الموضوع', 'Topic')}</th><th>${L('ما يجب التحقق منه', 'What to check')}</th><th>${L('الجهة', 'Owner')}</th><th>${L('الحالة', 'Status')}</th><th></th></tr>
-    ${list.map((r) => `<tr><td class="ltr" style="white-space:nowrap">${esc(r.ref)}${r.legacy_ref ? `<div class="sub">${esc(r.legacy_ref)}</div>` : ''}</td>${withClient ? `<td>${r.client_id ? `<a href="#/adm/c/${r.client_id}">${clCode(cm[r.client_id])}</a>` : '—'}</td>` : ''}
+    ${list.map((r) => `<tr class="click" data-rec="adm_review:${r.id}"><td class="ltr" style="white-space:nowrap">${esc(r.ref)}${r.legacy_ref ? `<div class="sub">${esc(r.legacy_ref)}</div>` : ''}</td>${withClient ? `<td>${r.client_id ? `<a href="#/adm/c/${r.client_id}">${clCode(cm[r.client_id])}</a>` : '—'}</td>` : ''}
       <td>${esc(r.topic)}</td><td style="max-width:420px">${esc(r.what_to_check)}${r.status === 'closed' ? `<div class="sub">${esc(fmtDate(r.closed_on))} · ${esc(r.closing_ref || '')}${r.closing_note ? ' · ' + esc(r.closing_note) : ''}</div>` : ''}</td>
       <td>${r.owner === 'FIN' ? LI('المالية', 'Finance') : LI('التسجيل', 'Registration')}</td><td>${hrRvBadge(r.status)}</td>
       <td style="white-space:nowrap">${r.status !== 'closed' ? `<button class="btn small" data-aqp="${r.id}">${LI('قيد المتابعة', 'In progress')}</button> <button class="btn small ok" data-aqc="${r.id}">${LI('إغلاق', 'Close')}</button>` : ''}</td></tr>`).join('')}</table></div>`
@@ -211,6 +214,7 @@ function admWireReviews(root, reviews) {
   root.querySelectorAll('[data-aqp]').forEach((x) => x.onclick = async () => { const { error } = await sb.from('adm_review').update({ status: 'in_progress' }).eq('id', x.dataset.aqp); if (error) return toast(errMsg(error), true); route(); });
   root.querySelectorAll('[data-aqc]').forEach((x) => x.onclick = () => {
     const r = reviews.find((y) => y.id === x.dataset.aqc);
+    S.recNext = { t: 'adm_review', id: r.id };
     modal(`<h2>${L('إغلاق متابعة', 'Close review item')} <span class="badge ltr">${esc(r.ref)}</span></h2><p>${esc(r.what_to_check)}</p><form id="aqf" class="form">
       <div class="field"><label class="lbl">${L('مرجع الإثبات', 'Supporting reference')} *</label><input type="text" name="closing_ref" required></div>
       <div class="field"><label class="lbl">${L('نتيجة المراجعة (دون أسماء)', 'Outcome (no names)')}</label><textarea name="closing_note" rows="3"></textarea></div>
@@ -291,6 +295,7 @@ async function incFees(b, ctx, month) {
 async function incChargeModal(c, ctx, month) {
   const x = c || { service_month: (month || today().slice(0, 7)) + '-01', track: 'center', amount: 0, discount: 0 };
   const rc = c ? ((await sb.from('fin_receipt').select('*').eq('charge_id', c.id).order('receipt_date')).data || []) : [];
+  S.recNext = c && c.id ? { t: 'fin_charge', id: c.id } : null;
   modal(`<h2>${c ? esc(c.legacy_ref || c.ref) : L('رسم جديد', 'New charge')}</h2><form id="chf" class="form"><div class="grid g3">
     <div class="field"><label class="lbl">${L('المستفيد', 'Client')} *</label><select name="client_id" required ${c ? 'disabled' : ''}>${clOpts(ctx.clients, x.client_id)}</select></div>
     <div class="field"><label class="lbl">${L('التسجيل', 'Enrolment')}</label><select name="enrolment_id"><option value="">—</option>${ctx.enrols.filter((e) => !x.client_id || e.client_id === x.client_id).map((e) => `<option value="${e.id}" ${e.id === x.enrolment_id ? 'selected' : ''}>${esc(e.legacy_ref || e.ref)} · ${PROGRAM[e.program][0]}</option>`).join('')}</select></div>
@@ -322,6 +327,7 @@ function incReceiptTable(list, ctx, withCharge = true) {
 }
 function incReceiptModal(r, ctx, charge) {
   const x = r || { receipt_date: today(), method: 'cash', state: 'recorded', amount: charge ? Math.max(+charge.balance, 0) : '' };
+  S.recNext = r && r.id ? { t: 'fin_receipt', id: r.id } : null;
   modal(`<h2>${r ? esc(r.legacy_ref || r.ref) : L('سند قبض جديد', 'New receipt')}${charge ? ` <span class="badge ltr">${esc(charge.legacy_ref || charge.ref)}</span>` : ''}</h2><form id="rcf" class="form"><div class="grid g2">
     <div class="field"><label class="lbl">${L('التاريخ', 'Date')}</label><input type="date" name="receipt_date" value="${x.receipt_date || ''}"></div>
     <div class="field"><label class="lbl">${L('المبلغ', 'Amount')} *</label><input type="number" step="0.001" min="0.001" name="amount" required value="${x.amount}"></div>
@@ -368,6 +374,7 @@ async function incBank(b, ctx) {
 function incBankModal(x0, rc) {
   const x = x0 || { txn_date: today(), channel: 'bank_transfer' };
   const near = rc.filter((r) => r.state !== 'cancelled').sort((a, b2) => Math.abs(a.amount - (x.amount || 0)) - Math.abs(b2.amount - (x.amount || 0)));
+  S.recNext = x0 && x0.id ? { t: 'fin_bank', id: x0.id } : null;
   modal(`<h2>${x0 ? L('مطابقة حركة بنكية', 'Match bank line') : L('حركة بنكية جديدة', 'New bank line')}</h2><form id="bkf" class="form"><div class="grid g2">
     <div class="field"><label class="lbl">${L('التاريخ', 'Date')} *</label><input type="date" name="txn_date" required value="${x.txn_date || ''}" ${x0 ? 'disabled' : ''}></div>
     <div class="field"><label class="lbl">${L('مرجع الحركة', 'Txn ref')} *</label><input type="text" name="txn_ref" required value="${esc(x.txn_ref || '')}" ${x0 ? 'disabled' : ''}></div>
@@ -391,6 +398,7 @@ async function incRevenue(b, ctx, month) {
       : `<div class="empty">${L('لا إيراد معتمد لهذا الشهر بعد. يبقى المؤشر «غير متاح» حتى تُدخل مستندات الخدمة.', 'No revenue for this month yet. The indicator stays "not available" until service documents are entered.')}</div>`}</div>`;
   $('#vm').onchange = () => (location.hash = `#/inc/revenue/${$('#vm').value}`);
   const open = (r) => { const x = r || { service_month: month + '-01' };
+    S.recNext = r && r.id ? { t: 'fin_revenue', id: r.id } : null;
     modal(`<h2>${L('إيراد خدمة منفذة', 'Revenue for delivered service')}</h2><form id="rvf" class="form"><div class="grid g2">
       <div class="field"><label class="lbl">${L('المستفيد', 'Client')} *</label><select name="client_id" required>${clOpts(ctx.clients, x.client_id)}</select></div>
       <div class="field"><label class="lbl">${L('المبلغ', 'Amount')} *</label><input type="number" step="0.001" min="0" name="amount" required value="${x.amount ?? ''}"></div>

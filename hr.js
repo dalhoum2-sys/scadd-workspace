@@ -100,7 +100,7 @@ function hrRegister(b, d) {
 
 function hrReviewTable(list, people, withPerson = true) {
   return list.length ? `<div class="tbl"><table><tr><th>${L('المرجع', 'Ref')}</th>${withPerson ? `<th>${L('الموظف', 'Staff')}</th>` : ''}<th>${L('الموضوع', 'Topic')}</th><th>${L('ما يجب التحقق منه', 'What to check')}</th><th>${L('الجهة', 'Owner')}</th><th>${L('الحالة', 'Status')}</th><th></th></tr>
-    ${list.map((r) => { const p = people.find((x) => x.id === r.person_id); return `<tr><td class="ltr">${esc(r.ref)}${r.legacy_ref ? `<div class="sub">${esc(r.legacy_ref)}</div>` : ''}</td>
+    ${list.map((r) => { const p = people.find((x) => x.id === r.person_id); return `<tr class="click" data-rec="hr_review:${r.id}"><td class="ltr">${esc(r.ref)}${r.legacy_ref ? `<div class="sub">${esc(r.legacy_ref)}</div>` : ''}</td>
       ${withPerson ? `<td>${p ? `<a href="#/hr/p/${p.id}">${esc(T(p.full_name_ar, p.full_name_en))}</a><div class="sub ltr">${esc(p.staff_no)}</div>` : '—'}</td>` : ''}
       <td>${esc(r.topic)}</td><td style="max-width:420px">${esc(r.what_to_check)}${r.status === 'closed' ? `<div class="sub">${L('أُغلق ' + fmtDate(r.closed_on) + ' · المرجع: ' + (r.closing_ref || ''), 'Closed ' + fmtDate(r.closed_on) + ' · Ref: ' + (r.closing_ref || ''))}${r.closing_note ? ' · ' + esc(r.closing_note) : ''}</div>` : ''}</td>
       <td>${r.owner === 'FIN' ? LI('المالية', 'Finance') : LI('الموارد البشرية', 'HR')}</td><td>${hrRvBadge(r.status)}</td>
@@ -114,6 +114,7 @@ function hrWireReviews(root, reviews) {
   });
   root.querySelectorAll('[data-rvc]').forEach((x) => x.onclick = () => {
     const r = reviews.find((y) => y.id === x.dataset.rvc);
+    S.recNext = { t: 'hr_review', id: r.id };
     modal(`<h2>${L('إغلاق متابعة', 'Close review item')} <span class="badge ltr">${esc(r.ref)}</span></h2><p>${esc(r.what_to_check)}</p><form id="rcf" class="form">
       <div class="field"><label class="lbl">${L('مرجع الإثبات (عقد، كشف، كتاب، رقم مراسلة)', 'Supporting reference (contract, payroll, letter, correspondence no.)')} *</label><input type="text" name="closing_ref" required></div>
       <div class="field"><label class="lbl">${L('نتيجة المراجعة', 'Outcome')}</label><textarea name="closing_note" rows="3"></textarea></div>
@@ -156,7 +157,7 @@ function hrReviewList(b, d) {
 
 function hrMovesTable(list, people, withPerson = true) {
   return list.length ? `<div class="tbl"><table><tr><th>${L('الرقم', 'No.')}</th>${withPerson ? `<th>${L('الموظف', 'Staff')}</th>` : ''}<th>${L('البدء', 'Start')}</th><th>${L('الخروج', 'Exit')}</th><th>${L('العودة', 'Return')}</th><th>${L('القراءة الأولية', 'Initial reading')}</th><th>${L('آخر يوم معتمد', 'Approved last day')}</th><th></th></tr>
-    ${list.map((m) => { const p = people.find((x) => x.id === m.person_id); return `<tr><td class="ltr">${esc(m.ref)}</td>
+    ${list.map((m) => { const p = people.find((x) => x.id === m.person_id); return `<tr class="click" data-rec="hr_movement:${m.id}"><td class="ltr">${esc(m.ref)}</td>
       ${withPerson ? `<td>${p ? `<a href="#/hr/p/${p.id}">${esc(T(p.full_name_ar, p.full_name_en))}</a>` : '—'}</td>` : ''}
       <td>${esc(m.start_text || '—')}</td><td>${m.exit_date ? fmtDate(m.exit_date) : esc(m.exit_text || '—')}</td><td>${fmtDate(m.return_date)}</td>
       <td>${esc(m.review_status || '')}<div class="sub" style="max-width:380px">${esc(m.explanation || '')}</div></td>
@@ -167,6 +168,7 @@ function hrMovesTable(list, people, withPerson = true) {
 function hrWireMoves(root, moves) {
   root.querySelectorAll('[data-mv]').forEach((x) => x.onclick = () => {
     const m = moves.find((y) => y.id === x.dataset.mv);
+    S.recNext = { t: 'hr_movement', id: m.id };
     modal(`<h2>${L('اعتماد آخر يوم عمل', 'Approve last working day')} <span class="badge ltr">${esc(m.ref)}</span></h2><form id="mvf" class="form">
       <div class="field"><label class="lbl">${L('آخر يوم عمل معتمد', 'Approved last working day')} *</label><input type="date" name="approved_last_day" required value="${esc(m.exit_date || '')}"></div>
       <div class="field"><label class="lbl">${L('مرجع الاعتماد (استقالة، براءة ذمة، مخالصة، كتاب)', 'Approval reference (resignation, clearance, settlement, letter)')} *</label><input type="text" name="approval_ref" required></div>
@@ -259,6 +261,7 @@ async function viewHRPerson(v, id) {
 function hrPersonModal(p) {
   p = p || {};
   const types = Object.entries(HR_TYPE);
+  S.recNext = p && p.id ? { t: 'hr_person', id: p.id } : null;
   modal(`<h2>${p.id ? L('تعديل ملف', 'Edit file') : L('ملف جديد', 'New staff file')}${p.staff_no ? ` <span class="badge ltr">${esc(p.staff_no)}</span>` : ''}</h2><form id="hpf" class="form"><div class="grid g2">
     <div class="field"><label class="lbl">${L('الاسم الرباعي بالعربية', 'Full name (Arabic)')} *</label><input type="text" name="full_name_ar" required value="${esc(T(p.full_name_ar || '', p.full_name_en))}"></div>
     <div class="field"><label class="lbl">${L('الاسم بالإنجليزية', 'Name (English)')}</label><input type="text" name="full_name_en" class="ltr" value="${esc(p.full_name_en || '')}"></div>
