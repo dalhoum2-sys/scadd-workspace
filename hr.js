@@ -42,7 +42,8 @@ async function viewHR(v, tab, arg) {
   tab = tab || 'register';
   if (tab === 'p') return viewHRPerson(v, arg);
   const d = await hrLoad();
-  const tabs = [['register', 'سجل الموظفين', 'Staff register'], ['review', 'المتابعات', 'Review queue'], ['moves', 'الخروج والعودة', 'Exits and returns']];
+  const tabs = [['register', 'سجل الموظفين', 'Staff register'], ['attendance', 'الحضور', 'Attendance'], ['leave', 'الإجازات والأرصدة', 'Leave and balances'],
+    ['docs', 'الوثائق والتراخيص', 'Documents and licences'], ['review', 'المتابعات', 'Review queue'], ['moves', 'الخروج والعودة', 'Exits and returns']];
   const openRv = d.reviews.filter((r) => r.status !== 'closed');
   const eff = (p) => p.hr_status || p.proposed_status;
   const current = d.people.filter((p) => ['active', 'suspended', 'consultant'].includes(eff(p)));
@@ -62,6 +63,9 @@ async function viewHR(v, tab, arg) {
   if (tab === 'register') hrRegister(b, d);
   else if (tab === 'review') hrReviewList(b, d);
   else if (tab === 'moves') hrMovesList(b, d);
+  else if (tab === 'attendance') await hrAttendance(b, d, arg);
+  else if (tab === 'leave') await hrLeave(b, d, arg);
+  else if (tab === 'docs') await hrDocs(b, d);
 }
 
 function hrRegister(b, d) {
@@ -202,6 +206,7 @@ async function viewHRPerson(v, id) {
       <div class="k">${L('تاريخ التعيين', 'Hire date')}</div><div>${fmtDate(p.hire_date)} <span class="sub">${hrLbl(HR_PREC, p.hire_date_precision)}</span>${p.hire_date_note ? `<div class="sub">${esc(p.hire_date_note)}</div>` : ''}</div>
       <div class="k">${L('نهاية الخدمة', 'End of service')}</div><div>${fmtDate(p.end_date)}</div>
       <div class="k">${L('أيام العمل الأسبوعية', 'Working days per week')}</div><div>${esc(p.weekly_days ?? '—')}</div>
+      <div class="k">${L('رقم البصمة', 'Fingerprint ID')}</div><div class="ltr">${esc(p.fingerprint_id || '—')}</div>
       <div class="k">${L('آخر ظهور', 'Last seen in')}</div><div>${hrLbl(HR_SEEN, p.last_seen)}</div>
       <div class="k">${L('ملاحظات الاستيراد', 'Import notes')}</div><div class="sub">${esc(p.import_notes || '—')}</div>
       <div class="k">${L('المصدر والصف', 'Source and row')}</div><div class="sub">${esc(p.source_ref || '—')}</div>
@@ -234,9 +239,11 @@ async function viewHRPerson(v, id) {
   </div>
   <div class="card" style="margin-top:16px"><div class="row"><h2 style="margin:0">${L('المتابعات', 'Review items')}</h2><span class="spacer"></span>${hrCanWrite() ? `<button class="btn small" id="prn">${LI('متابعة جديدة', 'New item')}</button>` : ''}</div>
     <div id="prv" style="margin-top:10px">${hrReviewTable(rv, d.people, false)}</div></div>
-  ${mv.length ? `<div class="card" style="margin-top:16px"><h2>${L('الخروج والعودة', 'Exits and returns')}</h2><div id="pmv">${hrMovesTable(mv, d.people, false)}</div></div>` : ''}`;
+  ${mv.length ? `<div class="card" style="margin-top:16px"><h2>${L('الخروج والعودة', 'Exits and returns')}</h2><div id="pmv">${hrMovesTable(mv, d.people, false)}</div></div>` : ''}
+  <div id="pdaily"></div>`;
   hrWireReviews($('#prv'), rv); if ($('#pmv')) hrWireMoves($('#pmv'), mv);
   if ($('#prn')) $('#prn').onclick = () => hrReviewModal(id, d.people);
+  if (has('GM', 'PD', 'AD')) hrPersonDaily($('#pdaily'), p, d.people);
   if ($('#pe')) $('#pe').onclick = () => hrPersonModal(p);
   if ($('#csf')) $('#csf').onsubmit = async (e) => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target).entries()); f.status_verified_ref = f.status_verified_ref.trim();
@@ -267,6 +274,7 @@ function hrPersonModal(p) {
     <div class="field"><label class="lbl">${L('ملاحظة على التاريخ', 'Note on the date')}</label><input type="text" name="hire_date_note" value="${esc(p.hire_date_note || '')}"></div>
     <div class="field"><label class="lbl">${L('نهاية الخدمة', 'End of service')}</label><input type="date" name="end_date" value="${esc(p.end_date || '')}"></div>
     <div class="field"><label class="lbl">${L('أيام العمل الأسبوعية', 'Working days per week')}</label><input type="number" name="weekly_days" min="1" max="7" value="${esc(p.weekly_days ?? '')}"></div>
+    <div class="field"><label class="lbl">${L('رقم البصمة', 'Fingerprint ID')}</label><input type="text" name="fingerprint_id" class="ltr" value="${esc(p.fingerprint_id || '')}"></div>
     ${isGM() ? `<div class="field"><label class="lbl">${L('حساب مساحة العمل', 'Workspace profile')}</label><select name="staff_id"><option value="">—</option>${S.staff.map((s) => `<option value="${s.id}" ${p.staff_id === s.id ? 'selected' : ''}>${esc(s.code || '')} · ${esc(s.full_name_ar)}</option>`).join('')}</select></div>` : ''}
   </div>
   <div class="field"><label class="lbl">${L('ملاحظات', 'Notes')}</label><textarea name="notes" rows="2">${esc(p.notes || '')}</textarea></div>
