@@ -6,8 +6,25 @@ const sb = window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSessi
 const S = { ctx: null, staff: [], depts: {}, roles: {}, forms: {}, user: null };
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const L = (ar, en) => `${esc(ar)}${en ? `<span class="en">${esc(en)}</span>` : ''}`;
-const LI = (ar, en) => `<span class="inline">${esc(ar)}${en ? `<span class="en">${esc(en)}</span>` : ''}</span>`;
+/* One language on screen at a time (GM decision 19 Dec 2026, Segall "Think Human"); printed forms and documents stay bilingual. */
+const LANG = localStorage.getItem('scadd_lang') === 'en' ? 'en' : 'ar';
+document.documentElement.lang = LANG; document.documentElement.dir = LANG === 'en' ? 'ltr' : 'rtl';
+const T = (ar, en) => (LANG === 'en' && en ? en : ar);
+const L = (ar, en) => esc(T(ar, en));
+const LI = (ar, en) => `<span class="inline">${esc(T(ar, en))}</span>`;
+/* Older templates write "عربي · English" in option labels and placeholders: show only the chosen side. */
+const BI_RE = /([^·<>]*[\u0600-\u06FF][^·<>]*?) · ([A-Za-z][^·\u0600-\u06FF<>]*)/g;
+const biPick = (s) => s.replace(BI_RE, (m, ar, en) => (LANG === 'en' ? en.trim() : ar.trim()));
+function langFix(root) {
+  if (!root || !root.nodeType) return;
+  if (root.nodeType === 3) { if (root.nodeValue.includes(' · ')) root.nodeValue = biPick(root.nodeValue); return; }
+  if (root.nodeType !== 1) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) if (n.nodeValue.includes(' · ') && /[\u0600-\u06FF]/.test(n.nodeValue)) n.nodeValue = biPick(n.nodeValue);
+  [root, ...root.querySelectorAll('[placeholder],[title]')].forEach((el) => ['placeholder', 'title'].forEach((k) => { const v = el.getAttribute && el.getAttribute(k); if (v && v.includes(' · ')) el.setAttribute(k, biPick(v)); }));
+}
+new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach(langFix))).observe(document.documentElement, { childList: true, subtree: true });
+function setLang(l) { localStorage.setItem('scadd_lang', l); location.reload(); }
 const today = () => new Date().toISOString().slice(0, 10);
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
 const fmtDate = (d) => d ? String(d).slice(0, 10) : '—';
@@ -126,69 +143,104 @@ function renderNoProfile() {
 }
 function renderFatal(e) { $('#app').innerHTML = `<div class="card" style="margin:30px">${L('حدث خطأ', 'Something went wrong')}: ${errMsg(e)}</div>`; }
 
-/* ---------------- shell ---------------- */
-function navItems() {
-  const c = S.ctx; const items = isGM() ? [
-    ['home', 'لوحة القيادة', 'Executive overview'],
-    ['roles', 'لوحات المناصب', 'Position dashboards'],
-    ['dash', 'لوحات الإدارة', 'Management dashboards'],
-  ] : [
-    ['home', 'لوحتي وتطوري', 'My dashboard'],
-  ];
-  items.push(
-  ['forms', 'النماذج والطلبات', 'Forms & requests'],
-    ['inbox', 'بانتظار إجرائي', 'Waiting for me', c.inbox],
-    ['mine', 'طلباتي', 'My requests'],
-    ['records', 'السجلات', 'Records']);
-  const clinRoles = ['BT', 'ST', 'TT', 'TE', 'BA', 'QS', 'SL', 'OT', 'IH', 'IS', 'PD'];
-  if (has(...clinRoles)) items.push(['clinical', 'نظام بيانات الجلسات', 'Session data system']);
-  if (c.is_supervisor) items.push(['team', 'فريقي', 'My team']);
-  if (c.kpi_collector) items.push(['kpi', 'إدخال المؤشرات', 'KPI entry']);
-  if (has('OP', 'PD', 'GM', 'AD', 'BA', 'QS', 'SL', 'OT', 'IH')) items.push(['absences', 'الغياب والتغطية', 'Absences & cover']);
-  if (!isGM() && (c.dashboards || []).length) items.push(['dash', 'لوحات الإدارة', 'Management dashboards']);
-  items.push(['library', 'المكتبة والإعلانات', 'Library & notices']);
-  if (isGM()) items.push(['admin', 'الإدارة والصلاحيات', 'Admin & access']);
-  return items;
+/* ---------------- shell: five places (Segall "Think Minimal") ---------------- */
+const CLIN_ROLES = ['BT', 'ST', 'TT', 'TE', 'BA', 'QS', 'SL', 'OT', 'IH', 'IS', 'PD'];
+function places() {
+  const c = S.ctx; const P = [];
+  const tdy = [['home', 'اليوم', 'Today']];
+  if (has('GM', 'AD', 'FM')) tdy.push(['check', 'للتدقيق', 'To check']);
+  if ((c.dashboards || []).length) tdy.push(['dash', 'المؤشرات', 'Indicators']);
+  P.push({ k: 'today', ic: '☀', cl: 'blue', ar: 'اليوم', en: 'Today', pages: tdy });
+  const ppl = [];
+  if (has('GM', 'PD', 'AD', 'FM')) ppl.push(['hr', 'الموظفون', 'Staff']);
+  if (has('GM', 'PD', 'AD')) ppl.push(['hr/month', 'هذا الشهر', 'This month']);
+  if (c.is_supervisor) ppl.push(['team', 'فريقي', 'My team']);
+  if (has('OP', 'PD', 'GM', 'AD', 'BA', 'QS', 'SL', 'OT', 'IH')) ppl.push(['absences', 'الغياب والتغطية', 'Absences']);
+  if (isGM()) ppl.push(['roles', 'المناصب', 'Positions']);
+  if (c.kpi_collector) ppl.push(['kpi', 'إدخال المؤشرات', 'KPI entry']);
+  if (ppl.length) P.push({ k: 'people', ic: '◉', cl: 'violet', ar: 'الموظفون', en: 'People', pages: ppl });
+  if (has('GM', 'PD', 'AD')) P.push({ k: 'families', ic: '❀', cl: 'teal', ar: 'الأسر', en: 'Families', pages: [['adm', 'الطلبات', 'Enquiries'], ['adm/clients', 'الملفات', 'Files']] });
+  if (has('GM', 'FM')) P.push({ k: 'money', ic: '◈', cl: 'amber', ar: 'المال', en: 'Money', pages: [['pay', 'الرواتب', 'Payroll'], ['inc', 'الرسوم', 'Fees'], ['inc/bank', 'البنك', 'Bank']] });
+  P.push({ k: 'requests', ic: '✉', cl: 'blue', ar: 'الطلبات', en: 'Requests', count: c.inbox,
+    pages: [['forms', 'طلب جديد', 'New request'], ['inbox', 'بانتظاري', 'Waiting for me'], ['mine', 'طلباتي', 'Mine'], ['records', 'السجلات', 'Records']] });
+  if (has(...CLIN_ROLES)) P.push({ k: 'sessions', ic: '▶', cl: 'teal', ar: 'الجلسات', en: 'Sessions', pages: [['clinical', 'نظام الجلسات', 'Session system']] });
+  return P;
 }
-function renderShell(active) {
-  const me = S.ctx.staff;
-  $('#app').innerHTML = `<div class="topbar"><b>${L('مساحة عمل سكاد', 'SCADD Workspace')}</b><button id="mb">☰</button></div>
+/* Which page key a route belongs to, e.g. #/hr/month/2026-12 → hr/month, #/adm/c/<id> → adm/clients */
+function pageKey(page, arg) {
+  if (page === 'hr') return ['month', 'attendance', 'leave'].includes(arg) ? 'hr/month' : 'hr';
+  if (page === 'adm') return ['clients', 'c', 'enrolments'].includes(arg) ? 'adm/clients' : 'adm';
+  if (page === 'inc') return arg === 'bank' ? 'inc/bank' : 'inc';
+  if (page === 'sub') return 'records';
+  if (page === 'role' || page === 'person') return page === 'role' ? 'roles' : 'team';
+  if (page === 'me') return 'home';
+  return page || 'home';
+}
+function renderShell(page, arg) {
+  const me = S.ctx.staff; const key = pageKey(page, arg); const P = places();
+  const cur = P.find((p) => p.pages.some(([k]) => k === key)) || (page === 'pay' ? P.find((p) => p.k === 'money') : null);
+  const other = LANG === 'en' ? ['ar', 'العربية'] : ['en', 'English'];
+  $('#app').innerHTML = `<div class="topbar"><b>${L('سكاد', 'SCADD')}</b><button id="mb">☰</button></div>
   <div class="shell"><aside class="side" id="side">
-    <div class="brand">${L('مساحة عمل سكاد', 'SCADD Workspace')}</div>
-    ${navItems().map(([k, a, e, n]) => `<a class="nav ${k === active || (k === 'roles' && active === 'role') ? 'active' : ''}" href="#/${k}"><span>${L(a, e)}</span>${n ? `<span class="count">${n}</span>` : ''}</a>`).join('')}
-    <div class="who">${L(me.name_ar, me.name_en)}<div>${roleName(me.role)}</div>
-      ${me.status === 'trial' ? `<div class="badge b-returned" style="margin-top:6px">${LI('فترة تجربة', 'Probation')}</div>` : ''}
-      <div class="row" style="margin-top:8px"><a class="btn small" href="#/password">${LI('كلمة المرور', 'Password')}</a><button class="btn small" id="lo">${LI('خروج', 'Sign out')}</button></div>
-      <div class="sub" style="margin-top:8px">${esc(CFG.version)}</div></div>
-  </aside><main class="main" id="view"><div class="boot">…</div></main></div>`;
-  $('#lo').onclick = () => sb.auth.signOut();
+    <div class="brand">${L('سكاد', 'SCADD')}</div>
+    ${P.map((p) => `<a class="nav place ${cur && cur.k === p.k ? 'active' : ''}" href="#/${p.pages[0][0]}"><span class="pic ${p.cl}">${p.ic}</span><span class="pname">${L(p.ar, p.en)}</span>${p.count ? `<span class="count">${p.count}</span>` : ''}</a>`).join('')}
+    <div class="who"><button class="me" id="meb">${esc(T(me.name_ar, me.name_en))}<span>${roleName(me.role)}</span></button>
+      <div class="menu" id="mem" hidden>
+        ${isGM() ? `<a href="#/me">${L('تطويري الشخصي', 'My development')}</a>` : ''}
+        <a href="#/library">${L('المكتبة والإعلانات', 'Library and notices')}</a>
+        ${isGM() ? `<a href="#/admin">${L('الإدارة والصلاحيات', 'Admin and access')}</a>` : ''}
+        <a href="#/password">${L('كلمة المرور', 'Password')}</a>
+        <a href="#" id="lang">${esc(other[1])}</a>
+        <a href="#" id="lo">${L('خروج', 'Sign out')}</a>
+        <div class="sub">${esc(CFG.version)}</div></div>
+      ${me.status === 'trial' ? `<div class="badge b-returned" style="margin-top:6px">${LI('فترة تجربة', 'Probation')}</div>` : ''}</div>
+  </aside><main class="main">${cur && cur.pages.length > 1 ? `<nav class="seg">${cur.pages.map(([k, ar, en]) => `<a class="${k === key ? 'on' : ''}" href="#/${k}">${L(ar, en)}${k === 'inbox' && S.ctx.inbox ? ` <span class="count">${S.ctx.inbox}</span>` : ''}</a>`).join('')}</nav>` : ''}<div id="view"><div class="boot">…</div></div></main></div>`;
+  $('#lo').onclick = (e) => { e.preventDefault(); sb.auth.signOut(); };
+  $('#lang').onclick = (e) => { e.preventDefault(); setLang(other[0]); };
+  $('#meb').onclick = () => { $('#mem').hidden = !$('#mem').hidden; };
   $('#mb').onclick = () => $('#side').classList.toggle('open');
+}
+/* Explanations and rules sit behind a small ⓘ instead of filling every page (Segall "Think Phrasal"). */
+function tidy(v) {
+  if (!v || !v.isConnected) return;
+  v.querySelectorAll('.page-head > div > .sub, .note:not(.keep)').forEach((el) => {
+    if (el.closest('.card') || el.dataset.tidy) return;
+    const d = document.createElement('details'); d.className = 'info'; d.dataset.tidy = '1';
+    d.innerHTML = `<summary title="${esc(T('كيف يعمل هذا', 'How this works'))}">ⓘ</summary>`;
+    el.parentNode.insertBefore(d, el); d.appendChild(el);
+  });
 }
 async function route() {
   const [, page, arg, arg2] = (location.hash || '#/home').split('/');
-  renderShell(page || 'home');
+  renderShell(page || 'home', arg);
   const v = $('#view');
   try {
     switch (page) {
-      case 'forms': return await (arg ? viewNewForm(v, arg) : viewForms(v));
-      case 'mine': return await viewList(v, 'mine');
-      case 'inbox': return await viewList(v, 'inbox');
-      case 'records': return await viewList(v, 'records', arg);
-      case 'sub': return await viewSubmission(v, arg);
-      case 'team': return await viewTeam(v);
-      case 'person': return await viewPerson(v, arg);
-      case 'kpi': return await viewKpi(v);
-      case 'absences': return await viewAbsences(v);
-      case 'dash': return await viewDash(v, arg);
-      case 'library': return await viewLibrary(v);
-      case 'clinical': return await viewClinical(v);
-      case 'admin': return await viewAdmin(v, arg, arg2);
-      case 'password': return await renderChangePassword(false);
-      case 'roles': return await viewRoles(v);
-      case 'role': return await viewRole(v, arg);
-      case 'me': return await viewPerson(v, null);
-      default: return await (isGM() ? viewExec(v) : viewPerson(v, null));
+      case 'forms': await (arg ? viewNewForm(v, arg) : viewForms(v)); break;
+      case 'mine': await viewList(v, 'mine'); break;
+      case 'inbox': await viewList(v, 'inbox'); break;
+      case 'records': await viewList(v, 'records', arg); break;
+      case 'sub': await viewSubmission(v, arg); break;
+      case 'team': await viewTeam(v); break;
+      case 'person': await viewPerson(v, arg); break;
+      case 'kpi': await viewKpi(v); break;
+      case 'absences': await viewAbsences(v); break;
+      case 'dash': await viewDash(v, arg); break;
+      case 'library': await viewLibrary(v); break;
+      case 'clinical': await viewClinical(v); break;
+      case 'admin': await viewAdmin(v, arg, arg2); break;
+      case 'hr': await viewHR(v, arg, arg2); break;
+      case 'pay': await viewPay(v, arg, arg2); break;
+      case 'adm': await viewAdm(v, arg, arg2); break;
+      case 'inc': await viewInc(v, arg, arg2); break;
+      case 'check': await viewCheck(v); break;
+      case 'password': await renderChangePassword(false); break;
+      case 'roles': await viewRoles(v); break;
+      case 'role': await viewRole(v, arg); break;
+      case 'me': await viewPerson(v, null); break;
+      default: await (isGM() ? viewToday(v) : viewPerson(v, null));
     }
+    tidy(v);
   } catch (e) { if (!v.isConnected) return; v.innerHTML = `<div class="card">${L('حدث خطأ', 'Something went wrong')}: ${errMsg(e)}</div>`; }
 }
 
@@ -436,7 +488,7 @@ async function viewSubmission(v, id) {
     <div class="row no-print"><button class="btn" onclick="window.print()">${LI('طباعة', 'Print')}</button><a class="btn" href="javascript:history.back()">${LI('رجوع', 'Back')}</a></div></div>
     <div class="card"><h3>${L('مسار الاعتماد', 'Approval route')}</h3>${routeSteps(def, s.step, s.status)}</div>
     ${canAct ? `<div class="card no-print" style="margin-top:14px;border-color:#b9cdf2;background:#f6f9ff"><h3>${L('إجراؤك مطلوب', 'Your action is needed')}: ${L(st.label_ar, st.label_en)}</h3>
-      <textarea id="cm" placeholder="ملاحظة أو قرار · Note or decision${canReject ? ' (مطلوبة عند الرفض أو الإعادة · required to reject or return)' : ''}"></textarea>
+      <textarea id="cm" placeholder="${esc(T('ملاحظة أو قرار', 'Note or decision') + (canReject ? T(' (مطلوبة عند الرفض أو الإعادة)', ' (required to reject or return)') : ''))}"></textarea>
       <div class="row" style="margin-top:8px"><button class="btn ok" data-act="${st.action}">${LI(...ACTION_BTN[st.action])}</button>
       ${canReject ? `<button class="btn" data-act="return">${LI('إعادة للتعديل', 'Return for changes')}</button><button class="btn bad" data-act="reject">${LI('رفض', 'Reject')}</button>` : ''}</div></div>` : ''}
     ${mine && s.status === 'returned' ? `<div class="note warn no-print">${L('أعيد الطلب للتعديل. راجع الملاحظة في السجل أدناه.', 'This request was returned. See the note in the history below.')} <a class="btn small" href="#/sub/${s.id}/edit">${LI('تعديل وإعادة الرفع', 'Edit and resubmit')}</a></div>` : ''}
@@ -621,56 +673,6 @@ function viewClinical(v) {
 
 /* ---------------- GM: executive overview & position dashboards ---------------- */
 const ROLE_ICON = { GM: '★', FM: '¤', PD: '◆', OP: '⚙', AD: '✉', BA: '◎', QS: '◉', SL: '❝', OT: '✋', IH: '⌂', IS: '⌂', BT: '●', ST: '❞', TT: '✋', TE: '✎', TR: '▲' };
-async function viewExec(v) {
-  const d = await rpc('gm_overview');
-  const hr = new Date().getHours(); const g = hr < 12 ? ['صباح الخير', 'Good morning'] : ['مساء الخير', hr < 18 ? 'Good afternoon' : 'Good evening'];
-  const me = S.ctx.staff; const a = d.approvals; const sf = d.staff; const sen = d.sensitive; const dev = d.development;
-  const govRow = (c) => (d.gov || []).find((x) => x.code === c) || {};
-  const gauge = (c, ar, en) => { const r = govRow(c); const pc = r.total ? Math.round(100 * (r.done || 0) / r.total) : 0;
-    return `<div class="tile"><div class="l">${L(ar, en)}</div><div class="v">${r.done ?? 0}<span class="en">/ ${r.total ?? '—'}</span></div><div class="progress" style="margin-top:8px"><div style="width:${pc}%"></div></div></div>`; };
-  const dashes = S.ctx.dashboards || [];
-  v.innerHTML = `
-  <div class="page-head"><div><p class="hello">${esc(g[0])}، ${esc((me.name_ar || '').split(' ')[0])}</p>
-    <div class="sub ltr" style="text-align:right">${esc(g[1])}, ${esc((me.name_en || '').split(' ')[0])} · ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div></div>
-    <div class="row"><a class="btn" href="#/me">${LI('تطويري الشخصي', 'My own development')}</a><a class="btn primary" href="#/forms">${LI('نموذج جديد', 'New form')}</a></div></div>
-
-  <div class="overview">
-    <a class="ov" href="#/inbox"><span class="ic blue">✓</span><span><b>${S.ctx.inbox || 0}</b>${L('بانتظار قراري', 'waiting for my decision')}</span></a>
-    <a class="ov" href="#/records"><span class="ic amber">⏱</span><span><b>${a.open}</b>${L(`طلبات مفتوحة في المركز، ${a.over3} تجاوزت 3 أيام`, `open requests centre-wide, ${a.over3} over 3 days`)}</span></a>
-    <a class="ov" href="#/records/HR-GRV"><span class="ic violet">⚑</span><span><b>${sen.grievances + sen.incidents + sen.data_incidents}</b>${L('تظلمات وحوادث مفتوحة', 'open grievances and incidents')}</span></a>
-    <a class="ov" href="#/absences"><span class="ic teal">☾</span><span><b>${d.leave_7d.length}</b>${L('إجازات خلال 7 أيام', 'leaves in the next 7 days')}</span></a>
-  </div>
-
-  <div class="grid g4">
-    ${tile('الكادر', 'Staff', sf.total, L(`${sf.active} مثبت · ${sf.trial} تجربة · ${sf.logins} لديهم دخول`, `${sf.active} confirmed · ${sf.trial} probation · ${sf.logins} with login`))}
-    ${tile('تغذية راجعة (30 يومًا)', 'Feedback (30 days)', dev.feedback_30d, L(`${dev.staff_no_goals} موظفًا بلا أهداف`, `${dev.staff_no_goals} staff without goals`))}
-    ${tile('أهداف التطوير المفتوحة', 'Open development goals', dev.goals_open, L(`${dev.goals_overdue} متأخرة`, `${dev.goals_overdue} overdue`))}
-    ${tile('تغطية المؤشرات', 'KPI coverage', `${d.kpi_coverage.with_values_this_month}<span class="en">/ ${d.kpi_coverage.defs}</span>`, L('مؤشرات لها قيم هذا الشهر', 'indicators with values this month'))}
-  </div>
-
-  <div class="card" style="margin-top:16px"><div class="row"><h2>${L('لوحات المناصب', 'Position dashboards')}</h2><span class="spacer"></span><a href="#/roles" class="sub">${LI('الكل', 'All')}</a></div>
-    <div class="sub" style="margin-bottom:12px">${L('ما يراه كل منصب: موظفوه، مؤشراته، سلوكياته، تهيئته وتطوره. افتح أي موظف لترى لوحته كما يراها.', 'What each position sees: its people, indicators, behaviours, onboarding and development. Open anyone to see their dashboard as they see it.')}</div>
-    <div class="overview" style="margin:0">${d.positions.filter((r) => r.code !== 'GM').map((r) => `<a class="ov" href="#/role/${r.code}"><span class="ic ${r.people ? 'blue' : 'amber'}">${ROLE_ICON[r.code] || '•'}</span><span><b>${L(r.name_ar, r.name_en)}</b><span class="sub">${L(`${r.people} موظف · ${r.kpis} مؤشر`, `${r.people} staff · ${r.kpis} KPIs`)}</span></span></a>`).join('')}</div></div>
-
-  <div class="card" style="margin-top:16px"><h2>${L('لوحات الإدارة', 'Management dashboards')}</h2>
-    <div class="overview" style="margin:0">${dashes.map((x) => `<a class="ov" href="#/dash/${x.code}"><span class="ic teal">▦</span><span><b>${L(x.ar, x.en)}</b><span class="sub ltr">${esc(x.code)}</span></span></a>`).join('')}</div></div>
-
-  <div class="grid g2" style="margin-top:16px">
-    <div class="card"><h2>${L('أقدم الطلبات المفتوحة', 'Oldest open requests')}</h2>
-      ${d.open_list.length ? `<div class="tbl"><table><tr><th>${L('المرجع', 'Ref')}</th><th>${L('النموذج', 'Form')}</th><th>${L('من', 'From')}</th><th>${L('الخطوة', 'Step')}</th><th>${L('أيام', 'Days')}</th></tr>
-        ${d.open_list.map((x) => `<tr class="click" onclick="location.hash='#/sub/${x.id}'"><td class="ltr">${esc(x.ref)}</td><td>${L(x.form_ar, x.form_en)}</td><td>${L(x.by_ar, x.by_en)}</td><td>${L(x.step_ar || '', x.step_en || '')}</td><td><b>${x.days}</b></td></tr>`).join('')}</table></div>`
-      : `<div class="empty">${L('لا طلبات مفتوحة.', 'No open requests.')}</div>`}</div>
-    <div class="card"><h2>${L('فترة التجربة والتهيئة', 'Probation and onboarding')}</h2>
-      ${d.probation.length ? d.probation.map((p) => `<a class="ov" style="margin-bottom:8px" href="#/person/${p.id}"><span class="ic amber">◔</span><span style="flex:1"><b>${L(p.name_ar, p.name_en)}</b>
-        <span class="sub">${L(`${p.done}/${p.total} منجز · ${p.verified} متحقق · ${p.overdue} متأخر`, `${p.done}/${p.total} done · ${p.verified} verified · ${p.overdue} overdue`)}${p.days_left != null ? ' · ' + L(`متبقٍ ${p.days_left} يومًا`, `${p.days_left} days left`) : ''}</span>
-        <div class="progress" style="margin-top:6px"><div style="width:${p.total ? Math.round(100 * p.done / p.total) : 0}%"></div></div></span></a>`).join('')
-      : `<div class="empty">${L('لا أحد في فترة التجربة.', 'No one on probation.')}</div>`}</div>
-  </div>
-
-  <div class="card" style="margin-top:16px"><h2>${L('مسيرة الحوكمة والتفعيل', 'Governance and activation progress')}</h2>
-    <div class="grid g3">${gauge('GOV-01', 'اختبارات القبول', 'Acceptance tests')}${gauge('GOV-02', 'بوابات التفعيل', 'Activation gates')}${gauge('GOV-03', 'المسارات المفعلة', 'Workflows live')}
-      ${gauge('GOV-03b', 'إجراءات SOP النافذة', 'SOPs in force')}${gauge('GOV-04', 'الفجوات المغلقة', 'Gaps closed')}${gauge('GOV-05', 'القرارات المستلمة', 'Decisions received')}</div></div>`;
-}
 async function viewRoles(v) {
   const d = await rpc('gm_overview');
   v.innerHTML = `<div class="page-head"><div><h1>${L('لوحات المناصب', 'Position dashboards')}</h1>
