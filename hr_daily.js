@@ -146,7 +146,7 @@ async function hrLeave(b, d, year) {
         <td><b class="${r.remaining < 0 ? 'bad' : ''}">${r.remaining}</b></td><td>${r.sick_taken > 14 ? `<span class="badge b-returned">${r.sick_taken}</span>` : r.sick_taken}</td><td>${r.other_taken}</td></tr>`).join('')}</table></div>
     <h3 style="margin-top:20px">${L('سجل الإجازات', 'Leave record')} ${year}</h3>
     ${lv.data.length ? `<div class="tbl"><table><tr><th>${L('المرجع', 'Ref')}</th><th>${L('الموظف', 'Staff')}</th><th>${L('النوع', 'Type')}</th><th>${L('من', 'From')}</th><th>${L('إلى', 'To')}</th><th>${L('أيام العمل', 'Working days')}</th><th>${L('الحالة', 'Status')}</th><th>${L('مرجع الاعتماد', 'Approval ref')}</th></tr>
-      ${lv.data.map((l) => `<tr><td class="ltr">${esc(l.ref)}</td><td>${esc(byId[l.person_id]?.full_name_ar || '—')}</td><td>${hrLbl(LV_TYPE, l.leave_type)}${l.hospitalised ? ` <span class="badge">${LI('مستشفى', 'Hospital')}</span>` : ''}</td>
+      ${lv.data.map((l) => `<tr class="click" data-rec="hr_leave:${l.id}"><td class="ltr">${esc(l.ref)}</td><td>${esc(byId[l.person_id]?.full_name_ar || '—')}</td><td>${hrLbl(LV_TYPE, l.leave_type)}${l.hospitalised ? ` <span class="badge">${LI('مستشفى', 'Hospital')}</span>` : ''}</td>
         <td>${fmtDate(l.from_date)}</td><td>${fmtDate(l.to_date)}</td><td>${l.work_days}</td><td>${hrLbl(LV_ST, l.status)}</td>
         <td>${l.submission_id ? `<a href="#/sub/${l.submission_id}">${esc(l.approval_ref)}</a>` : esc(l.approval_ref || '—')}</td></tr>`).join('')}</table></div>`
       : `<div class="empty">${L('لا إجازات مسجلة في هذه السنة.', 'No leave recorded this year.')}</div>`}`;
@@ -206,7 +206,7 @@ async function hrDocs(b, d) {
 }
 function docsTable(list, byId, withPerson) {
   return list.length ? `<div class="tbl"><table><tr>${withPerson ? `<th>${L('الموظف', 'Staff')}</th>` : ''}<th>${L('النوع', 'Type')}</th><th>${L('العنوان والمرجع', 'Title and ref')}</th><th>${L('الإصدار', 'Issued')}</th><th>${L('الانتهاء', 'Expires')}</th><th>${L('الجهة', 'Issuer')}</th><th>${L('التحقق', 'Verified')}</th></tr>
-    ${list.map((x) => `<tr>${withPerson ? `<td><a href="#/hr/p/${x.person_id}">${esc(byId[x.person_id]?.full_name_ar || '—')}</a></td>` : ''}<td>${hrLbl(DOC_TYPE, x.doc_type)}</td>
+    ${list.map((x) => `<tr class="click" data-rec="hr_document:${x.id}">${withPerson ? `<td><a href="#/hr/p/${x.person_id}">${esc(byId[x.person_id]?.full_name_ar || '—')}</a></td>` : ''}<td>${hrLbl(DOC_TYPE, x.doc_type)}</td>
       <td>${esc(x.title || '—')}<div class="sub">${esc(x.internal_ref || '')}</div></td><td>${fmtDate(x.issue_date)}</td><td>${fmtDate(x.expiry_date)}</td><td>${esc(x.issuer || '—')}</td>
       <td>${x.verified_on ? `${fmtDate(x.verified_on)}<div class="sub">${esc(staffName(x.verified_by))}</div>` : '—'}</td></tr>`).join('')}</table></div>`
     : `<div class="empty">${L('لا وثائق مسجلة بعد.', 'No documents recorded yet.')}</div>`;
@@ -246,10 +246,10 @@ async function hrPersonDaily(el, p, people) {
   el.innerHTML = `<div class="grid g2" style="margin-top:16px">
     <div class="card"><div class="row"><h2 style="margin:0">${L('الإجازات', 'Leave')} ${y}</h2><span class="spacer"></span>${hrCanWrite() ? `<button class="btn small" id="plv">${LI('تسجيل إجازة', 'Record leave')}</button>` : ''}</div>
       ${b ? `<div class="grid g3" style="margin:10px 0">${tile('المتبقي', 'Remaining', b.remaining, L(`من ${Number(b.entitlement) + Number(b.carried)}`, `of ${Number(b.entitlement) + Number(b.carried)}`))}${tile('سنوية مأخوذة', 'Annual taken', b.annual_taken)}${tile('مرضية', 'Sick', b.sick_taken)}</div>` : `<div class="sub">${L('لا رصيد: الملف ليس على رأس العمل.', 'No balance: the file is not active.')}</div>`}
-      ${(lv.data || []).length ? `<div class="tbl"><table>${lv.data.map((l) => `<tr><td>${hrLbl(LV_TYPE, l.leave_type)}</td><td>${fmtDate(l.from_date)} → ${fmtDate(l.to_date)}</td><td>${l.work_days}</td><td>${hrLbl(LV_ST, l.status)}</td></tr>`).join('')}</table></div>` : ''}</div>
+      ${(lv.data || []).length ? `<div class="tbl"><table>${lv.data.map((l) => `<tr class="click" data-rec="hr_leave:${l.id}"><td>${hrLbl(LV_TYPE, l.leave_type)}</td><td>${fmtDate(l.from_date)} → ${fmtDate(l.to_date)}</td><td>${l.work_days}</td><td>${hrLbl(LV_ST, l.status)}</td></tr>`).join('')}</table></div>` : ''}</div>
     <div class="card"><div class="row"><h2 style="margin:0">${L('الحضور آخر 30 يومًا', 'Attendance, last 30 days')}</h2><span class="spacer"></span>${hrCanWrite() ? `<button class="btn small" id="pat">${LI('إدخال يدوي', 'Manual entry')}</button>` : ''}</div>
       <div class="grid g3" style="margin:10px 0">${tile('أيام حضور', 'Days present', a.filter((x) => x.status === 'present').length)}${tile('أيام تأخير', 'Late days', a.filter((x) => x.late_min > 0).length)}${tile('غياب', 'Absent', a.filter((x) => x.status === 'absent').length)}</div>
-      ${a.length ? `<div class="tbl"><table>${a.slice(0, 10).map((x) => `<tr><td>${fmtDate(x.work_date)}</td><td>${hrLbl(ATT_ST, x.status)}</td><td class="ltr">${esc((x.time_in || '').slice(0, 5))} – ${esc((x.time_out || '').slice(0, 5))}</td><td>${x.late_min ? `<span class="badge b-returned">+${x.late_min}</span>` : ''}</td></tr>`).join('')}</table></div>` : `<div class="empty">${L('لا حركات.', 'No records.')}</div>`}</div>
+      ${a.length ? `<div class="tbl"><table>${a.slice(0, 10).map((x) => `<tr class="click" data-rec="hr_attendance:${x.id}"><td>${fmtDate(x.work_date)}</td><td>${hrLbl(ATT_ST, x.status)}</td><td class="ltr">${esc((x.time_in || '').slice(0, 5))} – ${esc((x.time_out || '').slice(0, 5))}</td><td>${x.late_min ? `<span class="badge b-returned">+${x.late_min}</span>` : ''}</td></tr>`).join('')}</table></div>` : `<div class="empty">${L('لا حركات.', 'No records.')}</div>`}</div>
   </div>
   <div class="card" style="margin-top:16px"><div class="row"><h2 style="margin:0">${L('الوثائق والتراخيص', 'Documents and licences')}</h2><span class="spacer"></span>${hrCanWrite() ? `<button class="btn small" id="pdc">${LI('إضافة وثيقة', 'Add document')}</button>` : ''}</div>
     <div style="margin-top:10px">${docsTable(docs.data || [], {}, false)}</div></div>`;

@@ -59,12 +59,14 @@ async function viewToday(v) {
     <div class="card"><h2 style="margin-top:0">${L('ما يحتاجك الآن', 'What needs you now')}</h2>
       ${items.length ? `<div class="needs">${items.map((i) => `<a href="${i.href}"><span class="dot ${i.lvl}"></span><span>${esc(T(i.ar, i.en))}</span><span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`).join('')}</div>`
         : `<div class="allclear">${L('لا شيء ينتظرك. كل شيء على ما يرام.', 'Nothing needs you. All clear.')}</div>`}</div>
+    <div id="teamc"></div>
     <div class="vital">
       ${vital('#/hr', hr ? hr.proposed_active : '—', 'موظفون على رأس عملهم', 'people on staff')}
       ${vital('#/adm/clients', adm ? adm.active : '—', 'أطفال مسجلون', 'children enrolled')}
       ${vital('#/inc', cover, `من رسوم ${monthName(incM)} محصّلة`, `of ${monthName(incM)} fees collected`)}
       ${vital('#/pay', pay ? jd(pay.net) : '—', `صافي رواتب ${monthName(payM)}`, `${monthName(payM)} net payroll`)}
     </div>`;
+  teamCard($('#teamc'));
 }
 
 /* ---------------- To check: one list for every open review item ---------------- */

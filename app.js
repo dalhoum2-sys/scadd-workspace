@@ -221,7 +221,7 @@ async function route() {
       case 'inbox': await viewList(v, 'inbox'); break;
       case 'records': await viewList(v, 'records', arg); break;
       case 'sub': await viewSubmission(v, arg); break;
-      case 'team': await viewTeam(v); break;
+      case 'team': await viewTeam(v, arg); break;
       case 'person': await viewPerson(v, arg); break;
       case 'kpi': await viewKpi(v); break;
       case 'absences': await viewAbsences(v); break;
@@ -267,6 +267,7 @@ async function viewPerson(v, sid) {
     <div class="sub">${L(p.job_title_ar || '', p.job_title_en || '')} · ${deptName(p.dept)}${p.supervisor ? ` · ${LI('المشرف', 'Supervisor')}: ${esc(p.supervisor.ar)}` : ''}</div></div>
     ${self ? `<div class="row"><a class="btn primary" href="#/forms">${LI('نموذج جديد', 'New form')}</a></div>` : `<a class="btn" href="#/team">${LI('رجوع للفريق', 'Back to team')}</a>`}</div>
   ${overview}
+  ${self && S.ctx.is_supervisor ? '<div id="teamc"></div>' : ''}
   ${ann.map((a) => `<div class="note"><b>${esc(a.title_ar)}</b>${a.title_en ? ` <span class="ltr">· ${esc(a.title_en)}</span>` : ''}<div>${esc(a.body_ar || '')}</div>${a.body_en ? `<div class="ltr">${esc(a.body_en)}</div>` : ''}</div>`).join('')}
   <div class="grid g4">
     <div class="tile"><div class="l">${L('الحالة الوظيفية', 'Employment status')}</div><div class="v">${trial ? LI('تجربة', 'Probation') : LI('مثبت', 'Confirmed')}</div>
@@ -315,6 +316,7 @@ async function viewPerson(v, sid) {
   v.querySelectorAll('[data-onb]').forEach((b) => b.onclick = async () => {
     try { await rpc('onboarding_mark', { p_id: b.dataset.onb, p_what: b.dataset.what }); toast(L('تم', 'Done')); route(); } catch (e) { toast(errMsg(e), true); }
   });
+  const tc = $('#teamc'); if (tc) teamCard(tc);
 }
 function goalBadge(s) {
   const m = { open: ['مفتوح', 'Open', 'submitted'], in_progress: ['قيد التنفيذ', 'In progress', 'in_review'], done: ['منجز', 'Done', 'approved'], dropped: ['ملغى', 'Dropped', 'cancelled'] }[s] || [s, '', ''];
@@ -332,6 +334,7 @@ function kpiTile(k) {
 }
 function goalModal(g, staffId, done) {
   const beh = S._beh;
+  S.recNext = g && g.id ? { t: 'dev_goals', id: g.id } : null;
   modal(`<h2>${g ? L('تعديل هدف', 'Edit goal') : L('هدف تطوير جديد', 'New development goal')}</h2>
    <form id="gf" class="form">
      <div class="field"><label class="lbl">${L('الهدف (سلوك محدد قابل للقياس)', 'Goal (specific, measurable behaviour)')}</label><input type="text" id="gt" required value="${esc(g?.title || '')}"></div>
@@ -349,10 +352,11 @@ function goalModal(g, staffId, done) {
     closeModal(); toast(L('تم الحفظ', 'Saved')); done();
   };
 }
-function modal(html) {
-  closeModal();
+function modal(html, rec, isEditor) {
+  closeModal(); rec = rec || S.recNext; S.recNext = null;
   const bg = document.createElement('div'); bg.className = 'modal-bg'; bg.id = 'mbg';
-  bg.innerHTML = `<div class="modal">${html}</div>`; document.body.appendChild(bg);
+  bg.innerHTML = `<div class="modal">${html}${recFooter(rec, isEditor)}</div>`; document.body.appendChild(bg);
+  if (rec) recWireFooter(bg, rec);
   bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-close]')) closeModal(); });
 }
 function closeModal() { const m = $('#mbg'); if (m) m.remove(); }
@@ -505,19 +509,6 @@ async function viewSubmission(v, id) {
   const c = $('#cancel'); if (c) c.onclick = async () => { try { await rpc('cancel_submission', { p_id: id }); route(); } catch (e) { toast(errMsg(e), true); } };
 }
 
-/* ---------------- team ---------------- */
-async function viewTeam(v) {
-  const t = await rpc('team_overview');
-  v.innerHTML = `<div class="page-head"><div><h1>${L('فريقي', 'My team')}</h1><div class="sub">${L('التهيئة والتغذية الراجعة والأهداف لكل موظف تشرف عليه.', 'Onboarding, feedback and goals for everyone you supervise.')}</div></div>
-    <div class="row">${has('BA', 'QS', 'SL', 'OT', 'IH', 'IS', 'PD', 'GM') ? `<a class="btn primary" href="#/forms/F11">${LI('تغذية راجعة جديدة F11', 'New feedback F11')}</a><a class="btn" href="#/forms/HR-PRB">${LI('تقييم فترة التجربة', 'Probation review')}</a>` : ''}</div></div>
-    ${t.length ? `<div class="tbl"><table><tr><th>${L('الموظف', 'Staff')}</th><th>${L('الدور', 'Role')}</th><th>${L('القسم', 'Dept')}</th><th>${L('الحالة', 'Status')}</th><th>${L('التهيئة', 'Onboarding')}</th><th>${L('تغذية راجعة 30 يومًا', 'Feedback 30 days')}</th><th>${L('أهداف مفتوحة', 'Open goals')}</th></tr>
-    ${t.map((r) => `<tr class="click" data-p="${r.id}"><td>${L(r.name_ar, r.name_en)}${r.direct ? '' : `<div class="sub">${LI('غير مباشر', 'Indirect')}</div>`}</td><td>${roleName(r.role)}</td><td>${deptName(r.dept)}</td>
-      <td>${r.status === 'trial' ? `<span class="badge b-returned">${LI('تجربة', 'Probation')}</span><div class="sub">${fmtDate(r.probation_end)}</div>` : `<span class="badge b-approved">${LI('مثبت', 'Confirmed')}</span>`}</td>
-      <td>${r.onb_total ? `${r.onb_done}/${r.onb_total} <span class="sub">(${r.onb_verified} ✓)</span>` : '—'}</td><td>${r.fb_30d}<div class="sub">${r.last_fb ? fmtDate(r.last_fb) : ''}</div></td><td>${r.goals_open}</td></tr>`).join('')}</table></div>`
-    : `<div class="empty">${L('لا يوجد موظفون تحت إشرافك.', 'No one reports to you.')}</div>`}`;
-  v.querySelectorAll('[data-p]').forEach((tr) => tr.onclick = () => (location.hash = '#/person/' + tr.dataset.p));
-}
-
 /* ---------------- KPI entry ---------------- */
 async function viewKpi(v) {
   const [{ data: defs }, { data: vals }] = await Promise.all([
@@ -637,8 +628,9 @@ async function viewLibrary(v) {
   const canAnn = has('GM', 'PD', 'AD'); const canDoc = has('GM', 'AD');
   v.innerHTML = `<div class="page-head"><div><h1>${L('المكتبة والإعلانات', 'Library and notices')}</h1></div>
     <div class="row">${canAnn ? `<button class="btn" id="na">${LI('إعلان جديد', 'New notice')}</button>` : ''}${canDoc ? `<button class="btn" id="nd">${LI('إضافة وثيقة', 'Add document')}</button>` : ''}</div></div>
-    <div class="grid g2"><div class="card"><h2>${L('الوثائق والسياسات', 'Documents and policies')}</h2>${(docs || []).length ? `<div class="tbl"><table>${docs.map((d) => `<tr><td>${d.code ? `<span class="badge">${esc(d.code)}</span> ` : ''}${L(d.title_ar, d.title_en)}<div class="sub">${esc(d.version || '')}</div></td><td>${d.url ? `<a class="btn small" href="${esc(d.url)}" target="_blank" rel="noopener">${LI('فتح', 'Open')}</a>` : ''}</td></tr>`).join('')}</table></div>` : `<div class="empty">—</div>`}</div>
-    <div class="card"><h2>${L('الإعلانات', 'Notices')}</h2>${(ann || []).length ? ann.map((a) => `<div class="card tight" style="margin-bottom:8px"><b>${esc(a.title_ar)}</b>${a.title_en ? `<span class="en">${esc(a.title_en)}</span>` : ''}<div>${esc(a.body_ar || '')}</div>${a.body_en ? `<div class="ltr sub">${esc(a.body_en)}</div>` : ''}<div class="sub">${fmtDT(a.created_at)}</div></div>`).join('') : `<div class="empty">—</div>`}</div></div>`;
+    <div class="grid g2"><div class="card"><h2>${L('الوثائق والسياسات', 'Documents and policies')}</h2>${(docs || []).length ? `<div class="tbl"><table>${docs.map((d) => `<tr${canDoc ? ` class="click" data-rec="documents:${d.id}"` : ''}><td>${d.code ? `<span class="badge">${esc(d.code)}</span> ` : ''}${L(d.title_ar, d.title_en)}<div class="sub">${esc(d.version || '')}</div></td><td>${d.url ? `<a class="btn small" href="${esc(d.url)}" target="_blank" rel="noopener">${LI('فتح', 'Open')}</a>` : ''}</td></tr>`).join('')}</table></div>` : `<div class="empty">—</div>`}</div>
+    <div class="card"><h2>${L('الإعلانات', 'Notices')}</h2>${(ann || []).length ? ann.map((a) => `<div class="card tight" style="margin-bottom:8px">${canAnn ? `<button class="btn small" style="float:inline-end" data-editann="${a.id}">${LI('تعديل', 'Edit')}</button>` : ''}<b>${esc(a.title_ar)}</b>${a.title_en ? `<span class="en">${esc(a.title_en)}</span>` : ''}<div>${esc(a.body_ar || '')}</div>${a.body_en ? `<div class="ltr sub">${esc(a.body_en)}</div>` : ''}<div class="sub">${fmtDT(a.created_at)}</div></div>`).join('') : `<div class="empty">—</div>`}</div></div>`;
+  v.querySelectorAll('[data-editann]').forEach((b) => b.onclick = () => recEdit('announcements', b.dataset.editann));
   const na = $('#na'); if (na) na.onclick = () => {
     modal(`<h2>${L('إعلان جديد', 'New notice')}</h2><form id="af" class="form">
       <div class="field"><label class="lbl">${L('العنوان بالعربية', 'Title (Arabic)')}</label><input type="text" id="t1" required></div>
@@ -713,10 +705,10 @@ async function viewRole(v, code) {
 }
 
 /* ---------------- admin (GM) ---------------- */
-async function viewAdmin(v, tab = 'staff') {
+async function viewAdmin(v, tab = 'staff', arg2) {
   if (!isGM()) throw new Error('GM_ONLY');
   tab = tab || 'staff';
-  const tabs = [['staff', 'الموظفون والحسابات', 'Staff and logins'], ['access', 'صلاحيات اللوحات', 'Dashboard access'], ['settings', 'الإعدادات', 'Settings'], ['audit', 'سجل التدقيق', 'Audit log']];
+  const tabs = [['staff', 'الموظفون والحسابات', 'Staff and logins'], ['lists', 'القوائم', 'Lists'], ['access', 'صلاحيات اللوحات', 'Dashboard access'], ['settings', 'الإعدادات', 'Settings'], ['audit', 'سجل التدقيق', 'Audit log']];
   v.innerHTML = `<div class="page-head"><div><h1>${L('الإدارة والصلاحيات', 'Admin and access')}</h1></div></div>
    <div class="row" style="margin-bottom:14px">${tabs.map(([k, a, e]) => `<a class="btn ${k === tab ? 'primary' : ''}" href="#/admin/${k}">${LI(a, e)}</a>`).join('')}</div><div id="ab"></div>`;
   const ab = $('#ab');
@@ -731,6 +723,8 @@ async function viewAdmin(v, tab = 'staff') {
     $('#ns').onclick = () => staffModal(null, {});
     ab.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => { const i = S.staff.findIndex((x) => x.id === b.dataset.edit); staffModal(S.staff[i], privs[i]); });
     ab.querySelectorAll('[data-acc]').forEach((b) => b.onclick = () => accountAction(b.dataset.acc, b.dataset.id, privs[S.staff.findIndex((x) => x.id === b.dataset.id)]));
+  } else if (tab === 'lists') {
+    await adminLists(ab, arg2);
   } else if (tab === 'access') {
     const { data } = await sb.from('dashboard_access').select('*').order('sort');
     const roles = Object.keys(S.roles);

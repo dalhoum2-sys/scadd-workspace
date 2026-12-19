@@ -90,6 +90,7 @@ async function payLineModal(l, pm) {
   if (error) return toast(errMsg(error), true);
   const ro = l.status === 'approved';
   const num = (k, lbl) => `<div class="field"><label class="lbl">${lbl}</label><input type="number" step="0.001" name="${k}" value="${l[k]}" ${ro ? 'disabled' : ''}></div>`;
+  S.recNext = { t: 'pay_line', id: l.id };
   modal(`<h2>${esc(l.ref)} · ${esc(T(p.full_name_ar || '', p.full_name_en))}</h2><div class="sub ltr" style="margin-bottom:10px">${esc(p.staff_no || '')} · ${esc(p.full_name_en || '')}</div>
     <form id="plf" class="form"><div class="grid g3">
       <div class="field"><label class="lbl">${L('الأيام', 'Days')}</label><input type="number" step="0.5" min="0" max="31" name="days" value="${l.days}" ${ro ? 'disabled' : ''}></div>
@@ -107,7 +108,7 @@ async function payLineModal(l, pm) {
     <div class="row" style="margin-bottom:8px"><span>الرصيد · Balance: <b class="ltr ${+l.balance > 0.0005 ? 'bad' : ''}">${jd(l.balance)}</b></span><span class="spacer"></span>
       ${+l.balance > 0.0005 ? `<button class="btn primary" id="ppnew">${LI('تسجيل دفعة', 'Record payment')}</button>` : ''}</div>
     ${pays.length ? `<div class="tbl"><table><tr><th>${L('المرجع', 'Ref')}</th><th>${L('التاريخ', 'Date')}</th><th>${L('المبلغ', 'Amount')}</th><th>${L('الطريقة', 'Method')}</th><th>${L('سند الصرف', 'Voucher')}</th><th>${L('الحالة', 'Status')}</th><th></th></tr>
-      ${pays.map((x) => `<tr><td class="ltr" style="white-space:nowrap">${esc(x.ref)}</td><td style="white-space:nowrap">${fmtDate(x.pay_date)}</td><td class="ltr">${jd(x.amount)}</td><td>${LI(...PAY_METHOD[x.method])}</td><td class="ltr">${esc(x.voucher_ref || '—')}</td><td>${payStBadge(x.status)}</td>
+      ${pays.map((x) => `<tr class="click" data-rec="pay_payment:${x.id}"><td class="ltr" style="white-space:nowrap">${esc(x.ref)}</td><td style="white-space:nowrap">${fmtDate(x.pay_date)}</td><td class="ltr">${jd(x.amount)}</td><td>${LI(...PAY_METHOD[x.method])}</td><td class="ltr">${esc(x.voucher_ref || '—')}</td><td>${payStBadge(x.status)}</td>
         <td style="white-space:nowrap">${x.status === 'draft' ? `<button class="btn" data-pa="${x.id}">${LI('اعتماد', 'Approve')}</button> <button class="btn" data-pc="${x.id}">${LI('إلغاء', 'Cancel')}</button>` : ''}</td></tr>`).join('')}</table></div>`
       : `<div class="empty">${L('لا دفعات مسجلة في النظام لهذا البند.', 'No payments recorded in the system for this line.')}</div>`}`);
   const f = $('#plf');
@@ -144,6 +145,7 @@ function payPaymentModal(l) {
   };
 }
 function payApproveModal(x) {
+  S.recNext = { t: 'pay_payment', id: x.id };
   modal(`<h2>${L('اعتماد دفعة', 'Approve payment')} · ${esc(x.ref)}</h2><form id="paf" class="form">
     <div class="field"><label class="lbl">${L('رقم سند الصرف', 'Payment voucher no.')} *</label><input type="text" name="voucher_ref" required value="${esc(x.voucher_ref || '')}"></div>
     <div class="row"><button class="btn primary">${LI('اعتماد', 'Approve')}</button><button type="button" class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div></form>`);
@@ -176,6 +178,7 @@ async function payContracts(b, people, pm) {
 function payContractModal(c0, people) {
   const x = c0 || { doc_status: 'contract_review' }; const c = c0 && !c0._new ? c0 : null;
   const sorted = [...people].sort((a, b2) => a.staff_no.localeCompare(b2.staff_no));
+  S.recNext = c ? { t: 'hr_contract', id: c.id } : null;
   modal(`<h2>${c ? esc(c.ref) : L('عقد جديد', 'New contract')}</h2><form id="ctf" class="form"><div class="grid g2">
     <div class="field"><label class="lbl">${L('الموظف', 'Staff')} *</label><select name="person_id" required ${c ? 'disabled' : ''}><option value="">—</option>${sorted.map((p) => `<option value="${p.id}" ${p.id === x.person_id ? 'selected' : ''}>${esc(p.staff_no)} · ${esc(T(p.full_name_ar, p.full_name_en))}</option>`).join('')}</select></div>
     <div class="field"><label class="lbl">${L('المسمى الوظيفي', 'Job title')}</label><input type="text" name="title_in_source" value="${esc(x.title_in_source || '')}"></div>
