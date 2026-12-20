@@ -239,3 +239,7 @@ html[dir=ltr] .en{text-align:left}
 .teamlink{display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit;margin:14px 0}
 .teamlink .muted{display:block;font-size:13px}
 .teamlink .go{margin-inline-start:auto;color:#c7c7cc;font-size:18px}
+/* v0.10 home per job */
+.preview-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--info-bg);color:var(--info);border-radius:14px;padding:10px 14px;margin-bottom:16px;font-size:14px}
+h3.section{font-size:15px;color:var(--muted);font-weight:600;margin:20px 4px 10px}
+.ov[aria-disabled],a[aria-disabled]{cursor:default}

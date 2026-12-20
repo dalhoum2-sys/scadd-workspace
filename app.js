@@ -178,7 +178,7 @@ function pageKey(page, arg) {
   if (page === 'inc') return arg === 'bank' ? 'inc/bank' : 'inc';
   if (page === 'sub') return 'records';
   if (page === 'role' || page === 'person') return page === 'role' ? 'roles' : 'team';
-  if (page === 'me') return 'home';
+  if (page === 'me' || page === 'as') return 'home';
   return page || 'home';
 }
 function renderShell(page, arg) {
@@ -191,7 +191,8 @@ function renderShell(page, arg) {
     ${P.map((p) => `<a class="nav place ${cur && cur.k === p.k ? 'active' : ''}" href="#/${p.pages[0][0]}"><span class="pic ${p.cl}">${p.ic}</span><span class="pname">${L(p.ar, p.en)}</span>${p.count ? `<span class="count">${p.count}</span>` : ''}</a>`).join('')}
     <div class="who"><button class="me" id="meb">${esc(T(me.name_ar, me.name_en))}<span>${roleName(me.role)}</span></button>
       <div class="menu" id="mem" hidden>
-        ${isGM() ? `<a href="#/me">${L('تطويري الشخصي', 'My development')}</a>` : ''}
+        <a href="#/me">${L('تطويري الشخصي', 'My development')}</a>
+        ${isGM() ? `<a href="#/as">${L('شاشة كل وظيفة', 'Each job\'s screen')}</a>` : ''}
         <a href="#/library">${L('المكتبة والإعلانات', 'Library and notices')}</a>
         ${isGM() ? `<a href="#/admin">${L('الإدارة والصلاحيات', 'Admin and access')}</a>` : ''}
         <a href="#/password">${L('كلمة المرور', 'Password')}</a>
@@ -243,7 +244,8 @@ async function route() {
       case 'roles': await viewRoles(v); break;
       case 'role': await viewRole(v, arg); break;
       case 'me': await viewPerson(v, null); break;
-      default: await (isGM() ? viewToday(v) : viewPerson(v, null));
+      case 'as': await (arg ? viewHome(v, arg) : viewAsPicker(v)); break;
+      default: await (isGM() ? viewToday(v) : viewHome(v, null));
     }
     tidy(v);
   } catch (e) { if (!v.isConnected) return; v.innerHTML = `<div class="card">${L('حدث خطأ', 'Something went wrong')}: ${errMsg(e)}</div>`; }
@@ -270,7 +272,7 @@ async function viewPerson(v, sid) {
   v.innerHTML = `
   <div class="page-head"><div>${self ? `<p class="hello">${esc(greet[0])}، ${esc(firstAr)}</p><div class="sub ltr" style="text-align:right">${esc(greet[1])}, ${esc(firstEn)} · ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>` : `<h1>${L(p.name_ar, p.name_en)}</h1>`}
     <div class="sub">${L(p.job_title_ar || '', p.job_title_en || '')} · ${deptName(p.dept)}${p.supervisor ? ` · ${LI('المشرف', 'Supervisor')}: ${esc(p.supervisor.ar)}` : ''}</div></div>
-    ${self ? `<div class="row"><a class="btn primary" href="#/forms">${LI('نموذج جديد', 'New form')}</a></div>` : `<a class="btn" href="#/team">${LI('رجوع للفريق', 'Back to team')}</a>`}</div>
+    ${self ? `<div class="row"><a class="btn primary" href="#/forms">${LI('نموذج جديد', 'New form')}</a></div>` : `<div class="row">${isGM() ? `<a class="btn" href="#/as/${p.id}">${LI('شاشته الرئيسية', 'Their home screen')}</a>` : ''}<a class="btn" href="#/team">${LI('رجوع للفريق', 'Back to team')}</a></div>`}</div>
   ${overview}
   ${self && S.ctx.is_supervisor ? '<div id="teamc"></div>' : ''}
   ${ann.map((a) => `<div class="note"><b>${esc(a.title_ar)}</b>${a.title_en ? ` <span class="ltr">· ${esc(a.title_en)}</span>` : ''}<div>${esc(a.body_ar || '')}</div>${a.body_en ? `<div class="ltr">${esc(a.body_en)}</div>` : ''}</div>`).join('')}
