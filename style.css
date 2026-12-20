@@ -243,3 +243,5 @@ html[dir=ltr] .en{text-align:left}
 .preview-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--info-bg);color:var(--info);border-radius:14px;padding:10px 14px;margin-bottom:16px;font-size:14px}
 h3.section{font-size:15px;color:var(--muted);font-weight:600;margin:20px 4px 10px}
 .ov[aria-disabled],a[aria-disabled]{cursor:default}
+.kv{display:flex;justify-content:space-between;gap:14px;padding:9px 0;border-bottom:1px solid #f0f0f3;font-size:15px}
+.kv:last-child{border-bottom:0} .kv span{color:var(--muted)} .kv b{font-weight:600;text-align:end}
