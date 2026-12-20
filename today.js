@@ -95,6 +95,7 @@ async function viewCheck(v) {
     ...admR.map((r) => ({ area: r.owner === 'FIN' ? 'money' : 'families', ref: r.ref, about: cm[r.client_id] ? `<a href="#/adm/c/${r.client_id}" class="ltr">${esc(cm[r.client_id].client_no)}</a>` : '—', topic: r.topic, what: r.what_to_check, status: r.status,
       act: `${r.status === 'open' ? `<button class="btn small" data-aqp="${r.id}">${LI('بدأت', 'Started')}</button> ` : ''}<button class="btn small ok" data-aqc="${r.id}">${LI('تم', 'Done')}</button>` })),
   ];
+  rows.push(...(await mfPendingRows(who)));
   const counts = Object.fromEntries(Object.keys(AREA).map((k) => [k, rows.filter((r) => r.area === k).length]));
   v.innerHTML = `<div class="page-head"><div><h1>${L('للتدقيق', 'To check')}</h1>
       <div class="sub">${L('كل ما يحتاج تحققًا قبل اعتماده، من الموظفين والأسر والمال، في قائمة واحدة. «تم» يطلب مرجع الإثبات.', 'Everything that needs verifying before it is approved, from people, families and money, in one list. "Done" asks for the supporting reference.')}</div></div></div>
@@ -108,7 +109,7 @@ async function viewCheck(v) {
           <div class="muted" style="margin-top:3px;font-size:13.5px">${esc(r.what)}</div></div>
         <div style="white-space:nowrap">${r.act}</div></div>`).join('')}</div>`
       : `<div class="card allclear">${L('لا شيء بانتظار التدقيق.', 'Nothing is waiting to be checked.')}</div>`;
-    hrWireReviews($('#cl'), hrR); admWireReviews($('#cl'), admR); hrWireMoves($('#cl'), moves);
+    hrWireReviews($('#cl'), hrR); admWireReviews($('#cl'), admR); hrWireMoves($('#cl'), moves); mfWire($('#cl'));
   };
   $('#ca').onchange = draw; draw();
 }
