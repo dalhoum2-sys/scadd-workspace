@@ -10,7 +10,7 @@ const MF_STATUS = { pending: ['بانتظار التحقق', 'Waiting to be chec
 async function viewMyFile(v, sid) {
   const d = await rpc('my_file', sid ? { sid } : {});
   const p = d.person; const c = d.contact || {}; const canAdmin = has('GM', 'AD');
-  const row = (ar, en, val) => `<div class="kv"><span>${L(ar, en)}</span><b>${val || '<span class="muted">—</span>'}</b></div>`;
+  const row = (ar, en, val) => `<div class="kvr"><span>${L(ar, en)}</span><b>${val || '<span class="muted">—</span>'}</b></div>`;
   v.innerHTML = `<div class="page-head"><div><h1>${d.self ? L('ملفي', 'My file') : esc(T(p.name_ar, p.name_en || p.name_ar))}</h1>
       <p class="muted" style="margin:2px 0 0">${L(p.job_ar || '', p.job_en || p.job_ar || '')} · <span class="ltr">${esc(p.staff_no || '')}</span></p></div>
       <div class="row"><button class="btn primary" id="mfUp">${LI('رفع وثيقة', 'Upload a document')}</button>${d.self ? `<a class="btn" href="#/forms/HR-UPD">${LI('طلب تحديث بياناتي', 'Ask to update my details')}</a>` : ''}</div></div>

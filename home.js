@@ -37,11 +37,12 @@ async function viewHome(v, sid) {
   const go = (href) => (preview ? 'href="javascript:void 0" aria-disabled="true"' : `href="${href}"`);
 
   /* role data the person can already see in the app; fetched only for the jobs that use it */
-  const [adm, units, absToday, forms] = await settle([
+  const [adm, units, absToday, forms, cases] = await settle([
     ['office', 'pd', 'gm'].includes(job) ? rpc('adm_summary') : null,
     job === 'finance' ? rpc('money_by_unit', { p_pay_month: await latestMonth('pay_line', 'pay_month'), p_fee_month: await latestMonth('fin_charge', 'service_month') }) : null,
     ['ops', 'pd', 'office'].includes(job) ? rpc('ops_absences', { p_from: today(), p_to: today() }) : null,
     sb.from('form_defs').select('code,title_ar,title_en').in('code', J.forms).then((r) => r.data || []),
+    rpc('my_cases', preview ? { sid } : {}),
   ]);
 
   /* What needs you now */
@@ -81,9 +82,14 @@ async function viewHome(v, sid) {
 
   /* My work: one card that differs by job */
   let work = '';
+  const doors = ['abat', 'therapist', 'teacher', 'shadow'].includes(job) ? `<div class="doors">
+      <a class="door teal" ${clin ? (preview ? go('') : `href="${esc(clin)}" target="_blank" rel="noopener"`) : go('#/clinical')}><span class="ic">▶</span><b>${L('جدولي وبدء الجلسة', 'My schedule and start a session')}</b><span>${L('يفتح نظام جمع البيانات', 'Opens the data collection system')}</span></a>
+      <a class="door violet" ${go('#/file')}><span class="ic">◉</span><b>${L('ملفي', 'My file')}</b><span>${L('بياناتي ووثائقي وطلباتي', 'My details, documents and requests')}</span></a></div>` : '';
+  const caseHtml = Array.isArray(cases) && (J.sessions || job === 'shadow') ? casesCard(cases, p.id, go) : '';
   if (J.sessions) work += `<p style="margin:0 0 10px">${L('جلساتك وبيانات الأطفال في نظام الجلسات، وليست هنا.', 'Your sessions and the children\'s data are in the session system, not here.')}</p>
     ${clin ? `<a class="btn" ${preview ? go('') : `href="${esc(clin)}" target="_blank" rel="noopener"`}>${LI('افتح نظام الجلسات', 'Open the session system')}</a>` : `<span class="muted">${L('افتح تطبيق الجلسات المثبّت على جهازك.', 'Open the installed session app on your device.')}</span>`}`;
   if (std) work += `<p class="muted" style="margin:12px 0 0">${L(...std)}</p>`;
+  if (caseHtml) work += `<div style="margin-top:${work ? 14 : 0}px">${caseHtml}</div>`;
   if (job === 'shadow') work += `<p style="margin:0">${L('ترافق الطفل في الصف وتنقل ملاحظاتك إلى مشرفك. أي حادث يُبلَّغ عنه في اليوم نفسه.', 'You support the child in class and pass your notes to your supervisor. Report any incident the same day.')}</p>`;
   if (job === 'office' && adm) work += `<div class="vital" style="margin-top:0">
       <a ${go('#/adm')}><b class="ltr">${num(adm.enquiries_open ?? adm.enquiries_follow_up ?? 0)}</b><span>${L('طلبات قبول قيد المتابعة', 'enquiries being followed up')}</span></a>
@@ -128,6 +134,7 @@ async function viewHome(v, sid) {
     <div class="page-head"><div><p class="hello">${esc(greet)}${LANG === 'en' ? ',' : '،'} ${esc(first)}</p>
       <p class="muted" style="margin:2px 0 0">${L(p.job_title_ar || '', p.job_title_en || p.job_title_ar || '') || roleName(p.role)}${p.supervisor ? ` · ${L('مشرفك', 'Your supervisor')}: ${esc(T(p.supervisor.ar, p.supervisor.en || p.supervisor.ar))}` : ''}</p></div>
       <div class="row"><a class="btn primary" ${go('#/forms')}>${LI('طلب جديد', 'New request')}</a><a class="btn" ${go('#/mine')}>${LI('طلباتي', 'My requests')}</a><a class="btn" ${go('#/file')}>${LI('ملفي', 'My file')}</a></div></div>
+    ${doors}
     <div class="card"><h2 style="margin-top:0">${L('ما يحتاجك الآن', 'What needs you now')}</h2>
       ${items.length ? `<div class="needs">${items.map((i) => `<a ${go(i.href)}><span class="dot ${i.lvl}"></span><span>${esc(T(i.ar, i.en))}</span><span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`).join('')}</div>`
         : `<div class="allclear">${L('لا شيء ينتظرك. كل شيء على ما يرام.', 'Nothing needs you. All clear.')}</div>`}</div>
