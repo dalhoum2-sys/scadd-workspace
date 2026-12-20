@@ -22,7 +22,7 @@ async function viewPay(v, tab, arg) {
   v.innerHTML = `<div class="page-head"><div><h1>${L(head[0], head[1])}</h1>
     <div class="sub">${L('سري: للمدير العام والمدير المالي فقط. لا يُعتمد أي صرف إلا بسند صرف مرقّم. الصافي = المستحق + الإضافات − الضمان − الضريبة − السلف (يحسبه النظام)؛ حصة الضمان مقترحة 7.5% ويعدّلها المدير المالي.', 'Confidential: General Manager and Financial Manager only. No payment is approved without a numbered voucher. Net = due + additions − social security − tax − advances (calculated); social security is proposed at 7.5% and the Financial Manager adjusts it.')}</div></div>
     ${tab === 'contracts' ? `<a class="btn" href="#/pay">${LI('الرواتب', 'Payroll')}</a>` : `<a class="btn" href="#/pay/contracts">${LI('العقود', 'Contracts')}</a>`}</div>
-    <div id="payb"></div>`;
+    ${unitBar()}<div id="payb"></div>`;
   const b = $('#payb');
   if (tab === 'contracts') return payContracts(b, people, pm);
   if (tab === 'archive') return payArchive(b, pm, arg);
@@ -35,9 +35,10 @@ async function payMonth(b, people, pm, month) {
     const { data } = await sb.from('pay_line').select('pay_month').order('pay_month', { ascending: false }).limit(1);
     month = data && data.length ? data[0].pay_month.slice(0, 7) : today().slice(0, 7);
   }
-  const { data: lines, error } = await sb.from('pay_line_v').select('*').eq('pay_month', month + '-01').order('ref');
+  const { data: all, error } = await sb.from('pay_line_v').select('*').eq('pay_month', month + '-01').order('ref');
   if (error) throw error;
-  if (!lines.length) { const { count } = await sb.from('pay_archive').select('id', { count: 'exact', head: true }).eq('pay_month', month + '-01'); if (count) return payArchive(b, pm, month); }
+  const lines = all.filter((l) => inUnit(l.dept_code === 'INC'));
+  if (!all.length) { const { count } = await sb.from('pay_archive').select('id', { count: 'exact', head: true }).eq('pay_month', month + '-01'); if (count) return payArchive(b, pm, month); }
   const sum = (k) => lines.reduce((a, l) => a + Number(l[k] || 0), 0);
   const byDept = {};
   lines.forEach((l) => { const d = byDept[l.dept_code || '—'] ||= { n: 0, gross: 0, net: 0, bal: 0 }; d.n++; d.gross += +l.gross; d.net += +l.net; d.bal += +l.balance; });
@@ -158,8 +159,9 @@ function payApproveModal(x) {
 
 /* ---------------- contracts ---------------- */
 async function payContracts(b, people, pm) {
-  const { data: cts, error } = await sb.from('hr_contract').select('*').order('ref');
+  const { data: ctAll, error } = await sb.from('hr_contract').select('*').order('ref');
   if (error) throw error;
+  const cts = ctAll.filter((c) => inUnit(pm[c.person_id]?.dept_code === 'INC'));
   const cnt = (s) => cts.filter((c) => c.doc_status === s).length;
   const soon = cts.filter((c) => c.role_end && c.role_end >= today() && c.role_end <= addDays(today(), 60));
   b.innerHTML = `<div class="grid g4" style="margin-bottom:12px">
@@ -211,8 +213,9 @@ function payContractModal(c0, people) {
 
 /* ---------------- archive (read only) ---------------- */
 async function payArchive(b, pm, month) {
-  const { data: rows, error } = await sb.from('pay_archive').select('*').order('pay_month').order('id');
+  const { data: rowsAll, error } = await sb.from('pay_archive').select('*').order('pay_month').order('id');
   if (error) throw error;
+  const rows = rowsAll.filter((r) => inUnit(pm[r.person_id]?.dept_code === 'INC'));
   const months = {};
   rows.forEach((r) => { const m = months[r.pay_month] ||= { n: 0, gross: 0, net: 0 }; m.n++; m.gross += +r.gross || 0; m.net += +r.net || 0; });
   const sel = month && months[month + '-01'] ? month + '-01' : null;

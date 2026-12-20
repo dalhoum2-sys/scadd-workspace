@@ -14,7 +14,7 @@ const jod = (n) => (LANG === 'en' ? 'JOD ' : '') + jd(n) + (LANG === 'en' ? '' :
 
 async function viewToday(v) {
   const [payM, incM] = await Promise.all([latestMonth('pay_line', 'pay_month'), latestMonth('fin_charge', 'service_month')]);
-  const [ov, hr, pay, adm, fin, docs, mv] = await settle([rpc('gm_overview'), rpc('hr_summary'), rpc('pay_summary', { p_month: payM }), rpc('adm_summary'),
+  const [ov, hr, units, adm, fin, docs, mv] = await settle([rpc('gm_overview'), rpc('hr_summary'), rpc('money_by_unit', { p_pay_month: payM, p_fee_month: incM }), rpc('adm_summary'),
     rpc('fin_summary', { p_month: incM }), rpc('hr_doc_alerts'), sb.from('hr_movement').select('id', { count: 'exact', head: true }).is('approved_last_day', null)]);
   const items = [];
   /* add(level, n, [Arabic one, Arabic many], [English one, English many], link); {n} is replaced by the number */
@@ -26,13 +26,17 @@ async function viewToday(v) {
     const sen = num(ov.sensitive?.grievances) + num(ov.sensitive?.incidents) + num(ov.sensitive?.data_incidents);
     add('act', sen, ['تظلم أو حادث مفتوح', '{n} تظلمات أو حوادث مفتوحة'], ['1 grievance or incident is open', '{n} grievances or incidents are open'], '#/records/HR-GRV');
   }
-  if (pay) add('act', pay.open_lines, [`موظف واحد لم يُدفع له راتب ${monthName(payM)} كاملًا، والمتبقي ${jod(pay.balance)}`, `{n} موظفين لم يُدفع لهم راتب ${monthName(payM)} كاملًا، والمتبقي ${jod(pay.balance)}`],
-    [`1 person is not fully paid for ${monthName(payM)}, with ${jod(pay.balance)} still due`, `{n} people are not fully paid for ${monthName(payM)}, with ${jod(pay.balance)} still due`], '#/pay');
-  if (fin) {
-    const oc = num(fin.open_charges);
-    add('act', fin.balance > 0.0005 ? 1 : 0, [`${jod(fin.balance)} من رسوم ${monthName(incM)} غير محصّلة في ${oc} مطالبة`, ''], [`${jod(fin.balance)} of ${monthName(incM)} fees is unpaid across ${oc} ${oc === 1 ? 'charge' : 'charges'}`, ''], '#/inc');
-    add('soon', fin.pending_cheque > 0.0005 ? 1 : 0, [`${jod(fin.pending_cheque)} في شيكات بانتظار تأكيد البنك`, ''], [`${jod(fin.pending_cheque)} in cheques is waiting for bank confirmation`, ''], '#/inc');
-  }
+  /* SCADD centre and Inclusion have separate payroll and income: one line each, never added together. */
+  const UN = { centre: ['', ''], inclusion: ['الدمج: ', 'Inclusion: '] };
+  Object.entries(units || {}).forEach(([u, x]) => {
+    const [pa, pe] = UN[u] || ['', ''];
+    const p = x.pay || {}, f = x.fees || {};
+    add('act', p.open_lines, [`${pa}موظف واحد لم يُدفع له راتب ${monthName(payM)} كاملًا، والمتبقي ${jod(p.balance)}`, `${pa}{n} موظفين لم يُدفع لهم راتب ${monthName(payM)} كاملًا، والمتبقي ${jod(p.balance)}`],
+      [`${pe}1 person is not fully paid for ${monthName(payM)}, with ${jod(p.balance)} still due`, `${pe}{n} people are not fully paid for ${monthName(payM)}, with ${jod(p.balance)} still due`], '#/pay');
+    const oc = num(f.open_charges);
+    add('act', num(f.balance) > 0.0005 ? 1 : 0, [`${pa}${jod(f.balance)} من رسوم ${monthName(incM)} غير محصّلة في ${oc} مطالبة`, ''], [`${pe}${jod(f.balance)} of ${monthName(incM)} fees is unpaid across ${oc} ${oc === 1 ? 'charge' : 'charges'}`, ''], '#/inc');
+    add('soon', num(f.pending_cheque) > 0.0005 ? 1 : 0, [`${pa}${jod(f.pending_cheque)} في شيكات بانتظار تأكيد البنك`, ''], [`${pe}${jod(f.pending_cheque)} in cheques is waiting for bank confirmation`, ''], '#/inc');
+  });
   if (adm) {
     add('act', adm.enquiries_overdue, ['طلب قبول فات موعد متابعته', '{n} طلبات قبول فات موعد متابعتها'], ['1 enquiry is past its follow-up date', '{n} enquiries are past their follow-up date'], '#/adm');
     add('soon', adm.enquiries_no_owner, ['طلب قبول لا يتابعه أحد', '{n} طلبات قبول لا يتابعها أحد'], ['1 enquiry has nobody following it up', '{n} enquiries have nobody following them up'], '#/adm');
@@ -48,7 +52,8 @@ async function viewToday(v) {
   if (ov) add('', (ov.leave_7d || []).length, ['موظف في إجازة خلال الأيام السبعة القادمة', '{n} موظفين في إجازة خلال الأيام السبعة القادمة'], ['1 person is on leave in the next 7 days', '{n} people are on leave in the next 7 days'], '#/absences');
   const order = { act: 0, soon: 1, '': 2 }; items.sort((a, b) => order[a.lvl] - order[b.lvl]);
 
-  const cover = fin && num(fin.net) > 0 ? Math.round((num(fin.paid) / num(fin.net)) * 100) + '%' : '—';
+  const cf = units?.centre?.fees, cp = units?.centre?.pay;
+  const cover = cf && num(cf.net) > 0 ? Math.round((num(cf.paid) / num(cf.net)) * 100) + '%' : '—';
   const vital = (href, val, ar, en) => `<a href="${href}"><b class="ltr">${val}</b><span>${L(ar, en)}</span></a>`;
   const me = S.ctx.staff; const h = new Date().getHours();
   const greet = h < 12 ? T('صباح الخير', 'Good morning') : T('مساء الخير', h < 18 ? 'Good afternoon' : 'Good evening');
@@ -63,8 +68,8 @@ async function viewToday(v) {
     <div class="vital">
       ${vital('#/hr', hr ? hr.proposed_active : '—', 'موظفون على رأس عملهم', 'people on staff')}
       ${vital('#/adm/clients', adm ? adm.active : '—', 'أطفال مسجلون', 'children enrolled')}
-      ${vital('#/inc', cover, `من رسوم ${monthName(incM)} محصّلة`, `of ${monthName(incM)} fees collected`)}
-      ${vital('#/pay', pay ? jd(pay.net) : '—', `صافي رواتب ${monthName(payM)}`, `${monthName(payM)} net payroll`)}
+      ${vital('#/inc', cover, `من رسوم المركز لشهر ${monthName(incM)} محصّلة`, `of ${monthName(incM)} centre fees collected`)}
+      ${vital('#/pay', cp ? jd(cp.net) : '—', `صافي رواتب المركز ${monthName(payM)}`, `${monthName(payM)} centre net payroll`)}
     </div>`;
   teamCard($('#teamc'));
 }

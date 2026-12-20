@@ -24,6 +24,11 @@ function langFix(root) {
   [root, ...root.querySelectorAll('[placeholder],[title]')].forEach((el) => ['placeholder', 'title'].forEach((k) => { const v = el.getAttribute && el.getAttribute(k); if (v && v.includes(' · ')) el.setAttribute(k, biPick(v)); }));
 }
 new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach(langFix))).observe(document.documentElement, { childList: true, subtree: true });
+/* SCADD centre and Inclusion keep separate income and payroll (GM, 20 Dec 2026): Money shows one unit at a time. */
+let UNIT = localStorage.getItem('scadd_unit') === 'inclusion' ? 'inclusion' : 'centre';
+const inUnit = (isInc) => (UNIT === 'inclusion') === !!isInc;
+const unitBar = () => `<nav class="seg unit" style="margin:0 0 14px">${[['centre', 'المركز', 'SCADD centre'], ['inclusion', 'الدمج', 'Inclusion']].map(([k, a, e]) => `<a href="#" data-unit="${k}" class="${UNIT === k ? 'on' : ''}">${L(a, e)}</a>`).join('')}</nav>`;
+document.addEventListener('click', (e) => { const u = e.target.closest('[data-unit]'); if (!u) return; e.preventDefault(); UNIT = u.dataset.unit; localStorage.setItem('scadd_unit', UNIT); route(); });
 function setLang(l) { localStorage.setItem('scadd_lang', l); location.reload(); }
 const today = () => new Date().toISOString().slice(0, 10);
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
