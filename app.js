@@ -153,6 +153,8 @@ const CLIN_ROLES = ['BT', 'ST', 'TT', 'TE', 'BA', 'QS', 'SL', 'OT', 'IH', 'IS', 
 function places() {
   const c = S.ctx; const P = [];
   const tdy = [['home', 'اليوم', 'Today'], ['cal', 'التقويم', 'Calendar']];
+  if (has('GM', 'PD')) tdy.push(['pd', 'البرامج', 'Programs']);
+  if (has('GM', 'PD', 'OP')) tdy.push(['ops', 'سير العمليات', 'Operations']);
   if (has('GM', 'AD', 'FM')) tdy.push(['check', 'للتدقيق', 'To check']);
   if ((c.dashboards || []).length) tdy.push(['dash', 'المؤشرات', 'Indicators']);
   if (!has('GM', 'PD', 'AD', 'OP') && has(...CLIN_ROLES, 'SH')) tdy.push(['cases', 'أطفالي', 'My children']);
@@ -250,6 +252,8 @@ async function route() {
       case 'file': await viewMyFile(v, arg); break;
       case 'cases': await viewCases(v, arg); break;
       case 'cal': await viewCal(v, arg); break;
+      case 'ops': await viewOps(v); break;
+      case 'pd': await viewPD(v); break;
       case 'as': await (arg ? viewHome(v, arg) : viewAsPicker(v)); break;
       default: await (isGM() ? viewToday(v) : viewHome(v, null));
     }
