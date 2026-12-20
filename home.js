@@ -1,0 +1,154 @@
+/* SCADD Workspace — a home screen for each kind of job (v0.10).
+   Every person opens on one page that holds what matters to them and their job: what needs them now,
+   the forms their job uses, their time (leave, attendance), their growth, and, for leaders, their team.
+   The GM can preview anyone's screen at #/as/<staff id> ("View as"); nothing can be sent from a preview.
+   Clinical measures stay in the session system (owned by the clinical project). */
+
+/* Job families. Each lists the quick forms shown on the screen and the work standard that applies. */
+const JOB = {
+  abat:    { roles: ['BT'], ar: 'فني تحليل السلوك', en: 'Behaviour technician',
+             forms: ['HR-LV', 'HR-DP', 'QM-INC', 'F02'], std: ['المعيار: 6 جلسات يوميًا و30 جلسة أسبوعيًا.', 'Standard: 6 sessions a day, 30 a week.'], sessions: true },
+  therapist: { roles: ['ST', 'TT'], ar: 'معالج', en: 'Therapist', forms: ['HR-LV', 'HR-DP', 'QM-INC', 'HR-TRN'], sessions: true },
+  teacher: { roles: ['TE'], ar: 'معلم تربية خاصة', en: 'Special education teacher', forms: ['HR-LV', 'HR-DP', 'QM-INC', 'AD-PR'], sessions: true },
+  shadow:  { roles: ['SH'], ar: 'معلم ظل', en: 'Shadow teacher', forms: ['HR-LV', 'HR-DP', 'QM-INC', 'F02'] },
+  lead:    { roles: ['BA', 'QS', 'SL', 'OT', 'IH', 'IS'], ar: 'مشرف ورئيس قسم', en: 'Supervisor and department head',
+             forms: ['F11', 'HR-PRB', 'F06', 'HR-LV'], sessions: true },
+  pd:      { roles: ['PD'], ar: 'مدير البرامج', en: 'Program Director', forms: ['F11', 'HR-PRB', 'F06', 'HR-LV'], sessions: true },
+  office:  { roles: ['AD'], ar: 'مدير المكتب', en: 'Office Manager', forms: ['A05', 'A16', 'AD-FP', 'A36'] },
+  ops:     { roles: ['OP'], ar: 'العمليات والتدريب', en: 'Operations and training', forms: ['F01', 'F04', 'F05', 'F07'] },
+  finance: { roles: ['FM'], ar: 'المدير المالي', en: 'Financial Manager', forms: ['HR-LV', 'AD-PR', 'HR-LTR', 'QM-SUG'] },
+  gm:      { roles: ['GM'], ar: 'المدير العام', en: 'General Manager', forms: ['F11', 'A36', 'QM-SUG', 'HR-LTR'] },
+};
+const ROLE_STD = {
+  QS: ['المعيار: 10 ساعات مباشرة و20 ساعة إشراف و5 ساعات تقارير أسبوعيًا.', 'Standard: 10 direct, 20 supervision and 5 reporting hours a week.'],
+  BA: ['المعيار: 22 حالة لكل محلل.', 'Standard: a caseload of 22 per analyst.'],
+};
+const jobOf = (role) => Object.entries(JOB).find(([, j]) => j.roles.includes(role))?.[0] || 'teacher';
+const HOME_LV = { annual: ['سنوية', 'annual'], sick: ['مرضية', 'sick'], emergency: ['طارئة', 'emergency'], unpaid: ['دون راتب', 'unpaid'], maternity: ['أمومة', 'maternity'],
+  paternity: ['أبوة', 'paternity'], bereavement: ['وفاة', 'bereavement'], hajj: ['حج', 'Hajj'], other: ['أخرى', 'other'] };
+const REQ_ST = { submitted: ['مُرسل', 'Sent'], in_review: ['قيد المراجعة', 'In review'], returned: ['أُعيد إليك', 'Returned to you'], approved: ['معتمد', 'Approved'],
+  rejected: ['مرفوض', 'Rejected'], recorded: ['مسجل', 'Recorded'], closed: ['مغلق', 'Closed'], cancelled: ['ملغى', 'Cancelled'] };
+
+async function viewHome(v, sid) {
+  const preview = !!sid && sid !== S.ctx.staff.id;
+  if (preview && !isGM()) throw new Error('GM_ONLY');
+  const d = await rpc('my_home', preview ? { sid } : {});
+  const p = d.profile; const job = jobOf(p.role); const J = JOB[job];
+  const go = (href) => (preview ? 'href="javascript:void 0" aria-disabled="true"' : `href="${href}"`);
+
+  /* role data the person can already see in the app; fetched only for the jobs that use it */
+  const [adm, units, absToday, forms] = await settle([
+    ['office', 'pd', 'gm'].includes(job) ? rpc('adm_summary') : null,
+    job === 'finance' ? rpc('money_by_unit', { p_pay_month: await latestMonth('pay_line', 'pay_month'), p_fee_month: await latestMonth('fin_charge', 'service_month') }) : null,
+    ['ops', 'pd', 'office'].includes(job) ? rpc('ops_absences', { p_from: today(), p_to: today() }) : null,
+    sb.from('form_defs').select('code,title_ar,title_en').in('code', J.forms).then((r) => r.data || []),
+  ]);
+
+  /* What needs you now */
+  const items = [];
+  const add = (lvl, n, ar, en, href) => { n = num(n); if (n > 0) items.push({ lvl, ar: ar[n === 1 ? 0 : 1].replace('{n}', n), en: en[n === 1 ? 0 : 1].replace('{n}', n), href }); };
+  add('act', d.inbox, ['طلب واحد بانتظار قرارك', '{n} طلبات بانتظار قرارك'], ['1 request is waiting for your decision', '{n} requests are waiting for your decision'], '#/inbox');
+  add('act', d.requests.filter((r) => r.status === 'returned').length, ['أُعيد إليك طلب لتعديله', 'أُعيدت إليك {n} طلبات لتعديلها'], ['1 of your requests was returned for changes', '{n} of your requests were returned for changes'], '#/mine');
+  if (p.probation_days_left != null && p.probation_days_left <= 30) items.push({ lvl: 'soon', ar: `تنتهي فترة تجربتك بعد ${p.probation_days_left} يومًا`, en: `Your probation ends in ${p.probation_days_left} days`, href: '#/me' });
+  add('soon', d.onboarding_left, ['بند تهيئة واحد لم يُنجز', '{n} بنود تهيئة لم تُنجز'], ['1 onboarding item is not done', '{n} onboarding items are not done'], '#/me');
+  d.docs.forEach((x) => items.push({ lvl: x.days_left < 0 ? 'act' : 'soon', ar: x.days_left < 0 ? `انتهت ${x.title || 'وثيقتك'}` : `تنتهي ${x.title || 'وثيقتك'} بعد ${x.days_left} يومًا`,
+    en: x.days_left < 0 ? `Your ${x.title || 'document'} has expired` : `Your ${x.title || 'document'} expires in ${x.days_left} days`, href: '#/forms/HR-UPD' }));
+  const t = d.team;
+  if (t) {
+    add('act', t.probation_soon, ['فترة تجربة في فريقك تنتهي خلال 30 يومًا', '{n} فترات تجربة في فريقك تنتهي خلال 30 يومًا'], ['1 probation in your team ends within 30 days', '{n} probations in your team end within 30 days'], '#/forms/HR-PRB');
+    add('', t.no_feedback_30d, ['شخص في فريقك لم يتلقَّ تغذية راجعة منذ 30 يومًا', '{n} من فريقك لم يتلقوا تغذية راجعة منذ 30 يومًا'], ['1 person in your team has had no feedback for 30 days', '{n} people in your team have had no feedback for 30 days'], '#/forms/F11');
+  }
+  if (adm && ['office', 'pd'].includes(job)) {
+    add('act', adm.enquiries_overdue, ['طلب قبول فات موعد متابعته', '{n} طلبات قبول فات موعد متابعتها'], ['1 enquiry is past its follow-up date', '{n} enquiries are past their follow-up date'], '#/adm');
+    if (job === 'office') add('soon', adm.enquiries_no_owner, ['طلب قبول لا يتابعه أحد', '{n} طلبات قبول لا يتابعها أحد'], ['1 enquiry has nobody following it up', '{n} enquiries have nobody following them up'], '#/adm');
+  }
+  if (Array.isArray(absToday)) add('soon', absToday.length, ['موظف غائب اليوم ويحتاج تغطية', '{n} موظفين غائبون اليوم ويحتاجون تغطية'], ['1 person is off today and needs cover', '{n} people are off today and need cover'], job === 'ops' ? '#/forms/F07' : '#/absences');
+  if (units) Object.entries(units).forEach(([u, x]) => {
+    const [pa, pe] = u === 'inclusion' ? ['الدمج: ', 'Inclusion: '] : ['', ''];
+    add('act', x.pay?.open_lines, [`${pa}موظف واحد لم يُدفع راتبه كاملًا`, `${pa}{n} موظفين لم تُدفع رواتبهم كاملة`], [`${pe}1 person is not fully paid`, `${pe}{n} people are not fully paid`], '#/pay');
+    add('act', num(x.fees?.balance) > 0.0005 ? 1 : 0, [`${pa}${jod(x.fees.balance)} رسوم غير محصّلة`, ''], [`${pe}${jod(x.fees?.balance)} in fees is unpaid`, ''], '#/inc');
+  });
+  const order = { act: 0, soon: 1, '': 2 }; items.sort((a, b) => order[a.lvl] - order[b.lvl]);
+
+  /* Greeting and header */
+  const h = new Date().getHours();
+  const greet = h < 12 ? T('صباح الخير', 'Good morning') : T('مساء الخير', h < 18 ? 'Good afternoon' : 'Good evening');
+  const first = T((p.name_ar || '').split(' ')[0], (p.name_en || p.name_ar || '').split(' ')[0]);
+  const clin = S.ctx.settings?.clinical_app_url;
+  const fm = Object.fromEntries((forms || []).map((f) => [f.code, f]));
+  const quick = J.forms.filter((c) => fm[c]).map((c) => `<a class="ov" ${go('#/forms/' + c)}><span class="ic violet">＋</span><span><b>${L(fm[c].title_ar, fm[c].title_en)}</b></span></a>`).join('');
+  const std = ROLE_STD[p.role] || J.std;
+
+  /* My work: one card that differs by job */
+  let work = '';
+  if (J.sessions) work += `<p style="margin:0 0 10px">${L('جلساتك وبيانات الأطفال في نظام الجلسات، وليست هنا.', 'Your sessions and the children\'s data are in the session system, not here.')}</p>
+    ${clin ? `<a class="btn" ${preview ? go('') : `href="${esc(clin)}" target="_blank" rel="noopener"`}>${LI('افتح نظام الجلسات', 'Open the session system')}</a>` : `<span class="muted">${L('افتح تطبيق الجلسات المثبّت على جهازك.', 'Open the installed session app on your device.')}</span>`}`;
+  if (std) work += `<p class="muted" style="margin:12px 0 0">${L(...std)}</p>`;
+  if (job === 'shadow') work += `<p style="margin:0">${L('ترافق الطفل في الصف وتنقل ملاحظاتك إلى مشرفك. أي حادث يُبلَّغ عنه في اليوم نفسه.', 'You support the child in class and pass your notes to your supervisor. Report any incident the same day.')}</p>`;
+  if (job === 'office' && adm) work += `<div class="vital" style="margin-top:0">
+      <a ${go('#/adm')}><b class="ltr">${num(adm.enquiries_open ?? adm.enquiries_follow_up ?? 0)}</b><span>${L('طلبات قبول قيد المتابعة', 'enquiries being followed up')}</span></a>
+      <a ${go('#/adm/clients')}><b class="ltr">${num(adm.active)}</b><span>${L('أطفال مسجلون', 'children enrolled')}</span></a>
+      <a ${go('#/hr/month')}><b class="ltr">${L('البصمة', 'Fingerprint')}</b><span>${L('استيراد الحضور وتسجيل طلبات موظفي الخدمات', 'import attendance and record service staff requests')}</span></a></div>`;
+  if (job === 'ops') work += `<p style="margin:0">${L('جولة الصباح، ثم ملخص الجولات، ثم تقرير نهاية اليوم. أنت تُعدّ وتنسّق وتسجّل؛ القرار للمدير المختص.', 'Morning round, then the rounds summary, then the end-of-day report. You prepare, coordinate and record; decisions stay with the responsible manager.')}</p>`;
+  if (job === 'finance' && units) work += `<div class="vital" style="margin-top:0">${Object.entries(units).map(([u, x]) => `
+      <a ${go('#/pay')}><b class="ltr">${jd(x.pay?.net)}</b><span>${u === 'inclusion' ? L('صافي رواتب الدمج', 'Inclusion net payroll') : L('صافي رواتب المركز', 'Centre net payroll')}</span></a>
+      <a ${go('#/inc')}><b class="ltr">${num(x.fees?.net) > 0 ? Math.round(100 * num(x.fees.paid) / num(x.fees.net)) + '%' : '—'}</b><span>${u === 'inclusion' ? L('من رسوم الدمج محصّلة', 'of Inclusion fees collected') : L('من رسوم المركز محصّلة', 'of centre fees collected')}</span></a>`).join('')}</div>`;
+  if (t) work += `<div class="vital" style="margin-top:${work ? 14 : 0}px">
+      <a ${go(preview ? '#/team/' + p.id : '#/team')}><b class="ltr">${t.direct}</b><span>${L('في فريقك مباشرة', 'report to you directly')}</span></a>
+      ${t.trial ? `<a ${go(preview ? '#/team/' + p.id : '#/team')}><b class="ltr">${t.trial}</b><span>${L('في فترة التجربة', 'on probation')}</span></a>` : ''}
+      ${t.off_today ? `<a ${go('#/absences')}><b class="ltr">${t.off_today}</b><span>${L('في إجازة اليوم', 'on leave today')}</span></a>` : ''}</div>`;
+
+  /* My time */
+  const lv = d.leave; const at = d.attendance || {};
+  const time = `<div class="card"><h2 style="margin-top:0">${L('وقتي', 'My time')}</h2>
+    ${lv ? `<p style="margin:0 0 6px"><b style="font-size:26px" class="ltr">${num(lv.remaining)}</b> ${L(`يوم إجازة سنوية متبقٍ من ${num(lv.entitlement)}`, `annual leave days left of ${num(lv.entitlement)}`)}</p>
+      ${!p.hire_date ? `<p class="muted" style="margin:0">${L('تاريخ تعيينك غير مسجّل بعد، فالرصيد تقديري.', 'Your hire date is not on file yet, so this balance is an estimate.')}</p>` : ''}
+      ${!lv.eligible ? `<p class="muted" style="margin:0">${L('تبدأ الإجازة السنوية بعد إتمام 3 أشهر من الخدمة.', 'Annual leave starts after 3 months of service.')}</p>` : ''}` : `<p class="muted">${L('لا يوجد ملف موارد بشرية مرتبط بعد.', 'No HR file is linked yet.')}</p>`}
+    ${d.leave_next.map((x) => `<p style="margin:6px 0 0">${L(`إجازة ${HOME_LV[x.type]?.[0] || ''} من ${fmtDate(x.from)} إلى ${fmtDate(x.to)}${x.status === 'requested' ? ' (بانتظار الموافقة)' : ''}`,
+      `${HOME_LV[x.type]?.[1] || ''} leave ${fmtDate(x.from)} to ${fmtDate(x.to)}${x.status === 'requested' ? ' (waiting for approval)' : ''}`)}</p>`).join('')}
+    ${num(at.days) || num(at.absent) ? `<p class="muted" style="margin:10px 0 0">${L(`هذا الشهر: ${num(at.days)} يوم حضور${num(at.late_days) ? `، تأخير في ${num(at.late_days)} أيام (${num(at.late_min)} دقيقة)` : ''}${num(at.absent) ? `، غياب ${num(at.absent)} يوم` : ''}.`,
+      `This month: ${num(at.days)} days present${num(at.late_days) ? `, late on ${num(at.late_days)} days (${num(at.late_min)} min)` : ''}${num(at.absent) ? `, ${num(at.absent)} days absent` : ''}.`)}</p>` : ''}
+    <div class="row" style="margin-top:12px"><a class="btn" ${go('#/forms/HR-LV')}>${LI('اطلب إجازة', 'Request leave')}</a><a class="btn" ${go('#/forms/HR-DP')}>${LI('اطلب مغادرة', 'Request a short leave')}</a></div></div>`;
+
+  /* My growth */
+  const fb = d.feedback;
+  const growth = `<div class="card"><h2 style="margin-top:0">${L('تطوّري', 'My growth')}</h2>
+    ${d.goals.length ? `<div class="needs">${d.goals.slice(0, 3).map((g) => `<a ${go('#/me')}><span class="dot"></span><span>${esc(g.title)}${g.due ? ` <span class="muted">· ${fmtDate(g.due)}</span>` : ''}</span></a>`).join('')}</div>`
+      : `<p class="muted" style="margin:0">${L('لا أهداف بعد. حدّد هدفين أو ثلاثة مع مشرفك.', 'No goals yet. Set two or three with your supervisor.')}</p>`}
+    ${fb ? `<p style="margin:10px 0 0">${L(`آخر تغذية راجعة ${fmtDate(fb.date)}. الهدف التالي: ${esc(fb.next_goal || '—')}`, `Latest feedback ${fmtDate(fb.date)}. Next goal: ${esc(fb.next_goal || '—')}`)}</p>` : ''}
+    <div class="row" style="margin-top:12px"><a class="btn" ${go('#/me')}>${LI('صفحة تطوّري', 'My development page')}</a><a class="btn" ${go('#/forms/HR-TRN')}>${LI('اطلب تدريبًا', 'Request training')}</a></div></div>`;
+
+  /* My requests */
+  const reqs = `<div class="card"><div class="row"><h2 style="margin:0">${L('طلباتي', 'My requests')}</h2><span class="spacer"></span><a class="btn small" ${go('#/mine')}>${LI('عرض الكل', 'See all')}</a></div>
+    ${d.requests.length ? `<div class="needs" style="margin-top:8px">${d.requests.map((r) => `<a ${go('#/sub/' + r.id)}><span class="dot ${r.status === 'returned' ? 'act' : ''}"></span><span>${L(r.ar, r.en)} <span class="muted">· ${fmtDate(r.date)}</span></span><span class="go" style="font-size:13px">${L(...(REQ_ST[r.status] || [r.status, r.status]))}</span></a>`).join('')}</div>`
+      : `<p class="muted" style="margin:8px 0 0">${L('لا طلبات مفتوحة.', 'No open requests.')}</p>`}</div>`;
+
+  v.innerHTML = `${preview ? `<div class="preview-bar"><span>${L(`أنت ترى شاشة ${esc(p.name_ar)} كما تظهر له. لا يُرسل شيء من هنا.`, `You are seeing ${esc(p.name_en || p.name_ar)}'s screen as they see it. Nothing is sent from here.`)}</span>
+      <span class="spacer"></span><a class="btn small" href="#/as">${LI('شاشة أخرى', 'Another screen')}</a><a class="btn small" href="#/home">${LI('رجوع لشاشتي', 'Back to mine')}</a></div>` : ''}
+    <div class="page-head"><div><p class="hello">${esc(greet)}${LANG === 'en' ? ',' : '،'} ${esc(first)}</p>
+      <p class="muted" style="margin:2px 0 0">${L(p.job_title_ar || '', p.job_title_en || p.job_title_ar || '') || roleName(p.role)}${p.supervisor ? ` · ${L('مشرفك', 'Your supervisor')}: ${esc(T(p.supervisor.ar, p.supervisor.en || p.supervisor.ar))}` : ''}</p></div>
+      <div class="row"><a class="btn primary" ${go('#/forms')}>${LI('طلب جديد', 'New request')}</a><a class="btn" ${go('#/mine')}>${LI('طلباتي', 'My requests')}</a></div></div>
+    <div class="card"><h2 style="margin-top:0">${L('ما يحتاجك الآن', 'What needs you now')}</h2>
+      ${items.length ? `<div class="needs">${items.map((i) => `<a ${go(i.href)}><span class="dot ${i.lvl}"></span><span>${esc(T(i.ar, i.en))}</span><span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`).join('')}</div>`
+        : `<div class="allclear">${L('لا شيء ينتظرك. كل شيء على ما يرام.', 'Nothing needs you. All clear.')}</div>`}</div>
+    <div class="row" style="margin:20px 4px 10px"><h3 class="section" style="margin:0">${L('نماذج عملك', 'Forms for your job')}</h3><span class="spacer"></span><a class="btn small" ${go('#/forms')}>${LI('كل النماذج', 'All forms')}</a></div>
+    <div class="overview">${quick}</div>
+    ${work ? `<div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">${t && !J.sessions ? L('فريقي', 'My team') : L('عملي', 'My work')}</h2>${work}</div>` : ''}
+    <div class="grid g2">${time}${growth}</div>
+    <div style="margin-top:14px">${reqs}</div>
+    ${d.notices.map((a) => `<div class="card tight" style="margin-top:14px"><b>${esc(T(a.ar, a.en || a.ar))}</b><div class="muted">${esc(T(a.body_ar || '', a.body_en || a.body_ar || ''))}</div></div>`).join('')}`;
+  if (preview) v.querySelectorAll('[aria-disabled]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); toast(L('هذه معاينة؛ لا يُرسل شيء.', 'This is a preview; nothing is sent.')); }));
+}
+
+/* GM: pick whose screen to see, one person per job (and everyone underneath). */
+async function viewAsPicker(v) {
+  if (!isGM()) throw new Error('GM_ONLY');
+  const { data: st, error } = await sb.from('staff').select('id,full_name_ar,full_name_en,role_code,user_id,status').neq('status', 'left').order('full_name_ar');
+  if (error) throw error;
+  const groups = Object.entries(JOB).filter(([k]) => k !== 'gm').map(([k, j]) => [k, j, st.filter((s) => j.roles.includes(s.role_code))]).filter(([, , l]) => l.length);
+  v.innerHTML = `<div class="page-head"><div><h1>${L('شاشة كل وظيفة', 'Each job\'s screen')}</h1>
+      <p class="muted" style="margin:2px 0 0">${L('اختر شخصًا لترى شاشته الرئيسية كما يراها. المعاينة للقراءة فقط.', 'Pick a person to see their home screen as they see it. Previews are read-only.')}</p></div></div>
+    <div class="grid g2">${groups.map(([k, j, l]) => `<div class="card"><h2 style="margin-top:0">${L(j.ar, j.en)}</h2>
+      <div class="needs">${l.map((s) => `<a href="#/as/${s.id}"><span class="dot ${s.user_id ? '' : 'soon'}"></span><span>${esc(T(s.full_name_ar, s.full_name_en || s.full_name_ar))} <span class="muted">· ${roleName(s.role_code)}</span></span><span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`).join('')}</div></div>`).join('')}</div>
+    <p class="muted" style="margin-top:12px">${L('النقطة البرتقالية: لا دخول للنظام بعد.', 'Orange dot: no login yet.')}</p>`;
+}
