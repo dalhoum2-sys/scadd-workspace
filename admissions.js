@@ -271,6 +271,7 @@ async function incFees(b, ctx, month) {
     Object.assign(sm, { amount: s('amount', ch), discount: s('discount', ch), net: s('net'), paid: s('paid'), pending_cheque: s('pending_cheque'), balance: s('balance'),
       open_charges: live.filter((c) => +c.balance > 0.0005).length, no_invoice: live.filter((c) => !c.invoice_no).length, receipts_no_proof: s('receipts_no_proof'),
       by_track: Object.fromEntries(Object.entries(sm.by_track || {}).filter(([k]) => inUnit(k === 'inclusion'))) }); }
+  { const { count } = await sb.from('fin_bank').select('id', { count: 'exact', head: true }).is('receipt_id', null).eq('account', UNIT === 'inclusion' ? 'inclusion' : 'centre'); sm.bank_unmatched = count || 0; }
   if (!chAll.length) { const { count } = await sb.from('fin_charge_archive').select('id', { count: 'exact', head: true }).eq('service_month', month + '-01'); if (count) return incArchive(b, ctx, month); }
   const cover = sm.net > 0 ? Math.round((sm.paid / sm.net) * 1000) / 10 : null;
   b.innerHTML = `<div class="card tight" style="margin-bottom:12px"><div class="row"><label class="lbl" style="margin:0">${L('شهر الخدمة', 'Service month')}</label><input type="month" id="fm" value="${month}" style="max-width:200px">
@@ -361,12 +362,17 @@ async function incReceipts(b, ctx) {
   $('#rm').onchange = draw; draw();
 }
 async function incBank(b, ctx) {
-  const [{ data: bk, error }, { data: rc }] = await Promise.all([sb.from('fin_bank').select('*').order('txn_date', { ascending: false }), sb.from('fin_receipt').select('id,ref,legacy_ref,amount,receipt_date,method,state')]);
+  const [{ data: bkAll, error }, { data: rc }, { data: chs }] = await Promise.all([sb.from('fin_bank').select('*').order('txn_date', { ascending: false }), sb.from('fin_receipt').select('id,ref,legacy_ref,amount,receipt_date,method,state,charge_id'), sb.from('fin_charge').select('id,track')]);
   if (error) throw error;
+  const trk = Object.fromEntries((chs || []).map((c) => [c.id, c.track]));
+  (rc || []).forEach((r) => { r.unit = trk[r.charge_id] === 'inclusion' ? 'inclusion' : 'centre'; });
+  const bk = bkAll.filter((x) => inUnit(x.account === 'inclusion'));
+  const noAcct = UNIT === 'inclusion' && !bkAll.some((x) => x.account === 'inclusion');
   const rm = Object.fromEntries((rc || []).map((r) => [r.id, r]));
   const un = bk.filter((x) => !x.receipt_id);
   b.innerHTML = `<div class="grid g4" style="margin-bottom:12px">${tile('حركات واردة', 'Incoming lines', bk.length, jd(bk.reduce((a, x) => a + +x.amount, 0)))}${tile('غير مطابقة', 'Unmatched', un.length, jd(un.reduce((a, x) => a + +x.amount, 0)))}
     ${tile('مطابقة مرجّحة', 'Likely matches', bk.filter((x) => !x.receipt_id && x.source_status === 'likely_match').length)}${tile('بانتظار تقرير نقاط البيع', 'Awaiting POS report', bk.filter((x) => x.source_status === 'awaiting_pos_report').length)}</div>
+    ${noAcct ? `<div class="note">${L('لا حركات بعد في حساب الدمج الداخلي. أضف حركاته هنا عند فتحه؛ حركات حساب المركز لا تظهر هنا ولا تُجمع معه.', 'No lines yet in the Inclusion internal account. Add its lines here once it is open; centre account lines do not show here and are never added to it.')}</div>` : ''}
     <div class="note">${L('الحركة البنكية لا تُضاف إلى التحصيل مرة ثانية؛ تُربط بسند القبض المقابل بعد التحقق من الشهر وهوية الدافع.', 'A bank line is never added to collection a second time; link it to the matching receipt after checking the month and the payer.')}</div>
     <div class="row" style="margin:12px 0"><label class="row" style="gap:6px"><input type="checkbox" id="bu" checked> ${L('غير المطابقة فقط', 'Unmatched only')}</label><span class="spacer"></span><button class="btn" id="bn">${LI('حركة جديدة', 'New bank line')}</button></div><div id="bl"></div>`;
   const draw = () => { const list = $('#bu').checked ? un : bk;
@@ -379,17 +385,19 @@ async function incBank(b, ctx) {
 }
 function incBankModal(x0, rc) {
   const x = x0 || { txn_date: today(), channel: 'bank_transfer' };
-  const near = rc.filter((r) => r.state !== 'cancelled').sort((a, b2) => Math.abs(a.amount - (x.amount || 0)) - Math.abs(b2.amount - (x.amount || 0)));
+  const acct = x.account || UNIT;
+  const near = rc.filter((r) => r.state !== 'cancelled' && (acct === 'centre' || r.unit === 'inclusion')).sort((a, b2) => (a.unit !== acct) - (b2.unit !== acct) || Math.abs(a.amount - (x.amount || 0)) - Math.abs(b2.amount - (x.amount || 0)));
   S.recNext = x0 && x0.id ? { t: 'fin_bank', id: x0.id } : null;
   modal(`<h2>${x0 ? L('مطابقة حركة بنكية', 'Match bank line') : L('حركة بنكية جديدة', 'New bank line')}</h2><form id="bkf" class="form"><div class="grid g2">
     <div class="field"><label class="lbl">${L('التاريخ', 'Date')} *</label><input type="date" name="txn_date" required value="${x.txn_date || ''}" ${x0 ? 'disabled' : ''}></div>
     <div class="field"><label class="lbl">${L('مرجع الحركة', 'Txn ref')} *</label><input type="text" name="txn_ref" required value="${esc(x.txn_ref || '')}" ${x0 ? 'disabled' : ''}></div>
     <div class="field"><label class="lbl">${L('القناة', 'Channel')}</label><select name="channel" ${x0 ? 'disabled' : ''}>${selOpts(BK_CH, x.channel)}</select></div>
     <div class="field"><label class="lbl">${L('الوارد', 'Amount')} *</label><input type="number" step="0.001" name="amount" required value="${x.amount ?? ''}" ${x0 ? 'disabled' : ''}></div>
-    <div class="field" style="grid-column:1/-1"><label class="lbl">${L('سند القبض المقابل (الأقرب مبلغًا أولًا)', 'Matching receipt (closest amount first)')}</label><select name="receipt_id"><option value="">— ${L('غير مطابقة', 'unmatched')}</option>${near.map((r) => `<option value="${r.id}" ${r.id === x.receipt_id ? 'selected' : ''}>${esc(r.legacy_ref || r.ref)} · ${jd(r.amount)} · ${fmtDate(r.receipt_date)} · ${RC_METHOD[r.method][0]}</option>`).join('')}</select></div></div>
+    <div class="field" style="grid-column:1/-1"><label class="lbl">${L('سند القبض المقابل (الأقرب مبلغًا أولًا)', 'Matching receipt (closest amount first)')}</label><select name="receipt_id"><option value="">— ${L('غير مطابقة', 'unmatched')}</option>${near.map((r) => `<option value="${r.id}" ${r.id === x.receipt_id ? 'selected' : ''}>${esc(r.legacy_ref || r.ref)} · ${jd(r.amount)} · ${fmtDate(r.receipt_date)} · ${RC_METHOD[r.method][0]}${r.unit !== acct ? ' · ' + L('الدمج', 'Inclusion') : ''}</option>`).join('')}</select></div></div>
+    <div class="sub">${L('الحساب: ', 'Account: ')}<b>${acct === 'inclusion' ? L('حساب الدمج الداخلي', 'Inclusion internal account') : L('حساب المركز', 'Centre account')}</b></div>
     <div class="field"><label class="lbl">${L('ملاحظة المطابقة (دون أسماء)', 'Matching note (no names)')}</label><input type="text" name="note" value="${esc(x.note || '')}"></div>${saveBtns()}</form>`);
   $('#bkf').onsubmit = (ev) => { ev.preventDefault(); const f = formRow(ev.target);
-    if (x0) saveRow('fin_bank', { receipt_id: f.receipt_id, note: f.note }, x0.id); else { f.amount = Number(f.amount); saveRow('fin_bank', f); } };
+    if (x0) saveRow('fin_bank', { receipt_id: f.receipt_id, note: f.note }, x0.id); else { f.amount = Number(f.amount); f.account = acct; saveRow('fin_bank', f); } };
 }
 async function incRevenue(b, ctx, month) {
   month = month && /^\d{4}-\d{2}$/.test(month) ? month : today().slice(0, 7);

@@ -23,6 +23,7 @@ const canRemove = (t) => has(...(REC_DEL[t] || ['GM']));
 
 /* Field names in plain words. Anything not listed is shown from its column name. */
 const COLW = {
+  account: ['الحساب البنكي', 'Bank account'],
   ref: ['المرجع', 'Reference'], legacy_ref: ['المرجع القديم', 'Old reference'], legacy_code: ['الرمز القديم', 'Old code'], legacy_codes: ['الرموز القديمة', 'Old codes'],
   client_no: ['رمز المستفيد', 'Client code'], client_id: ['المستفيد', 'Client'], birth_year: ['سنة الميلاد', 'Birth year'], record_state: ['حالة المصدر', 'Source state'],
   first_seen: ['أول ظهور', 'First seen'], prior_stop: ['توقف سابق', 'Earlier stop'], last_list: ['آخر قائمة', 'Last list'], file_check: ['اكتمال الملف', 'File check'],
@@ -65,6 +66,7 @@ const COLW = {
   item_ar: ['البند بالعربية', 'Item (Arabic)'], item_en: ['البند بالإنجليزية', 'Item (English)'], owner_role: ['الدور المسؤول', 'Owner role'], done_at: ['أُنجز في', 'Done at'], verified_at: ['تُحقق في', 'Verified at'],
 };
 const VALW = {
+  centre: ['المركز', 'Centre'],
   active: ['نشط', 'Active'], inactive: ['غير نشط', 'Inactive'], cancelled: ['ملغى', 'Cancelled'], paused: ['متوقف مؤقتًا', 'Paused'], ended: ['منتهٍ', 'Ended'], suspended: ['موقوف', 'Suspended'], consultant: ['مستشار', 'Consultant'],
   open: ['مفتوح', 'Open'], in_progress: ['قيد العمل', 'In progress'], closed: ['مغلق', 'Closed'], done: ['منجز', 'Done'], dropped: ['متروك', 'Dropped'], draft: ['مسودة', 'Draft'], approved: ['معتمد', 'Approved'],
   requested: ['مطلوب', 'Requested'], rejected: ['مرفوض', 'Rejected'], recorded: ['مسجل', 'Recorded'], awaiting_clearance: ['بانتظار التحصيل', 'Awaiting clearance'], bounced: ['مرتجع', 'Bounced'],
