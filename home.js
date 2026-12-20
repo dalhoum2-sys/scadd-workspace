@@ -95,7 +95,8 @@ async function viewHome(v, sid) {
       <a ${go('#/adm')}><b class="ltr">${num(adm.enquiries_open ?? adm.enquiries_follow_up ?? 0)}</b><span>${L('طلبات قبول قيد المتابعة', 'enquiries being followed up')}</span></a>
       <a ${go('#/adm/clients')}><b class="ltr">${num(adm.active)}</b><span>${L('أطفال مسجلون', 'children enrolled')}</span></a>
       <a ${go('#/hr/month')}><b class="ltr">${L('البصمة', 'Fingerprint')}</b><span>${L('استيراد الحضور وتسجيل طلبات موظفي الخدمات', 'import attendance and record service staff requests')}</span></a></div>`;
-  if (job === 'ops') work += `<p style="margin:0">${L('جولة الصباح، ثم ملخص الجولات، ثم تقرير نهاية اليوم. أنت تُعدّ وتنسّق وتسجّل؛ القرار للمدير المختص.', 'Morning round, then the rounds summary, then the end-of-day report. You prepare, coordinate and record; decisions stay with the responsible manager.')}</p>`;
+  if (job === 'pd') work += `<a class="btn primary" ${go('#/pd')} style="margin-bottom:10px">${L('البرامج: الطلاب والجلسات والإشراف', 'Programs: children, sessions and supervision')}</a>`;
+  if (job === 'ops') work += `<a class="btn primary" ${go('#/ops')} style="margin-bottom:10px">${L('سير العمليات: أين يقف كل طلب', 'Operations: where each request stands')}</a><p style="margin:0">${L('جولة الصباح، ثم ملخص الجولات، ثم تقرير نهاية اليوم. أنت تُعدّ وتنسّق وتسجّل؛ القرار للمدير المختص.', 'Morning round, then the rounds summary, then the end-of-day report. You prepare, coordinate and record; decisions stay with the responsible manager.')}</p>`;
   if (job === 'finance' && units) work += `<div class="vital" style="margin-top:0">${Object.entries(units).map(([u, x]) => `
       <a ${go('#/pay')}><b class="ltr">${jd(x.pay?.net)}</b><span>${u === 'inclusion' ? L('صافي رواتب الدمج', 'Inclusion net payroll') : L('صافي رواتب المركز', 'Centre net payroll')}</span></a>
       <a ${go('#/inc')}><b class="ltr">${num(x.fees?.net) > 0 ? Math.round(100 * num(x.fees.paid) / num(x.fees.net)) + '%' : '—'}</b><span>${u === 'inclusion' ? L('من رسوم الدمج محصّلة', 'of Inclusion fees collected') : L('من رسوم المركز محصّلة', 'of centre fees collected')}</span></a>`).join('')}</div>`;
@@ -138,12 +139,14 @@ async function viewHome(v, sid) {
     <div class="card"><h2 style="margin-top:0">${L('ما يحتاجك الآن', 'What needs you now')}</h2>
       ${items.length ? `<div class="needs">${items.map((i) => `<a ${go(i.href)}><span class="dot ${i.lvl}"></span><span>${esc(T(i.ar, i.en))}</span><span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`).join('')}</div>`
         : `<div class="allclear">${L('لا شيء ينتظرك. كل شيء على ما يرام.', 'Nothing needs you. All clear.')}</div>`}</div>
+    <div id="hchg" style="margin-top:14px"></div>
     <div class="row" style="margin:20px 4px 10px"><h3 class="section" style="margin:0">${L('نماذج عملك', 'Forms for your job')}</h3><span class="spacer"></span><a class="btn small" ${go('#/forms')}>${LI('كل النماذج', 'All forms')}</a></div>
     <div class="overview">${quick}</div>
     ${work ? `<div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">${t && !J.sessions ? L('فريقي', 'My team') : L('عملي', 'My work')}</h2>${work}</div>` : ''}
     <div class="grid g2">${time}${growth}</div>
     <div style="margin-top:14px">${reqs}</div>
     ${d.notices.map((a) => `<div class="card tight" style="margin-top:14px"><b>${esc(T(a.ar, a.en || a.ar))}</b><div class="muted">${esc(T(a.body_ar || '', a.body_en || a.body_ar || ''))}</div></div>`).join('')}`;
+  if (!preview && ['lead', 'pd'].includes(job) && $('#hchg')) changesCard($('#hchg'));
   if (preview) v.querySelectorAll('[aria-disabled]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); toast(L('هذه معاينة؛ لا يُرسل شيء.', 'This is a preview; nothing is sent.')); }));
 }
 
