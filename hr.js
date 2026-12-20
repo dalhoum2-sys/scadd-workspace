@@ -195,7 +195,10 @@ async function viewHRPerson(v, id) {
   const rv = d.reviews.filter((r) => r.person_id === id), mv = d.moves.filter((m) => m.person_id === id);
   v.innerHTML = `<div class="page-head"><div><div class="row"><span class="badge ltr">${esc(p.staff_no)}</span>${hrStatusBadge(p)}</div>
       <h1 style="margin-top:6px">${hrName(p)}</h1><div class="sub">${deptName(p.dept_code)} · ${L(p.job_title_ar || '—', p.job_title_en || '')}</div></div>
-    <div class="row"><a class="btn" href="#/hr/register">${LI('السجل', 'Register')}</a>${hrCanWrite() ? `<button class="btn" id="pe">${LI('تعديل الملف', 'Edit file')}</button>` : ''}</div></div>
+    <div class="row"><a class="btn" href="#/hr/register">${LI('السجل', 'Register')}</a>${hrCanWrite() ? `<button class="btn" id="pe">${LI('تعديل الملف', 'Edit file')}</button>` : ''}
+      ${p.staff_id && hrCanWrite() ? `<a class="btn" href="#/file/${p.staff_id}">${LI('ملفه ووثائقه', 'File and documents')}</a>` : ''}
+      ${hrCanWrite() && (p.hr_status || p.proposed_status) !== 'ended' ? `<button class="btn" id="parc">${LI('إلى الأرشيف', 'Send to archive')}</button>` : ''}
+      ${isGM() && (p.hr_status || p.proposed_status) === 'ended' ? `<button class="btn" id="pres">${LI('إعادة من الأرشيف', 'Restore from archive')}</button>` : ''}</div></div>
   <div class="grid g2">
     <div class="card"><h2>${L('بيانات التوظيف', 'Employment')}</h2><div class="kv">
       <div class="k">${L('نوع السجل', 'Record type')}</div><div>${hrLbl(HR_TYPE, p.record_type)}</div>
@@ -244,6 +247,7 @@ async function viewHRPerson(v, id) {
   if (has('GM', 'PD', 'AD')) hrPersonDaily($('#pdaily'), p, d.people);
   if (has('GM', 'FM')) hrPersonContracts($('#pcontract'), p, d.people);
   if ($('#pe')) $('#pe').onclick = () => hrPersonModal(p);
+  hrWireArchive(p);
   if ($('#csf')) $('#csf').onsubmit = async (e) => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target).entries()); f.status_verified_ref = f.status_verified_ref.trim();
     if (!f.status_verified_ref) return toast(L('اكتب مرجع الإثبات', 'Enter the supporting reference'), true);
@@ -302,4 +306,25 @@ async function hrPersonContracts(el, p, people) {
       : `<div class="empty">${L('لا عقد مسجل.', 'No contract recorded.')}</div>`}`;
   $('#pcn').onclick = () => payContractModal({ person_id: p.id, doc_status: 'contract_review', _new: true }, people);
   el.querySelectorAll('[data-ct]').forEach((r) => r.onclick = () => payContractModal(cts.find((c) => c.id === r.dataset.ct), people));
+}
+
+/* Archive keeps the file and its history; the person leaves current lists, their case links end and their login is switched off. */
+function hrWireArchive(p) {
+  const a = $('#parc'), r = $('#pres');
+  if (a) a.onclick = () => {
+    modal(`<h2>${L('إرسال إلى الأرشيف', 'Send to archive')}</h2><p class="muted">${hrName(p)} · <span class="ltr">${esc(p.staff_no)}</span></p>
+      <p>${L('يبقى الملف وكل سجلاته محفوظة، ويختفي الموظف من القوائم الحالية، وينتهي ربطه بالأطفال، ويُوقف دخوله للنظام.', 'The file and all its records are kept. The person leaves current lists, their links to children end and their login is switched off.')}</p>
+      <form id="arf" class="form"><div class="grid g2"><div class="field"><label class="lbl">${L('آخر يوم عمل', 'Last working day')} *</label><input type="date" name="d" required value="${today()}"></div>
+      <div class="field"><label class="lbl">${L('السبب', 'Reason')} *</label><select name="r" required><option value="">—</option>${[['استقالة', 'Resignation'], ['انتهاء عقد', 'End of contract'], ['إنهاء خدمة', 'Termination'], ['انتهاء فترة التجربة', 'End of probation'], ['أخرى', 'Other']].map(([x, y]) => `<option value="${esc(y)}">${esc(T(x, y))}</option>`).join('')}</select></div></div>
+      <div class="field"><label class="lbl">${L('ملاحظة أو مرجع القرار', 'Note or decision reference')}</label><input type="text" name="n"></div>
+      <div class="row" style="margin-top:10px"><button class="btn primary">${LI('أرسل إلى الأرشيف', 'Send to archive')}</button><button type="button" class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div></form>`);
+    $('#arf').onsubmit = async (ev) => { ev.preventDefault(); const f = new FormData(ev.target);
+      try {
+        const res = await rpc('staff_archive', { p_person: p.id, p_last_day: f.get('d'), p_reason: [f.get('r'), f.get('n')].filter(Boolean).join(' · ') });
+        closeModal();
+        if (res && res.has_login && isGM()) await accountAction('disable_login', res.staff_id, {}, true);
+        toast(L('أُرسل إلى الأرشيف.', 'Sent to archive.')); route();
+      } catch (e) { toast(errMsg(e), true); } };
+  };
+  if (r) r.onclick = async () => { try { await rpc('staff_restore', { p_person: p.id }); toast(L('أُعيد. فعّل دخوله من الإدارة إن لزم.', 'Restored. Turn their login back on in Admin if needed.')); route(); } catch (e) { toast(errMsg(e), true); } };
 }

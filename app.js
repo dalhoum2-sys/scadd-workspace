@@ -155,12 +155,14 @@ function places() {
   const tdy = [['home', 'اليوم', 'Today']];
   if (has('GM', 'AD', 'FM')) tdy.push(['check', 'للتدقيق', 'To check']);
   if ((c.dashboards || []).length) tdy.push(['dash', 'المؤشرات', 'Indicators']);
+  if (!has('GM', 'PD', 'AD', 'OP') && has(...CLIN_ROLES, 'SH')) tdy.push(['cases', 'أطفالي', 'My children']);
   P.push({ k: 'today', ic: '☀', cl: 'blue', ar: 'اليوم', en: 'Today', pages: tdy });
   const ppl = [];
   if (has('GM', 'PD', 'AD', 'FM')) ppl.push(['hr', 'الموظفون', 'Staff']);
   if (has('GM', 'PD', 'AD')) ppl.push(['hr/month', 'هذا الشهر', 'This month']);
   if (c.is_supervisor) ppl.push(['team', 'فريقي', 'My team']);
   if (has('OP', 'PD', 'GM', 'AD', 'BA', 'QS', 'SL', 'OT', 'IH')) ppl.push(['absences', 'الغياب والتغطية', 'Absences']);
+  if (has('GM', 'PD', 'AD', 'OP')) ppl.push(['cases', 'الحالات', 'Cases']);
   if (isGM()) ppl.push(['roles', 'المناصب', 'Positions']);
   if (c.kpi_collector) ppl.push(['kpi', 'إدخال المؤشرات', 'KPI entry']);
   if (ppl.length) P.push({ k: 'people', ic: '◉', cl: 'violet', ar: 'الموظفون', en: 'People', pages: ppl });
@@ -246,6 +248,7 @@ async function route() {
       case 'role': await viewRole(v, arg); break;
       case 'me': await viewPerson(v, null); break;
       case 'file': await viewMyFile(v, arg); break;
+      case 'cases': await viewCases(v, arg); break;
       case 'as': await (arg ? viewHome(v, arg) : viewAsPicker(v)); break;
       default: await (isGM() ? viewToday(v) : viewHome(v, null));
     }
@@ -395,6 +398,7 @@ function fieldHtml(f, val) {
     case 'bool': return `<div class="field">${lab}<div class="choice" data-bool="${f.key}">${[['true', 'نعم', 'Yes'], ['false', 'لا', 'No']].map(([x, a, e]) => `<label class="${String(vv) === x ? 'on' : ''}"><input type="radio" name="${f.key}" value="${x}" ${String(vv) === x ? 'checked' : ''}${req}>${LI(a, e)}</label>`).join('')}</div></div>`;
     case 'rating5': return `<div class="field">${lab}<div class="rating" data-rating="${f.key}">${[5, 4, 3, 2, 1].map((n) => `<label class="${String(vv) === String(n) ? 'on' : ''}"><input type="radio" name="${f.key}" value="${n}" ${String(vv) === String(n) ? 'checked' : ''}${req}>${n}</label>`).join('')}</div></div>`;
     case 'staff': return `<div class="field">${lab}<select id="${id}" name="${f.key}"${req}><option value="">—</option>${S.staff.filter((s) => s.status !== 'left').map((s) => `<option value="${s.id}" ${vv === s.id ? 'selected' : ''}>${esc(s.full_name_ar)}${s.full_name_en ? ' · ' + esc(s.full_name_en) : ''}</option>`).join('')}</select></div>`;
+    case 'client': return `<div class="field">${lab}<select id="${id}" name="${f.key}"${req}><option value="">—</option>${(S.cases || []).map((c) => `<option value="${c.client_id}" ${vv === c.client_id ? 'selected' : ''}>${esc(c.client_no)}${c.track === 'inclusion' ? ' · ' + T('دمج', 'Inclusion') : ''}${c.supervisor ? ' · ' + T('المشرف', 'supervisor') + ': ' + esc(T(c.supervisor.ar, c.supervisor.en || c.supervisor.ar)) : ''}</option>`).join('')}</select>${(S.cases || []).length ? '' : `<div class="sub">${L('لا أطفال مربوطون بك بعد. تربطهم مديرة البرامج.', 'No children are linked to you yet. The Program Director links them.')}</div>`}</div>`;
     case 'checklist': return `<div class="field">${lab}<div class="checklist" data-check="${f.key}">${f.items.map((it) => `<div class="item"><span>${L(it.ar, it.en)}</span><span class="opts">${[['ok', '✓'], ['no', '✗'], ['na', 'N/A']].map(([x, t]) => `<label class="${x} ${(vv || {})[it.v] === x ? 'on' : ''}"><input type="radio" name="${f.key}_${it.v}" value="${x}" ${(vv || {})[it.v] === x ? 'checked' : ''}>${t}</label>`).join('')}</span></div>`).join('')}</div></div>`;
   }
   return '';
@@ -417,6 +421,7 @@ function readForm(root, def) {
     if (f.required && (val == null || (Array.isArray(val) && !val.length))) missing.push(f.label_ar);
     if (f.type === 'checklist' && f.required && val && Object.keys(val).length < f.items.length) missing.push(f.label_ar);
     if (val != null) data[f.key] = val;
+    if (f.type === 'client' && val) data[f.key + '_no'] = (S.cases || []).find((c) => c.client_id === val)?.client_no || null;
   }
   return { data, missing };
 }
@@ -424,8 +429,9 @@ function routeSteps(def, step, status) {
   if (!def.route.length) return `<div class="sub">${L('يسجل مباشرة دون مسار اعتماد', 'Recorded directly, no approval route')}</div>`;
   return `<div class="steps">${def.route.map((s, i) => `<span class="step ${step > i || ['approved', 'closed'].includes(status) ? 'done' : (step === i && ['submitted', 'in_review'].includes(status) ? 'now' : '')}">${i + 1}. ${L(s.label_ar, s.label_en)}</span>`).join('')}</div>`;
 }
-function viewNewForm(v, code, existing) {
+async function viewNewForm(v, code, existing) {
   const def = S.forms[code]; if (!def) { v.innerHTML = `<div class="card">${L('النموذج غير موجود', 'Form not found')}</div>`; return; }
+  if (def.fields.some((f) => f.type === 'client')) await loadCases();
   const init = existing?.data || (def.fields.some((f) => f.key === 'date') ? { date: today() } : {});
   v.innerHTML = `<div class="page-head"><div><div class="row"><span class="badge">${esc(def.code)}</span>${def.master_ref ? `<span class="sub">${esc(def.master_ref)}</span>` : ''}</div>
     <h1>${L(def.title_ar, def.title_en)}</h1></div><a class="btn" href="#/forms">${LI('رجوع', 'Back')}</a></div>
@@ -471,13 +477,14 @@ async function viewList(v, mode, formFilter) {
 }
 
 /* ---------------- submission detail ---------------- */
-function showVal(f, val) {
+function showVal(f, val, data) {
   if (val == null || val === '') return '—';
   switch (f.type) {
     case 'select': { const o = f.options.find((x) => x.v === val); return o ? L(o.ar, o.en) : esc(val); }
     case 'multiselect': return (val || []).map((x) => { const o = f.options.find((y) => y.v === x); return o ? LI(o.ar, o.en) : esc(x); }).join('، ');
     case 'bool': return val ? LI('نعم', 'Yes') : LI('لا', 'No');
     case 'staff': return L(staffName(val), staffNameEn(val));
+    case 'client': return `<span class="ltr">${esc((data || {})[f.key + '_no'] || '')}</span>`;
     case 'rating5': return `${esc(val)} / 5`;
     case 'checklist': return `<ul style="margin:0;padding-inline-start:16px">${f.items.map((it) => `<li>${esc(it.ar)} <span class="en" style="display:inline">${esc(it.en)}</span>: <b>${{ ok: '✓', no: '✗', na: 'N/A' }[val[it.v]] || '—'}</b></li>`).join('')}</ul>`;
     case 'textarea': return esc(val).replace(/\n/g, '<br>');
@@ -505,7 +512,7 @@ async function viewSubmission(v, id) {
       <div class="row" style="margin-top:8px"><button class="btn ok" data-act="${st.action}">${LI(...ACTION_BTN[st.action])}</button>
       ${canReject ? `<button class="btn" data-act="return">${LI('إعادة للتعديل', 'Return for changes')}</button><button class="btn bad" data-act="reject">${LI('رفض', 'Reject')}</button>` : ''}</div></div>` : ''}
     ${mine && s.status === 'returned' ? `<div class="note warn no-print">${L('أعيد الطلب للتعديل. راجع الملاحظة في السجل أدناه.', 'This request was returned. See the note in the history below.')} <a class="btn small" href="#/sub/${s.id}/edit">${LI('تعديل وإعادة الرفع', 'Edit and resubmit')}</a></div>` : ''}
-    <div class="card" style="margin-top:14px"><div class="kv">${def.fields.map((f) => `<div class="k">${L(f.label_ar, f.label_en)}</div><div>${showVal(f, s.data[f.key])}</div>`).join('')}</div></div>
+    <div class="card" style="margin-top:14px"><div class="kv">${def.fields.map((f) => `<div class="k">${L(f.label_ar, f.label_en)}</div><div>${showVal(f, s.data[f.key], s.data)}</div>`).join('')}</div></div>
     <div class="card" style="margin-top:14px"><h3>${L('السجل', 'History')}</h3><ul class="timeline">${(acts || []).map((a) => `<li><b>${LI(...(DECISION[a.decision] || [a.decision, '']))}</b> · ${esc(staffName(a.actor))} · <span class="sub">${fmtDT(a.created_at)}</span>${a.comment ? `<div>${esc(a.comment)}</div>` : ''}</li>`).join('')}</ul>
       <div class="row no-print" style="margin-top:10px"><input type="text" id="cmt" placeholder="تعليق · Comment"><button class="btn" id="addc">${LI('إضافة تعليق', 'Add comment')}</button>
       ${mine && ['submitted', 'returned'].includes(s.status) && s.step === 0 ? `<button class="btn bad" id="cancel">${LI('إلغاء الطلب', 'Cancel request')}</button>` : ''}</div></div>`;
