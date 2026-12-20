@@ -155,6 +155,7 @@ function places() {
   const tdy = [['home', 'اليوم', 'Today'], ['cal', 'التقويم', 'Calendar']];
   if (has('GM', 'PD')) tdy.push(['pd', 'البرامج', 'Programs']);
   if (has('GM', 'PD', 'OP')) tdy.push(['ops', 'سير العمليات', 'Operations']);
+  if (has('GM', 'PD', 'AD')) tdy.push(['issues', 'المشكلات', 'Problems']);
   if (has('GM', 'AD', 'FM')) tdy.push(['check', 'للتدقيق', 'To check']);
   if ((c.dashboards || []).length) tdy.push(['dash', 'المؤشرات', 'Indicators']);
   if (!has('GM', 'PD', 'AD', 'OP') && has(...CLIN_ROLES, 'SH')) tdy.push(['cases', 'أطفالي', 'My children']);
@@ -254,6 +255,7 @@ async function route() {
       case 'cal': await viewCal(v, arg); break;
       case 'ops': await viewOps(v); break;
       case 'pd': await viewPD(v); break;
+      case 'issues': await viewIssues(v, arg); break;
       case 'as': await (arg ? viewHome(v, arg) : viewAsPicker(v)); break;
       default: await (isGM() ? viewToday(v) : viewHome(v, null));
     }
