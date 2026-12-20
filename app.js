@@ -152,7 +152,7 @@ function renderFatal(e) { $('#app').innerHTML = `<div class="card" style="margin
 const CLIN_ROLES = ['BT', 'ST', 'TT', 'TE', 'BA', 'QS', 'SL', 'OT', 'IH', 'IS', 'PD'];
 function places() {
   const c = S.ctx; const P = [];
-  const tdy = [['home', 'اليوم', 'Today']];
+  const tdy = [['home', 'اليوم', 'Today'], ['cal', 'التقويم', 'Calendar']];
   if (has('GM', 'AD', 'FM')) tdy.push(['check', 'للتدقيق', 'To check']);
   if ((c.dashboards || []).length) tdy.push(['dash', 'المؤشرات', 'Indicators']);
   if (!has('GM', 'PD', 'AD', 'OP') && has(...CLIN_ROLES, 'SH')) tdy.push(['cases', 'أطفالي', 'My children']);
@@ -249,6 +249,7 @@ async function route() {
       case 'me': await viewPerson(v, null); break;
       case 'file': await viewMyFile(v, arg); break;
       case 'cases': await viewCases(v, arg); break;
+      case 'cal': await viewCal(v, arg); break;
       case 'as': await (arg ? viewHome(v, arg) : viewAsPicker(v)); break;
       default: await (isGM() ? viewToday(v) : viewHome(v, null));
     }
