@@ -251,7 +251,7 @@ async function viewInc(v, tab, arg) {
   v.innerHTML = `<div class="page-head"><div><h1>${L(head[0], head[1])}</h1>
     <div class="sub">${L('سري: للمدير العام والمدير المالي فقط. التحصيل لا يُعدّ إيرادًا إلا بعد اعتماد مستند الخدمة. سطر لكل مطالبة؛ التخفيض يُذكر سببه ومرجعه؛ الشيك المعلّق لا يُحسب نقدًا قبل إشعار البنك؛ سند القبض مكتمل حين يحمل الرقم والتاريخ والطريقة والمحصّل.', 'Confidential: General Manager and Financial Manager only. Collection is not revenue until the service document is approved. One line per claim; every discount has a reason and reference; a pending cheque is not cash until the bank confirms it; a receipt is complete with its number, date, method and collector.')}</div></div>
     ${['fees', 'archive'].includes(tab) ? `<div class="row"><a class="btn" href="#/inc/receipts">${LI('سندات القبض', 'Receipts')}</a><a class="btn" href="#/inc/revenue">${LI('الإيراد', 'Revenue')}</a></div>` : tab === 'bank' ? '' : `<a class="btn" href="#/inc">${LI('الرسوم', 'Fees')}</a>`}</div>
-    <div id="incb"></div>`;
+    ${unitBar()}<div id="incb"></div>`;
   const b = $('#incb');
   if (tab === 'receipts') return incReceipts(b, ctx);
   if (tab === 'bank') return incBank(b, ctx);
@@ -264,9 +264,14 @@ async function incFees(b, ctx, month) {
     const { data } = await sb.from('fin_charge').select('service_month').order('service_month', { ascending: false }).limit(1);
     month = data && data.length ? data[0].service_month.slice(0, 7) : today().slice(0, 7);
   }
-  const [{ data: ch, error }, sm] = await Promise.all([sb.from('fin_charge_v').select('*').eq('service_month', month + '-01').order('legacy_ref'), rpc('fin_summary', { p_month: month + '-01' })]);
+  let [{ data: ch, error }, sm] = await Promise.all([sb.from('fin_charge_v').select('*').eq('service_month', month + '-01').order('legacy_ref'), rpc('fin_summary', { p_month: month + '-01' })]);
   if (error) throw error;
-  if (!ch.length) { const { count } = await sb.from('fin_charge_archive').select('id', { count: 'exact', head: true }).eq('service_month', month + '-01'); if (count) return incArchive(b, ctx, month); }
+  const chAll = ch; ch = chAll.filter((c) => inUnit(c.track === 'inclusion'));
+  { const live = ch.filter((c) => !c.cancelled); const s = (k, l = live) => l.reduce((a, c) => a + Number(c[k] || 0), 0);
+    Object.assign(sm, { amount: s('amount', ch), discount: s('discount', ch), net: s('net'), paid: s('paid'), pending_cheque: s('pending_cheque'), balance: s('balance'),
+      open_charges: live.filter((c) => +c.balance > 0.0005).length, no_invoice: live.filter((c) => !c.invoice_no).length, receipts_no_proof: s('receipts_no_proof'),
+      by_track: Object.fromEntries(Object.entries(sm.by_track || {}).filter(([k]) => inUnit(k === 'inclusion'))) }); }
+  if (!chAll.length) { const { count } = await sb.from('fin_charge_archive').select('id', { count: 'exact', head: true }).eq('service_month', month + '-01'); if (count) return incArchive(b, ctx, month); }
   const cover = sm.net > 0 ? Math.round((sm.paid / sm.net) * 1000) / 10 : null;
   b.innerHTML = `<div class="card tight" style="margin-bottom:12px"><div class="row"><label class="lbl" style="margin:0">${L('شهر الخدمة', 'Service month')}</label><input type="month" id="fm" value="${month}" style="max-width:200px">
       <span class="spacer"></span><button class="btn primary" id="fnew">${LI('رسم جديد', 'New charge')}</button></div></div>
@@ -342,9 +347,10 @@ function incReceiptModal(r, ctx, charge) {
     if (!r) f.charge_id = charge.id; saveRow('fin_receipt', f, r && r.id); };
 }
 async function incReceipts(b, ctx) {
-  const [{ data: rc, error }, { data: ch }] = await Promise.all([sb.from('fin_receipt').select('*').order('legacy_ref'), sb.from('fin_charge').select('id,ref,legacy_ref,client_id')]);
+  let [{ data: rc, error }, { data: ch }] = await Promise.all([sb.from('fin_receipt').select('*').order('legacy_ref'), sb.from('fin_charge').select('id,ref,legacy_ref,client_id,track')]);
   if (error) throw error;
   const chm = Object.fromEntries((ch || []).map((c) => [c.id, c]));
+  rc = rc.filter((r) => inUnit(chm[r.charge_id]?.track === 'inclusion'));
   rc.forEach((r) => { const c = chm[r.charge_id] || {}; r.charge_ref = c.legacy_ref || c.ref; r.client_id = c.client_id; });
   const miss = rc.filter((r) => !r.proof_ok && r.state !== 'cancelled');
   b.innerHTML = `<div class="grid g4" style="margin-bottom:12px">${tile('سندات القبض', 'Receipts', rc.length)}${tile('إثبات ناقص', 'Proof missing', miss.length, L('رقم السند، التاريخ، الطريقة، المحصّل', 'Voucher no., date, method, collector'))}
@@ -410,8 +416,9 @@ async function incRevenue(b, ctx, month) {
   b.querySelectorAll('[data-v]').forEach((x) => x.onclick = () => open(rv.find((y) => y.id === x.dataset.v)));
 }
 async function incArchive(b, ctx, month) {
-  const { data: rows, error } = await sb.from('fin_charge_archive').select('*').order('service_month').order('id');
+  const { data: rowsAll, error } = await sb.from('fin_charge_archive').select('*').order('service_month').order('id');
   if (error) throw error;
+  const rows = rowsAll.filter((r) => inUnit(r.track === 'inclusion'));
   const months = {};
   rows.forEach((r) => { const m = months[r.service_month] ||= { n: 0, amt: 0, paid: 0, nonum: 0 }; m.n++; m.amt += +r.amount || 0; if (/paid/i.test(r.source_status || '')) m.paid += +r.amount || 0; if (!r.invoice_no) m.nonum++; });
   const sel = month && months[month + '-01'] ? month + '-01' : null;
