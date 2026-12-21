@@ -1,8 +1,8 @@
 /* SCADD Workspace — Program Director board (v0.14).
    The PD sees every child, every session today and who supervises whom. A session moved or given to
    another person after it was scheduled waits for one tap from the child's supervisor (the PD decides
-   when the child has no supervisor yet). Student progress and regression flags come from the clinical
-   project and appear here once synced. */
+   when the child has no supervisor yet). v0.20: student progress box (clinical_flag, fed by the clinical project; waits until linked),
+   supervisors' supervision sessions from the calendar, absences, and sessions without data (waits for the clinical link). */
 
 const hmT = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const dayT = (iso) => new Date(iso).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'ar-JO', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -49,17 +49,65 @@ async function changesCard(el) {
   } catch (_) { el.innerHTML = ''; }
 }
 
+const PD_FLAG = { 'S-10': ['توقف التقدم في هدف', 'Progress stalled on a goal'], 'S-11': ['إتقان أسرع من المتوقع', 'Mastery faster than expected'], 'S-16': ['زيادة في سلوك مستهدف', 'Increase in a target behaviour'], 'S-17': ['عدم استجابة للتدخل', 'No response to the intervention'], 'S-19': ['حادثة بدرجة 4–5', 'Incident of severity 4–5'] };
+const PD_REASON = { 'Child illness': ['مرض الطفل', 'Child illness'], 'Family reason': ['ظرف عائلي', 'Family reason'], Transport: ['مواصلات', 'Transport'], 'No-show': ['لم يحضر', 'No-show'] };
+const pdName = (x) => `<bdi>${esc(LANG === 'en' ? (x.client_name_en || x.client_name || '') : (x.client_name || x.client_name_en || ''))}</bdi> <span class="muted ltr">${esc(x.client_no || '')}</span>`;
+function pdFlag(f, after) {
+  const canAct = has('GM', 'PD'); const t = PD_FLAG[f.code] || ['', ''];
+  modal(`<h2 style="display:flex;gap:8px;align-items:center"><span class="dot act" style="width:10px;height:10px;border-radius:50%;background:var(--bad)"></span>${pdName(f)}</h2>
+    <div class="kvr"><span>${L('المشكلة', 'Problem')}</span><b>${L(...t)} <span class="muted">(${esc(f.code)})</span></b></div>
+    ${f.detail ? `<div class="kvr"><span>${L('التفاصيل', 'Details')}</span><b style="font-weight:500">${esc(f.detail)}</b></div>` : ''}
+    ${f.goal_ref ? `<div class="kvr"><span>${L('الهدف', 'Goal')}</span><b class="ltr">${esc(f.goal_ref)}</b></div>` : ''}
+    <div class="kvr"><span>${L('منذ', 'Since')}</span><b>${fmtDate(f.raised_on)}</b></div>
+    <div class="kvr"><span>${L('المشرف', 'Supervisor')}</span><b>${f.sup ? esc(T(f.sup.ar, f.sup.en || f.sup.ar)) : L('بلا مشرف بعد', 'No supervisor yet')}</b></div>
+    <div class="kvr"><span>${L('المصدر', 'Source')}</span><b class="ltr" style="font-weight:500">${esc(f.source_ref || '')}</b></div>
+    ${canAct ? `<div class="field" style="margin-top:10px"><label class="lbl">${L('ملاحظتك والإجراء', 'Your note and action')}</label><textarea id="pfN" rows="3">${esc(f.pd_note || '')}</textarea></div>` : f.pd_note ? `<p class="muted">${esc(f.pd_note)}</p>` : ''}
+    <div class="row" style="margin-top:12px"><a class="btn" href="#/cases/${f.client_id}">${LI('ملف الطالب', 'Student file')}</a>
+      ${canAct ? `<button class="btn primary" data-st="in_review">${LI('قيد المتابعة', 'Following up')}</button><button class="btn ok" data-st="closed">${LI('أُغلقت', 'Resolved')}</button>` : ''}<button class="btn" data-close>${LI('إغلاق', 'Close')}</button></div>`);
+  document.querySelectorAll('[data-st]').forEach((b) => b.onclick = async () => {
+    const { error } = await sb.from('clinical_flag').update({ status: b.dataset.st, pd_note: $('#pfN').value.trim() || null, reviewed_by: S.ctx.staff.id, reviewed_at: new Date().toISOString() }).eq('id', f.id);
+    if (error) return toast(errMsg(error), true); closeModal(); toast(L('حُفظ', 'Saved')); after();
+  });
+}
+function pdWatchHtml(w) {
+  const go = LANG === 'en' ? '›' : '‹'; const flags = w.flags || []; const sup = w.supervision || []; const ab = w.absent || [];
+  const dt = (x) => (x ? fmtDate(String(x).slice(0, 10)) : '—');
+  const prog = `<h3 class="section" id="prog">${L('تطور الطلاب', 'Student progress')}</h3><div class="card">
+    ${flags.length ? `<p class="muted" style="margin:0 0 8px">${L('طلاب يحتاجون انتباهك. اضغط على الطالب لترى المشكلة وتفتح ملفه.', 'Students who need you. Tap a student to see the problem and open their file.')}</p>
+      <div class="needs">${flags.map((f) => `<a href="javascript:void 0" data-flag="${f.id}"><span class="dot ${['S-10', 'S-16', 'S-17', 'S-19'].includes(f.code) ? 'act' : 'soon'}"></span><span><b>${pdName(f)}</b> · ${L(...(PD_FLAG[f.code] || ['', '']))}<br><span class="muted">${L('منذ', 'since')} ${fmtDate(f.raised_on)}${f.status === 'in_review' ? ' · ' + L('قيد المتابعة', 'following up') : ''}</span></span><span class="go">${go}</span></a>`).join('')}</div>`
+      : w.clinical_linked ? `<div class="allclear">${L('لا تراجع عند أي طالب الآن.', 'No student is regressing now.')}</div>`
+      : `<p style="margin:0"><b>${L('بانتظار الربط مع النظام العيادي.', 'Waiting for the link with the clinical system.')}</b></p>
+         <p class="muted" style="margin:6px 0 0">${L('هذه الخانة جاهزة: كل طالب يظهر عنده تراجع سيُعرض هنا بالأحمر، ومنه تدخلين إلى المشكلة وملف الطالب. تملأها منظومة الخدمات العيادية (نظام بيانات ABA) عندما تعتمد قواعد التراجع (S-10 توقف التقدم، S-16 زيادة السلوك، S-17 عدم الاستجابة، S-19 الحوادث). لا أرقام هنا قبل ذلك.', 'This box is ready: any student showing regression will appear here in red, and from it you open the problem and the student file. It is filled by the clinical services system (ABA data system) once its regression rules are approved (S-10 stalled progress, S-16 behaviour increase, S-17 non-response, S-19 incidents). No figures before that.')}</p>`}</div>`;
+  const supH = `<h3 class="section" id="supv">${L('التزام المشرفين بجلسات الإشراف (آخر 30 يومًا)', 'Supervisors and their supervision sessions (last 30 days)')}</h3><div class="card">
+    <div class="tbl"><table><tr><th>${L('المشرف', 'Supervisor')}</th><th>${L('أطفال', 'Children')}</th><th>${L('فريق', 'Team')}</th><th>${L('مجدولة', 'Booked')}</th><th>${L('تمت', 'Done')}</th><th>${L('ساعات', 'Hours')}</th><th>${L('ملغاة أو لم تحدث', 'Cancelled or missed')}</th><th>${L('لم تُسجّل نتيجتها', 'Outcome not recorded')}</th><th>${L('آخر جلسة', 'Last')}</th><th>${L('القادمة', 'Next')}</th></tr>
+    ${sup.map((x) => `<tr><td><a href="#/team/${x.id}"><b>${esc(T(x.ar, x.en || x.ar))}</b></a> <span class="muted">${roleName(x.role)}</span></td><td>${x.children}</td><td>${x.team}</td><td>${x.booked}</td><td><b>${x.done}</b></td><td>${x.hours_done}</td><td>${x.missed ? `<b style="color:var(--bad)">${x.missed}</b>` : 0}</td><td>${x.unrecorded ? `<b style="color:var(--bad)">${x.unrecorded}</b>` : 0}</td><td>${dt(x.last_done)}</td><td>${x.next ? dt(x.next) : `<span class="muted">${L('لا شيء', 'none')}</span>`}</td></tr>`).join('')}</table></div>
+    <p class="muted" style="margin:8px 0 0;font-size:13px">${L('من مواعيد «إشراف» في التقويم. «تمت» تعني أن الموعد سُجّل «تم». لا يوجد بعد عدد معتمد لجلسات الإشراف المطلوبة لكل مشرف، لذلك لا يُحكم هنا بالنجاح أو التقصير.', 'From "Supervision" appointments in the calendar. "Done" means the appointment was marked done. There is no approved required number of supervision sessions per supervisor yet, so nothing here is judged as pass or fail.')}</p></div>`;
+  const abH = `<h3 class="section" id="abs">${L('الغياب والجلسات دون بيانات (آخر 14 يومًا)', 'Absences and sessions without data (last 14 days)')}</h3><div class="grid g2">
+    <div class="card"><h2 style="margin-top:0">${L('طلاب غابوا', 'Students who were absent')}</h2>
+      ${ab.length ? `<div class="needs">${ab.map((x) => `<a href="#/cases/${x.client_id}"><span class="dot ${x.n >= 3 ? 'act' : 'soon'}"></span><span><b>${pdName(x)}</b><br><span class="muted">${esc(T(`${x.n} مرة`, `${x.n} time${x.n > 1 ? 's' : ''}`))} · ${(x.reasons || []).map((r) => L(...(PD_REASON[r] || [r, r]))).join('، ')} · ${L('آخرها', 'last')} ${dt(x.last)}</span></span><span class="go">${go}</span></a>`).join('')}</div>`
+        : `<div class="allclear">${L('لا غياب مسجل في التقويم.', 'No absence recorded in the calendar.')}</div>`}
+      ${w.unrecorded_sessions ? `<p style="margin:10px 0 0;color:var(--bad)">${esc(T(`${w.unrecorded_sessions} جلسة مضى وقتها ولم يُسجَّل حضورها أو غيابها.`, `${w.unrecorded_sessions} past sessions have no attendance recorded.`))} <a href="#/cal">${L('التقويم', 'Calendar')}</a></p>` : ''}</div>
+    <div class="card"><h2 style="margin-top:0">${L('حاضرون دون بيانات جلسة', 'Present but no session data')}</h2>
+      <p style="margin:0"><b>${L('بانتظار الربط مع النظام العيادي.', 'Waiting for the link with the clinical system.')}</b></p>
+      <p class="muted" style="margin:6px 0 0">${esc(T(`في التقويم ${w.done_sessions_14 || 0} جلسة مسجلة «تمت» خلال 14 يومًا. ستُطابق كل جلسة مع سجلها في نظام بيانات ABA (رقم الموعد في سجل الجلسة)، ويظهر هنا كل طالب حضر ولم تُدخل بياناته.`, `The calendar has ${w.done_sessions_14 || 0} sessions marked done in 14 days. Each will be matched with its record in the ABA data system (appointment number on the session record), and any student who attended without data entered will show here.`))}</p></div></div>`;
+  return { prog, supH, abH, nFlags: flags.filter((f) => f.status === 'open').length, nUnrec: sup.reduce((a, x) => a + (+x.unrecorded || 0), 0), nAbs: ab.filter((x) => x.n >= 3).length };
+}
+
 async function viewPD(v) {
-  const d = await rpc('pd_board');
+  const [d, w] = await Promise.all([rpc('pd_board'), rpc('pd_watch').catch(() => ({}))]);
+  const W = pdWatchHtml(w || {});
   const st = d.students || {}; const up = d.upcoming || {}; const wk = d.week || {}; const rq = d.requests || {};
   const go = LANG === 'en' ? '›' : '‹';
   const changes = d.changes || []; const todayL = d.today || [];
   const need = [];
   const add = (lvl, n, ar, en, href) => +n && need.push(`<a href="${href}"><span class="dot ${lvl}"></span><span><b>${n}</b> ${esc(T(ar, en))}</span><span class="go">${go}</span></a>`);
+  add('act', W.nFlags, 'طالب عنده تراجع يحتاج انتباهك', 'students showing regression', '#/pd#prog');
   add('act', changes.length, 'تغيير في الجدول ينتظر موافقة المشرف', 'schedule changes wait for the supervisor', '#/pd#chg');
   add('act', rq.grievances, 'تظلم مفتوح (تراه أنت والمدير العام فقط)', 'open grievance (only you and the GM see it)', '#/inbox');
   add('act', rq.incidents, 'بلاغ حادثة مفتوح', 'open incident report', '#/inbox');
   add('soon', rq.case_notes, 'طلب أو ملاحظة من معالج لمشرف طفل', 'request or note from a therapist to a child\'s supervisor', '#/records');
+  add('soon', W.nUnrec, 'جلسة إشراف مضت ولم تُسجّل نتيجتها', 'past supervision sessions with no outcome recorded', '#/pd#supv');
+  add('soon', W.nAbs, 'طالب غاب 3 مرات أو أكثر خلال أسبوعين', 'students absent 3 or more times in two weeks', '#/pd#abs');
   add('soon', st.no_supervisor, 'طفل دون مشرف', 'children without a supervisor', '#/cases');
   add('soon', st.no_therapist, 'طفل دون معالج', 'children without a therapist', '#/cases');
   const tr = st.by_track || {};
@@ -79,6 +127,7 @@ async function viewPD(v) {
       <a href="#/cal"><b>${+up.assessment || 0}</b><span>${L('تقييمات خلال 14 يومًا', 'assessments in 14 days')}</span></a>
       <a href="#/cal"><b>${+wk.sessions || 0}</b><span>${esc(T(`جلسة هذا الأسبوع · ملغاة ${wk.cancelled || 0} · لم يحضر ${wk.no_show || 0}`, `sessions this week · ${wk.cancelled || 0} cancelled · ${wk.no_show || 0} no-show`))}</span></a>
     </div>
+    ${W.prog}${W.abH}
     ${changes.length ? `<h3 class="section" id="chg">${L('تغييرات تنتظر الموافقة', 'Changes waiting for approval')}</h3><div class="card" id="chgl">${changesHtml(changes, true)}</div>` : ''}
     <h3 class="section">${L('جلسات اليوم: من مع أي طفل', 'Today: who is with which child')}</h3>
     <div class="card">${Object.keys(byPerson).length ? `<div class="tbl"><table><tr><th>${L('الموظف', 'Person')}</th><th>${L('المواعيد', 'Appointments')}</th></tr>
@@ -88,8 +137,8 @@ async function viewPD(v) {
     <div class="card">${(d.supervision || []).length ? `<div class="tbl"><table><tr><th>${L('المشرف', 'Supervisor')}</th><th>${L('الأطفال', 'Children')}</th><th>${L('المعالجون تحت إشرافه', 'Therapists under them')}</th></tr>
       ${d.supervision.map((s) => `<tr><td><b>${esc(T(s.ar, s.en))}</b> <span class="muted">${roleName(s.role)}</span></td><td>${s.children}</td><td>${namesT(s.therapists) || '—'}</td></tr>`).join('')}</table></div>`
       : `<div class="allclear">${L('لم يُحدَّد مشرف لأي طفل بعد. ابدئي من صفحة الحالات.', 'No child has a supervisor yet. Start from the Cases page.')}</div>`}</div>
-    <div class="card" style="margin-top:14px"><b>${L('تطور الطلاب والعلم الأحمر للمتراجعين', 'Student progress and red flags for regression')}</b>
-      <div class="muted">${L('تملكه وتحدده منظومة الخدمات العيادية (نظام بيانات ABA)، وينتظر المزامنة. سيظهر هنا عند اعتماد قواعد التراجع (S-10، S-16، S-17).', 'Owned by the clinical project; pending sync. It appears here once the regression rules (S-10, S-16, S-17) are approved.')}</div></div>`;
+    ${W.supH}`;
   const el = $('#chgl'); if (el) changesWire(el, () => viewPD(v));
+  v.querySelectorAll('[data-flag]').forEach((a) => a.onclick = () => pdFlag((w.flags || []).find((f) => f.id === a.dataset.flag), () => viewPD(v)));
   v.querySelectorAll('a[href^="#/pd#"]').forEach((a) => a.onclick = (e) => { e.preventDefault(); document.getElementById(a.getAttribute('href').split('#')[2])?.scrollIntoView({ behavior: 'smooth' }); });
 }

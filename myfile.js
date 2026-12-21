@@ -11,8 +11,9 @@ async function viewMyFile(v, sid) {
   const d = await rpc('my_file', sid ? { sid } : {});
   const p = d.person; const c = d.contact || {}; const canAdmin = has('GM', 'AD');
   const row = (ar, en, val) => `<div class="kvr"><span>${L(ar, en)}</span><b>${val || '<span class="muted">—</span>'}</b></div>`;
-  v.innerHTML = `<div class="page-head"><div><h1>${d.self ? L('ملفي', 'My file') : esc(T(p.name_ar, p.name_en || p.name_ar))}</h1>
-      <p class="muted" style="margin:2px 0 0">${L(p.job_ar || '', p.job_en || p.job_ar || '')} · <span class="ltr">${esc(p.staff_no || '')}</span></p></div>
+  const canAv = d.self || isGM();
+  v.innerHTML = `<div class="page-head"><div class="row" style="gap:16px;align-items:center"><button class="avatar ${canAv ? 'can' : ''}" id="mfAv" ${canAv ? '' : 'disabled'} title="${esc(T('صورة الملف', 'Profile picture'))}">${avInner(d.avatar, p)}</button><div><h1>${d.self ? L('ملفي', 'My file') : esc(T(p.name_ar, p.name_en || p.name_ar))}</h1>
+      <p class="muted" style="margin:2px 0 0">${L(p.job_ar || '', p.job_en || p.job_ar || '')} · <span class="ltr">${esc(p.staff_no || '')}</span></p></div></div>
       <div class="row"><button class="btn primary" id="mfUp">${LI('رفع وثيقة', 'Upload a document')}</button>${d.self ? `<a class="btn" href="#/forms/HR-UPD">${LI('طلب تحديث بياناتي', 'Ask to update my details')}</a>` : ''}</div></div>
     <div class="grid g2">
       <div class="card"><h2 style="margin-top:0">${L('العمل', 'Job')}</h2>
@@ -34,6 +35,8 @@ async function viewMyFile(v, sid) {
           <span class="go" style="font-size:13px">${x.file ? '📎 ' : ''}${L(...MF_STATUS[x.status])}</span></a>`).join('')}</div>`
         : `<p class="muted" style="margin:0">${L('لا وثائق بعد. ارفع رخصتك وشهاداتك وصورة هويتك.', 'No documents yet. Upload your licence, certificates and ID copy.')}</p>`}</div>`;
   $('#mfUp').onclick = () => mfUpload(p.id, d.self && !canAdmin);
+  avLoad(d.avatar);
+  if (canAv) $('#mfAv').onclick = () => avPick(p.id, d.self ? null : sid, () => viewMyFile(v, sid));
   v.querySelectorAll('[data-doc]').forEach((a) => a.onclick = () => mfOpen(d.docs.find((x) => x.id === a.dataset.doc)));
 }
 
@@ -91,4 +94,32 @@ function mfWire(el) {
     $('#mfrf').onsubmit = async (ev) => { ev.preventDefault();
       const { error } = await sb.from('hr_document').update({ review_status: 'rejected', review_note: new FormData(ev.target).get('note') }).eq('id', b.dataset.mfr);
       if (error) return toast(errMsg(error), true); closeModal(); toast(L('تم', 'Done')); route(); }; });
+}
+
+/* v0.20 profile picture: a photo or an emoji, shown only on the person's own profile page (not in lists or team boxes).
+   The person sets it themselves (the GM can too while testing). Photos stay in the private staff-files bucket. */
+const AV_EMOJI = ['😀', '😊', '😎', '🙂', '🤓', '🧕', '👩‍⚕️', '👨‍⚕️', '👩‍🏫', '👨‍🏫', '👩‍💼', '👨‍💼', '🧑‍🎓', '🌟', '🌸', '🌿', '🌻', '🦋', '🐢', '🦁', '🐬', '☕', '📚', '🎨', '⚽', '🎵', '💡', '❤️'];
+const avInner = (a, p) => (a && a.emoji && !a.path ? `<span class="em">${esc(a.emoji)}</span>` : `<span class="ini">${esc(((LANG === 'en' ? p.name_en : p.name_ar) || p.name_ar || '?').trim().charAt(0))}</span>`);
+async function avLoad(a) {
+  if (!a || !a.path) return;
+  const { data } = await sb.storage.from('staff-files').createSignedUrl(a.path, 3600);
+  const el = $('#mfAv'); if (data && data.signedUrl && el) el.innerHTML = `<img src="${esc(data.signedUrl)}" alt="">`;
+}
+function avPick(pid, sid, after) {
+  modal(`<h2>${L('صورة الملف', 'Profile picture')}</h2><p class="muted">${L('تظهر في ملفك الشخصي فقط.', 'It shows on your profile only.')}</p>
+    <div class="avgrid">${AV_EMOJI.map((e) => `<button type="button" data-em="${e}">${e}</button>`).join('')}</div>
+    <div class="row" style="margin-top:14px"><label class="btn primary" style="cursor:pointer">${LI('اختر صورة', 'Choose a photo')}<input type="file" id="avF" accept="image/jpeg,image/png,image/webp" hidden></label>
+      <button class="btn" id="avX">${LI('بلا صورة', 'No picture')}</button><button class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div>`);
+  const save = async (emoji, path) => { try { await rpc('set_avatar', { p_emoji: emoji, p_path: path, sid }); closeModal(); toast(L('حُفظت الصورة', 'Picture saved')); after(); } catch (e) { toast(errMsg(e), true); } };
+  document.querySelectorAll('[data-em]').forEach((b) => b.onclick = () => save(b.dataset.em, null));
+  $('#avX').onclick = () => save(null, null);
+  $('#avF').onchange = async (ev) => {
+    const f = ev.target.files[0]; if (!f) return;
+    if (f.size > 3 * 1024 * 1024) return toast(L('الصورة أكبر من 3 ميغابايت.', 'The photo is larger than 3 MB.'), true);
+    const ext = (f.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+    const path = `${pid}/avatar-${Date.now()}.${ext}`;
+    const { error } = await sb.storage.from('staff-files').upload(path, f, { contentType: f.type });
+    if (error) return toast(errMsg(error), true);
+    save(null, path);
+  };
 }
