@@ -131,7 +131,7 @@ async function viewHome(v, sid) {
       : `<p class="muted" style="margin:8px 0 0">${L('لا طلبات مفتوحة.', 'No open requests.')}</p>`}</div>`;
 
   v.innerHTML = `${preview ? `<div class="preview-bar"><span>${L(`أنت ترى شاشة ${esc(p.name_ar)} كما تظهر له. لا يُرسل شيء من هنا.`, `You are seeing ${esc(p.name_en || p.name_ar)}'s screen as they see it. Nothing is sent from here.`)}</span>
-      <span class="spacer"></span><a class="btn small" href="#/as">${LI('شاشة أخرى', 'Another screen')}</a><a class="btn small" href="#/home">${LI('رجوع لشاشتي', 'Back to mine')}</a></div>` : ''}
+      <span class="spacer"></span>${p.has_login !== false ? `<button class="btn small primary" id="aaStart">${LI('ادخل بحسابه للتجربة', 'Use this account to test')}</button>` : ''}<a class="btn small" href="#/as">${LI('شاشة أخرى', 'Another screen')}</a><a class="btn small" href="#/home">${LI('رجوع لشاشتي', 'Back to mine')}</a></div>` : ''}
     <div class="page-head"><div><p class="hello">${esc(greet)}${LANG === 'en' ? ',' : '،'} ${esc(first)}</p>
       <p class="muted" style="margin:2px 0 0">${L(p.job_title_ar || '', p.job_title_en || p.job_title_ar || '') || roleName(p.role)}${p.supervisor ? ` · ${L('مشرفك', 'Your supervisor')}: ${esc(T(p.supervisor.ar, p.supervisor.en || p.supervisor.ar))}` : ''}</p></div>
       <div class="row"><a class="btn primary" ${go('#/forms')}>${LI('طلب جديد', 'New request')}</a><a class="btn" ${go('#/mine')}>${LI('طلباتي', 'My requests')}</a><a class="btn" ${go('#/file')}>${LI('ملفي', 'My file')}</a></div></div>
@@ -147,6 +147,7 @@ async function viewHome(v, sid) {
     <div style="margin-top:14px">${reqs}</div>
     ${d.notices.map((a) => `<div class="card tight" style="margin-top:14px"><b>${esc(T(a.ar, a.en || a.ar))}</b><div class="muted">${esc(T(a.body_ar || '', a.body_en || a.body_ar || ''))}</div></div>`).join('')}`;
   if (!preview && ['lead', 'pd'].includes(job) && $('#hchg')) changesCard($('#hchg'));
+  if (preview && $('#aaStart')) $('#aaStart').onclick = () => actAsConfirm(sid);
   if (preview) v.querySelectorAll('[aria-disabled]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); toast(L('هذه معاينة؛ لا يُرسل شيء.', 'This is a preview; nothing is sent.')); }));
 }
 

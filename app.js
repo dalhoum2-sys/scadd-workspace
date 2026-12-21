@@ -32,6 +32,9 @@ document.addEventListener('click', (e) => { const u = e.target.closest('[data-un
 function setLang(l) { localStorage.setItem('scadd_lang', l); location.reload(); }
 const today = () => new Date().toISOString().slice(0, 10);
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+/* A child is shown by name where the viewer may see it (GM, PD, OP, AD, the child's own team); the SCADD-C code stays the key. */
+const cname = (c, plain) => { const n = c && T(c.name_ar || '', c.name_en || c.name_ar || ''); const code = c ? c.client_no || '' : '';
+  return plain ? (n ? `${n} · ${code}` : code) : n ? `${esc(n)} <span class="muted ltr" style="font-size:.85em">${esc(code)}</span>` : `<span class="ltr">${esc(code)}</span>`; };
 const fmtDate = (d) => d ? String(d).slice(0, 10) : '—';
 const fmtDT = (d) => d ? new Date(d).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' }) : '—';
 const has = (...r) => (S.ctx?.roles || []).some((x) => r.includes(x));
@@ -80,12 +83,46 @@ function errMsg(e) {
 }
 async function rpc(fn, args) { const { data, error } = await sb.rpc(fn, args); if (error) throw error; return data; }
 
+/* ---------------- testing: the GM works inside another account ----------------
+   The GM's own session is kept in this tab (sessionStorage) and restored by "Back to my account".
+   Every switch is written to audit_log (ACT_AS) by the admin-users function. */
+const ACTAS = {
+  on: () => !!sessionStorage.getItem('scadd_actas'),
+  name: () => sessionStorage.getItem('scadd_actas') || '',
+  async start(id) {
+    const s = (S.staff || []).find((x) => x.id === id);
+    const { data: { session } } = await sb.auth.getSession();
+    const r = await fetch(`${CFG.url}/functions/v1/admin-users`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, apikey: CFG.key }, body: JSON.stringify({ action: 'act_as', staff_id: id }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) return toast(errMsg(j.error || r.statusText), true);
+    sessionStorage.setItem('scadd_actas_back', JSON.stringify({ access_token: session.access_token, refresh_token: session.refresh_token }));
+    const { error } = await sb.auth.verifyOtp({ token_hash: j.token_hash, type: 'magiclink' });
+    if (error) { sessionStorage.removeItem('scadd_actas_back'); return toast(errMsg(error.message), true); }
+    sessionStorage.setItem('scadd_actas', s ? T(s.full_name_ar, s.full_name_en || s.full_name_ar) : '—');
+    location.hash = '#/home'; location.reload();
+  },
+  async stop() {
+    const back = JSON.parse(sessionStorage.getItem('scadd_actas_back') || 'null');
+    sessionStorage.removeItem('scadd_actas'); sessionStorage.removeItem('scadd_actas_back');
+    const { error } = back ? await sb.auth.setSession(back) : { error: true };
+    if (error) await sb.auth.signOut();
+    location.hash = '#/home'; location.reload();
+  },
+};
+function actAsConfirm(id) {
+  const s = (S.staff || []).find((x) => x.id === id) || {};
+  modal(`<h2>${L('الدخول بحسابه للتجربة', 'Use their account to test')}</h2><p><b>${esc(T(s.full_name_ar || '', s.full_name_en || s.full_name_ar || ''))}</b></p>
+    <p>${L('ستعمل داخل حسابه كما يراه تمامًا، وكل ما ترسله يُسجَّل باسمه. يُسجَّل دخولك هذا في سجل التدقيق. ارجع لحسابك من الشريط الأحمر أعلى الصفحة.', 'You will work inside their account exactly as they see it, and anything you send is recorded under their name. This switch is written to the audit log. Return to your account from the red bar at the top.')}</p>
+    <div class="row"><button class="btn primary" id="aaGo">${LI('ادخل بحسابه', 'Use this account')}</button><button class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div>`);
+  $('#aaGo').onclick = () => { $('#aaGo').disabled = true; ACTAS.start(id); };
+}
+
 /* ---------------- boot & auth ---------------- */
 async function boot() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return renderLogin();
   S.user = session.user;
-  if (S.user.user_metadata?.must_change_password) return renderChangePassword(true);
+  if (S.user.user_metadata?.must_change_password && !ACTAS.on()) return renderChangePassword(true);
   try {
     const [ctx, staff, depts, roles, forms] = await Promise.all([
       rpc('my_context'),
@@ -206,9 +243,10 @@ function renderShell(page, arg) {
         <a href="#" id="lo">${L('خروج', 'Sign out')}</a>
         <div class="sub">${esc(CFG.version)}</div></div>
       ${me.status === 'trial' ? `<div class="badge b-returned" style="margin-top:6px">${LI('فترة تجربة', 'Probation')}</div>` : ''}</div>
-  </aside><main class="main">${navIsTop(P) && NAV.length < 2 ? '' : `<a class="backbtn" id="bk" href="${esc(navParent(page, arg))}">${LANG === 'en' ? '‹' : '›'} ${L('رجوع', 'Back')}</a>`}${cur && cur.pages.length > 1 ? `<nav class="seg">${cur.pages.map(([k, ar, en]) => `<a class="${k === key ? 'on' : ''}" href="#/${k}">${L(ar, en)}${k === 'inbox' && S.ctx.inbox ? ` <span class="count">${S.ctx.inbox}</span>` : ''}</a>`).join('')}</nav>` : ''}<div id="view"><div class="boot">…</div></div></main></div>`;
+  </aside><main class="main">${ACTAS.on() ? `<div class="actas-bar"><span>${L(`أنت داخل حساب ${ACTAS.name()} للتجربة. ما ترسله يُسجَّل باسمه.`, `You are inside ${ACTAS.name()}'s account for testing. What you send is recorded under their name.`)}</span><button class="btn small" id="aaBack">${LI('عودة لحسابي', 'Back to my account')}</button></div>` : ''}${navIsTop(P) && NAV.length < 2 ? '' : `<a class="backbtn" id="bk" href="${esc(navParent(page, arg))}">${LANG === 'en' ? '‹' : '›'} ${L('رجوع', 'Back')}</a>`}${cur && cur.pages.length > 1 ? `<nav class="seg">${cur.pages.map(([k, ar, en]) => `<a class="${k === key ? 'on' : ''}" href="#/${k}">${L(ar, en)}${k === 'inbox' && S.ctx.inbox ? ` <span class="count">${S.ctx.inbox}</span>` : ''}</a>`).join('')}</nav>` : ''}<div id="view"><div class="boot">…</div></div></main></div>`;
+  const ab = $('#aaBack'); if (ab) ab.onclick = () => ACTAS.stop();
   const bk = $('#bk'); if (bk) bk.onclick = (e) => { if (NAV.length > 1) { e.preventDefault(); history.back(); } };
-  $('#lo').onclick = (e) => { e.preventDefault(); sb.auth.signOut(); };
+  $('#lo').onclick = (e) => { e.preventDefault(); if (ACTAS.on()) ACTAS.stop(); else sb.auth.signOut(); };
   $('#lang').onclick = (e) => { e.preventDefault(); setLang(other[0]); };
   $('#meb').onclick = () => { $('#mem').hidden = !$('#mem').hidden; };
   $('#mb').onclick = () => $('#side').classList.toggle('open');
@@ -427,7 +465,7 @@ function fieldHtml(f, val) {
     case 'bool': return `<div class="field">${lab}<div class="choice" data-bool="${f.key}">${[['true', 'نعم', 'Yes'], ['false', 'لا', 'No']].map(([x, a, e]) => `<label class="${String(vv) === x ? 'on' : ''}"><input type="radio" name="${f.key}" value="${x}" ${String(vv) === x ? 'checked' : ''}${req}>${LI(a, e)}</label>`).join('')}</div></div>`;
     case 'rating5': return `<div class="field">${lab}<div class="rating" data-rating="${f.key}">${[5, 4, 3, 2, 1].map((n) => `<label class="${String(vv) === String(n) ? 'on' : ''}"><input type="radio" name="${f.key}" value="${n}" ${String(vv) === String(n) ? 'checked' : ''}${req}>${n}</label>`).join('')}</div></div>`;
     case 'staff': return `<div class="field">${lab}<select id="${id}" name="${f.key}"${req}><option value="">—</option>${S.staff.filter((s) => s.status !== 'left').map((s) => `<option value="${s.id}" ${vv === s.id ? 'selected' : ''}>${esc(s.full_name_ar)}${s.full_name_en ? ' · ' + esc(s.full_name_en) : ''}</option>`).join('')}</select></div>`;
-    case 'client': return `<div class="field">${lab}<select id="${id}" name="${f.key}"${req}><option value="">—</option>${(S.cases || []).map((c) => `<option value="${c.client_id}" ${vv === c.client_id ? 'selected' : ''}>${esc(c.client_no)}${c.track === 'inclusion' ? ' · ' + T('دمج', 'Inclusion') : ''}${c.supervisor ? ' · ' + T('المشرف', 'supervisor') + ': ' + esc(T(c.supervisor.ar, c.supervisor.en || c.supervisor.ar)) : ''}</option>`).join('')}</select>${(S.cases || []).length ? '' : `<div class="sub">${L('لا أطفال مربوطون بك بعد. تربطهم مديرة البرامج.', 'No children are linked to you yet. The Program Director links them.')}</div>`}</div>`;
+    case 'client': return `<div class="field">${lab}<select id="${id}" name="${f.key}"${req}><option value="">—</option>${(S.cases || []).map((c) => `<option value="${c.client_id}" ${vv === c.client_id ? 'selected' : ''}>${esc(cname(c, true))}${c.track === 'inclusion' ? ' · ' + T('دمج', 'Inclusion') : ''}${c.supervisor ? ' · ' + T('المشرف', 'supervisor') + ': ' + esc(T(c.supervisor.ar, c.supervisor.en || c.supervisor.ar)) : ''}</option>`).join('')}</select>${(S.cases || []).length ? '' : `<div class="sub">${L('لا أطفال مربوطون بك بعد. تربطهم مديرة البرامج.', 'No children are linked to you yet. The Program Director links them.')}</div>`}</div>`;
     case 'checklist': return `<div class="field">${lab}<div class="checklist" data-check="${f.key}">${f.items.map((it) => `<div class="item"><span>${L(it.ar, it.en)}</span><span class="opts">${[['ok', '✓'], ['no', '✗'], ['na', 'N/A']].map(([x, t]) => `<label class="${x} ${(vv || {})[it.v] === x ? 'on' : ''}"><input type="radio" name="${f.key}_${it.v}" value="${x}" ${(vv || {})[it.v] === x ? 'checked' : ''}>${t}</label>`).join('')}</span></div>`).join('')}</div></div>`;
   }
   return '';
@@ -513,7 +551,7 @@ function showVal(f, val, data) {
     case 'multiselect': return (val || []).map((x) => { const o = f.options.find((y) => y.v === x); return o ? LI(o.ar, o.en) : esc(x); }).join('، ');
     case 'bool': return val ? LI('نعم', 'Yes') : LI('لا', 'No');
     case 'staff': return L(staffName(val), staffNameEn(val));
-    case 'client': return `<span class="ltr">${esc((data || {})[f.key + '_no'] || '')}</span>`;
+    case 'client': { const c = (S.cases || []).find((x) => x.client_id === val); return c ? cname(c) : `<span class="ltr">${esc((data || {})[f.key + '_no'] || '')}</span>`; }
     case 'rating5': return `${esc(val)} / 5`;
     case 'checklist': return `<ul style="margin:0;padding-inline-start:16px">${f.items.map((it) => `<li>${esc(it.ar)} <span class="en" style="display:inline">${esc(it.en)}</span>: <b>${{ ok: '✓', no: '✗', na: 'N/A' }[val[it.v]] || '—'}</b></li>`).join('')}</ul>`;
     case 'textarea': return esc(val).replace(/\n/g, '<br>');

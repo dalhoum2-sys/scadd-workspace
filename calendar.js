@@ -35,7 +35,7 @@ async function viewCal(v, arg) {
   ]);
   if (error) throw error;
   S.calCases = cases || [];
-  const cmap = Object.fromEntries(S.calCases.map((c) => [c.client_id, c.client_no]));
+  const cmap = Object.fromEntries(S.calCases.map((c) => [c.client_id, cname(c, true)]));
   const me = S.ctx.staff.id;
   let list = (ap || []).filter((a) => !CAL.off.has(a.kind));
   if (CAL.who === 'me' || !calAll()) list = list.filter((a) => (a.staff_ids || []).includes(me) || a.supervisor_id === me || !calAll());
@@ -79,7 +79,7 @@ function calCard(a, cmap, top, h) {
   const k = CAL_KINDS[a.kind] || CAL_KINDS.other; const s = new Date(a.start_at), e = new Date(a.end_at);
   const who = (a.staff_ids || []).map((id) => { const x = (S.staff || []).find((y) => y.id === id); return x ? T(x.full_name_ar, x.full_name_en || x.full_name_ar).split(' ').slice(0, 2).join(' ') : ''; }).filter(Boolean).join('، ');
   return `<a href="javascript:void 0" class="ev ${a.status}" data-ap="${a.id}" style="--c:${k[2]};top:${top}px;height:${Math.max(h, 22)}px">
-    <b>${hm(s)} ${esc(a.title || T(k[0], k[1]))}</b>${a.client_id ? ` <span class="ltr">${esc(cmap[a.client_id] || '')}</span>` : ''}
+    <b>${hm(s)} ${esc(a.title || T(k[0], k[1]))}</b>${a.client_id ? ` <bdi>${esc(cmap[a.client_id] || '')}</bdi>` : ''}
     ${h > 34 ? `<span>${esc(who)}${a.room ? ' · ' + esc(a.room) : ''}</span>` : ''}${a.status !== 'booked' && h > 50 ? `<i>${L(...CAL_ST[a.status])}</i>` : ''}</a>`;
 }
 
@@ -111,7 +111,7 @@ function calShow(a, cmap) {
   const names = (ids) => (ids || []).map((id) => { const x = (S.staff || []).find((y) => y.id === id); return x ? esc(T(x.full_name_ar, x.full_name_en || x.full_name_ar)) : ''; }).join('، ');
   modal(`<h2 style="display:flex;gap:8px;align-items:center"><span class="dotc" style="background:${k[2]}"></span>${esc(a.title || T(k[0], k[1]))}</h2>
     <div class="kvr"><span>${L('الوقت', 'Time')}</span><b>${esc(s.toLocaleDateString(LOC(), { weekday: 'long', day: 'numeric', month: 'long' }))} · ${hm(s)}–${hm(e)}</b></div>
-    ${a.client_id ? `<div class="kvr"><span>${L('الطفل', 'Child')}</span><b class="ltr">${esc(cmap[a.client_id] || '')}</b></div>` : ''}
+    ${a.client_id ? `<div class="kvr"><span>${L('الطفل', 'Child')}</span><b><bdi>${esc(cmap[a.client_id] || '')}</bdi></b></div>` : ''}
     <div class="kvr"><span>${L('مع', 'With')}</span><b>${names(a.staff_ids) || '—'}</b></div>
     ${a.supervisor_id ? `<div class="kvr"><span>${L('المشرف', 'Supervisor')}</span><b>${names([a.supervisor_id])}</b></div>` : ''}
     ${a.room ? `<div class="kvr"><span>${L('الغرفة', 'Room')}</span><b>${esc(a.room)}</b></div>` : ''}
@@ -133,7 +133,7 @@ function calEdit(a, day, time, person) {
     <div class="field"><label class="lbl">${L('العنوان (دون أسماء)', 'Title (no names)')}</label><input type="text" name="title" value="${esc(x.title || '')}"></div>
     <div class="field"><label class="lbl">${L('اليوم', 'Day')} *</label><input type="date" name="day" required value="${s ? dIso(s) : day || today()}"></div>
     <div class="field"><div class="row" style="gap:8px"><div style="flex:1"><label class="lbl">${L('من', 'From')} *</label><input type="time" name="from" required value="${st0}" step="900"></div><div style="flex:1"><label class="lbl">${L('إلى', 'To')} *</label><input type="time" name="to" required value="${en0}" step="900"></div></div></div>
-    <div class="field"><label class="lbl">${L('الطفل (الرمز)', 'Child (code)')}</label><select name="client_id"><option value="">—</option>${(S.calCases || []).map((c) => `<option value="${c.client_id}" data-track="${c.track}" data-sup="${c.supervisor?.id || ''}" ${x.client_id === c.client_id && (x.track || c.track) === c.track ? 'selected' : ''}>${esc(c.client_no)}${c.track === 'inclusion' ? ' · ' + T('دمج', 'Inclusion') : ''}</option>`).join('')}</select></div>
+    <div class="field"><label class="lbl">${L('الطفل', 'Child')}</label><select name="client_id"><option value="">—</option>${(S.calCases || []).map((c) => `<option value="${c.client_id}" data-track="${c.track}" data-sup="${c.supervisor?.id || ''}" ${x.client_id === c.client_id && (x.track || c.track) === c.track ? 'selected' : ''}>${esc(cname(c, true))}${c.track === 'inclusion' ? ' · ' + T('دمج', 'Inclusion') : ''}</option>`).join('')}</select></div>
     <div class="field"><label class="lbl">${L('الغرفة', 'Room')}</label><input type="text" name="room" value="${esc(x.room || '')}" placeholder="${esc(T('مثل: ABA 3', 'e.g. ABA 3'))}"></div>
     <div class="field" style="grid-column:1/-1"><label class="lbl">${L('مع من', 'With whom')}</label><div class="choice" style="max-height:170px;overflow:auto">${staffOpts.map((y) => `<label class="${sel.has(y.id) ? 'on' : ''}"><input type="checkbox" name="staff" value="${y.id}" ${sel.has(y.id) ? 'checked' : ''}> ${esc(T(y.full_name_ar, y.full_name_en || y.full_name_ar))}</label>`).join('')}</div></div>
     <div class="field"><label class="lbl">${L('الحالة', 'Status')}</label><select name="status">${Object.entries(CAL_ST).map(([k, t]) => `<option value="${k}" ${x.status === k ? 'selected' : ''}>${esc(T(t[0], t[1]))}</option>`).join('')}</select></div>
