@@ -19,14 +19,20 @@ const TEAM_NEEDS = [
 const TEAM_MGMT = ['GM', 'PD', 'OP', 'AD', 'FM'];
 const TEAM_INC = ['IH', 'IS', 'SH'];
 function teamGroups(people) {
-  const g = [['الإدارة', 'Management', people.filter((p) => TEAM_MGMT.includes(p.role_code))],
-    ['خدمات المركز', 'Services inside the centre', people.filter((p) => !TEAM_MGMT.includes(p.role_code) && !TEAM_INC.includes(p.role_code))],
-    ['الدمج', 'Inclusion', people.filter((p) => TEAM_INC.includes(p.role_code))]].filter((x) => x[2].length);
-  return g.length > 1 ? g : g.map((x) => ['', '', x[2]]);
+  const MG = ['MGT', 'PRG', 'OPS', 'ADM', 'FIN'];
+  const isMg = (p) => TEAM_MGMT.includes(p.role_code) || MG.includes(p.dept_code);
+  const isInc = (p) => TEAM_INC.includes(p.role_code) || p.dept_code === 'INC';
+  const g = [['الإدارة', 'Management', people.filter(isMg)]];
+  const depts = ['ABA', 'SLP', 'OT', 'SED'];
+  depts.forEach((dc) => { const S0 = S.depts[dc] || {}; g.push([S0.name_ar || dc, S0.name_en || dc, people.filter((p) => !isMg(p) && !isInc(p) && p.dept_code === dc)]); });
+  g.push(['خدمات أخرى في المركز', 'Other centre services', people.filter((p) => !isMg(p) && !isInc(p) && !depts.includes(p.dept_code))]);
+  g.push(['الدمج (دخل ورواتب مستقلة)', 'Inclusion (separate income and payroll)', people.filter(isInc)]);
+  const out = g.filter((x) => x[2].length);
+  return out.length > 1 ? out : out.map((x) => ['', '', x[2]]);
 }
 async function viewTeam(v, sid) {
   const d = await rpc('team_dashboard', sid ? { sid } : {});
-  const h = d.head || {}; const t = d.totals || {}; const people = d.direct || [];
+  const h = d.head || {}; const t = d.totals || {}; const people = d.everyone || d.direct || [];
   const self = !sid || sid === S.ctx.staff.id;
   const plural = (n, arr) => arr[n === 1 ? 0 : 1];
   const needs = TEAM_NEEDS.filter(([k]) => +t[k] > 0).map(([k, lvl, ar, en, href]) => {
@@ -54,7 +60,7 @@ async function viewTeam(v, sid) {
       ${needs.length ? `<div class="needs">${needs.join('')}</div>` : `<div class="allclear">${L('لا شيء يحتاج انتباهك في هذا الفريق.', 'Nothing needs attention in this team.')}</div>`}</div>
     ${roles.length ? `<div class="chips" style="margin:14px 0">${roles.map(([r, n]) => `<span class="chip"><b>${n}</b> ${roleName(r)}</span>`).join('')}</div>` : ''}
     ${people.length ? teamGroups(people).map(([gar, gen, list]) => `${gar ? `<h3 class="section">${L(gar, gen)}</h3>` : ''}<div class="people">${list.map((p) => `<a class="pcard" href="#/${+p.reports ? 'team' : 'person'}/${p.id}">
-        <div class="pname"><b>${esc(T(p.full_name_ar, p.full_name_en))}</b><span class="muted">${roleName(p.role_code)}</span></div>
+        <div class="pname"><b>${esc(T(p.full_name_ar, p.full_name_en))}</b><span class="muted">${roleName(p.role_code)}${+p.lvl > 1 && p.sup_ar ? ` · ${L('يتبع', 'reports to')} ${esc(T(p.sup_ar, p.sup_en))}` : ''}</span></div>
         <div class="pstats">
           ${+p.reports ? `<span><b>${p.reports}</b> ${L('في فريقه', 'in their team')}</span>` : ''}
           <span><b>${p.requests_open}</b> ${L('طلبات مفتوحة', 'open requests')}</span>

@@ -17,7 +17,7 @@ function changesHtml(list, showSup) {
     const now = `${dayT(c.start_at)} ${hmT(c.start_at)}${c.staff ? ' · ' + namesT(c.staff) : ''}`;
     return `<div class="chg" data-id="${c.id}" style="display:flex;gap:14px;align-items:center;padding:12px 16px">
       <span class="dot act" style="width:10px;height:10px;border-radius:50%;background:var(--bad);flex:none"></span>
-      <span style="flex:1"><b class="ltr">${esc(c.client_no || '')}</b> · ${moved ? L('تغيّر الوقت', 'Time changed') : L('تغيّر المعالج', 'Therapist changed')}<br>
+      <span style="flex:1"><b><bdi>${esc(c.client_name || '')}</bdi> <span class="muted ltr">${esc(c.client_no || '')}</span></b> · ${moved ? L('تغيّر الوقت', 'Time changed') : L('تغيّر المعالج', 'Therapist changed')}<br>
         <span class="muted">${L('كان', 'Was')}: ${was}</span><br><span>${L('أصبح', 'Now')}: ${now}</span><br>
         <span class="muted">${L('غيّره', 'Changed by')} ${esc(T(c.by_ar, c.by_en) || '')}${showSup ? ' · ' + L('يوافق عليه', 'Approves') + ' ' + (c.sup_ar ? esc(T(c.sup_ar, c.sup_en)) : L('مديرة البرامج', 'Program Director')) : ''}</span></span>
       ${c.can_decide ? `<span class="row" style="gap:6px"><button class="btn ok" data-ok="${c.id}">${LI('موافق', 'Approve')}</button><button class="btn" data-no="${c.id}">${LI('رفض', 'Reject')}</button></span>` : ''}</div>`;
@@ -82,7 +82,7 @@ async function viewPD(v) {
     ${changes.length ? `<h3 class="section" id="chg">${L('تغييرات تنتظر الموافقة', 'Changes waiting for approval')}</h3><div class="card" id="chgl">${changesHtml(changes, true)}</div>` : ''}
     <h3 class="section">${L('جلسات اليوم: من مع أي طفل', 'Today: who is with which child')}</h3>
     <div class="card">${Object.keys(byPerson).length ? `<div class="tbl"><table><tr><th>${L('الموظف', 'Person')}</th><th>${L('المواعيد', 'Appointments')}</th></tr>
-      ${Object.entries(byPerson).sort().map(([n, list]) => `<tr><td><b>${esc(n)}</b></td><td>${list.map((a) => `<div style="margin:3px 0"><b><bdi>${hmT(a.start_at)}</bdi></b> ${kind(a.kind)}${a.client_no ? ` <bdi>${esc(a.client_no)}</bdi>` : ''}${a.sup ? ` <span class="muted">· ${L('المشرف', 'supervisor')}: <bdi>${esc(T(a.sup.ar, a.sup.en))}</bdi></span>` : ''}${a.change_status === 'pending' ? ` <b style="color:var(--bad)">· ${L('بانتظار الموافقة', 'awaiting approval')}</b>` : ''}</div>`).join('')}</td></tr>`).join('')}</table></div>`
+      ${Object.entries(byPerson).sort().map(([n, list]) => `<tr><td><b>${esc(n)}</b></td><td>${list.map((a) => `<div style="margin:3px 0"><b><bdi>${hmT(a.start_at)}</bdi></b> ${kind(a.kind)}${a.client_no ? ` <bdi>${esc(a.client_name || a.client_no)}</bdi>` : ''}${a.sup ? ` <span class="muted">· ${L('المشرف', 'supervisor')}: <bdi>${esc(T(a.sup.ar, a.sup.en))}</bdi></span>` : ''}${a.change_status === 'pending' ? ` <b style="color:var(--bad)">· ${L('بانتظار الموافقة', 'awaiting approval')}</b>` : ''}</div>`).join('')}</td></tr>`).join('')}</table></div>`
       : `<div class="allclear">${L('لا مواعيد اليوم في التقويم.', 'No appointments in the calendar today.')}</div>`}</div>
     <h3 class="section">${L('من يشرف على من', 'Who supervises whom')}</h3>
     <div class="card">${(d.supervision || []).length ? `<div class="tbl"><table><tr><th>${L('المشرف', 'Supervisor')}</th><th>${L('الأطفال', 'Children')}</th><th>${L('المعالجون تحت إشرافه', 'Therapists under them')}</th></tr>

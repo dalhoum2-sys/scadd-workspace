@@ -21,13 +21,13 @@ function casesCard(cases, sid, go) {
   const sup = mine.filter((c) => c.my_role === 'supervisor'), th = mine.filter((c) => c.my_role === 'therapist');
   let h = '';
   if (sup.length) h += `<h3 style="margin:0 0 6px">${L(`طلابي (${sup.length})`, `My students (${sup.length})`)}</h3><div class="needs">${sup.map((c) => `<a ${go('#/cases/' + c.client_id)}><span class="dot"></span>
-      <span><b class="ltr">${esc(c.client_no)}</b> <span class="muted">· ${trackName(c.track)} · ${c.therapists.length ? c.therapists.map(nm).join('، ') : L('بلا معالج', 'no therapist')}</span></span><span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`).join('')}</div>`;
+      <span><b>${cname(c)}</b> <span class="muted">· ${trackName(c.track)} · ${c.therapists.length ? c.therapists.map(nm).join('، ') : L('بلا معالج', 'no therapist')}</span></span><span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`).join('')}</div>`;
   if (th.length) {
     const by = {}; th.forEach((c) => { const k = c.supervisor?.id || '-'; (by[k] = by[k] || { s: c.supervisor, list: [] }).list.push(c); });
     const n = Object.keys(by).filter((k) => k !== '-').length;
     h += `<h3 style="margin:${sup.length ? 14 : 0}px 0 6px">${n > 1 ? L(`تعمل مع ${th.length} أطفال تحت ${n} مشرفين`, `You work with ${th.length} children under ${n} supervisors`) : L(`أطفالي (${th.length})`, `My children (${th.length})`)}</h3>
       <div class="needs">${Object.values(by).map((g) => `<a ${go('#/cases')}><span class="dot ${g.s ? '' : 'soon'}"></span><span>${g.s ? nm(g.s) : L('بلا مشرف بعد', 'No supervisor yet')}
-        <span class="muted">· ${g.list.map((c) => `<span class="ltr">${esc(c.client_no)}</span>`).join('، ')}</span></span><span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`).join('')}</div>`;
+        <span class="muted">· ${g.list.map((c) => `${cname(c)}`).join('، ')}</span></span><span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`).join('')}</div>`;
   }
   return h;
 }
@@ -53,7 +53,7 @@ async function viewCases(v, clientId) {
     <div class="row" style="margin:16px 0 8px"><nav class="seg"><a href="javascript:void 0" class="on" data-view="sup">${L('حسب المشرف', 'By supervisor')}</a><a href="javascript:void 0" data-view="list">${L('كل الأطفال', 'All children')}</a></nav></div>
     <div id="cv"></div>`;
   let filt = null, view = 'sup';
-  const row = (c) => `<a href="#/cases/${c.client_id}"><span class="dot ${!c.supervisor ? 'act' : !c.therapists.length ? 'soon' : ''}"></span><span><b class="ltr">${esc(c.client_no)}</b>
+  const row = (c) => `<a href="#/cases/${c.client_id}"><span class="dot ${!c.supervisor ? 'act' : !c.therapists.length ? 'soon' : ''}"></span><span><b>${cname(c)}</b>
       <span class="muted">· ${trackName(c.track)} · ${c.supervisor ? L('المشرف: ', 'Supervisor: ') + nm(c.supervisor) : L('بلا مشرف', 'no supervisor')} · ${c.therapists.length ? c.therapists.map(nm).join('، ') : L('بلا معالج', 'no therapist')}</span></span><span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`;
   const draw = () => {
     const list = filt === 'nosup' ? noSup : filt === 'noth' ? noTh : cases;
@@ -69,7 +69,7 @@ async function viewCases(v, clientId) {
 function viewCase(v, c, canEdit) {
   if (!c) { v.innerHTML = `<div class="card">${L('لا يمكنك رؤية هذا الطفل.', 'You cannot see this child.')}</div>`; return; }
   const clin = S.ctx.settings?.clinical_app_url;
-  v.innerHTML = `<div class="page-head"><div><h1 class="ltr" style="text-align:start">${esc(c.client_no)}</h1><p class="muted" style="margin:2px 0 0">${trackName(c.track)}</p></div>
+  v.innerHTML = `<div class="page-head"><div><h1 style="text-align:start">${cname(c)}</h1><p class="muted" style="margin:2px 0 0">${trackName(c.track)}</p></div>
       <div class="row">${canEdit ? `<button class="btn primary" id="ce">${LI('تعديل الفريق', 'Change the team')}</button>` : ''}<a class="btn" href="#/cases">${LI('رجوع', 'Back')}</a></div></div>
     <div class="grid g2"><div class="card"><h2 style="margin-top:0">${L('المشرف', 'Supervisor')}</h2><p style="margin:0;font-size:17px">${c.supervisor ? nm(c.supervisor) : `<span class="bad">${L('لم يُحدَّد', 'Not set')}</span>`}</p></div>
       <div class="card"><h2 style="margin-top:0">${L('المعالجون والمعلمون', 'Therapists and teachers')}</h2>${c.therapists.length ? c.therapists.map((t) => `<p style="margin:0 0 6px">${nm(t)} <span class="muted">· ${roleName(t.role)}</span></p>`).join('') : `<p class="muted" style="margin:0">${L('لا أحد بعد.', 'Nobody yet.')}</p>`}</div></div>
@@ -83,8 +83,11 @@ function caseEdit(c) {
   const st = (S.staff || []).filter((s) => s.status !== 'left');
   const sups = st.filter((s) => CASE_SUP_ROLES.includes(s.role_code)), ths = st.filter((s) => CASE_TH_ROLES.includes(s.role_code));
   const cur = new Set(c.therapists.map((t) => t.id));
-  modal(`<h2>${L('فريق الطفل', 'The child\'s team')} <span class="ltr">${esc(c.client_no)}</span></h2><form id="cef" class="form">
-    <div class="field"><label class="lbl">${L('المشرف', 'Supervisor')}</label><select name="sup"><option value="">—</option>${sups.map((s) => `<option value="${s.id}" ${c.supervisor?.id === s.id ? 'selected' : ''}>${esc(T(s.full_name_ar, s.full_name_en || s.full_name_ar))} · ${roleName(s.role_code)}</option>`).join('')}</select></div>
+  modal(`<h2>${L('فريق الطفل', 'The child\'s team')} ${cname(c)}</h2><form id="cef" class="form">
+    ${c.supervisor ? `<div class="field"><label class="lbl">${L('المشرف', 'Supervisor')}</label><p style="margin:4px 0"><b>${esc(T(c.supervisor.ar, c.supervisor.en || c.supervisor.ar))}</b></p>
+      <p class="muted" style="margin:0">${L('نقل الحالة إلى مشرف آخر يتم بطلب نقل: توصية المشرف الحالي وتسليم موثق ثم اعتماد مديرة البرامج (WF-LOAD).', 'Moving the case to another supervisor needs a transfer request: the current supervisor\'s recommendation and a written handover, then the Program Director\'s approval (WF-LOAD).')}
+      <a href="#/forms/CS-TRF" data-close>${L('طلب نقل الحالة', 'Request a transfer')}</a></p><input type="hidden" name="sup" value="${c.supervisor.id}"></div>`
+    : `<div class="field"><label class="lbl">${L('المشرف', 'Supervisor')}</label><select name="sup"><option value="">—</option>${sups.map((s) => `<option value="${s.id}">${esc(T(s.full_name_ar, s.full_name_en || s.full_name_ar))} · ${roleName(s.role_code)}</option>`).join('')}</select></div>`}
     <div class="field"><label class="lbl">${L('المعالجون والمعلمون', 'Therapists and teachers')}</label><div class="choice" style="max-height:260px;overflow:auto">${ths.map((s) => `<label class="${cur.has(s.id) ? 'on' : ''}"><input type="checkbox" name="th" value="${s.id}" ${cur.has(s.id) ? 'checked' : ''}> ${esc(T(s.full_name_ar, s.full_name_en || s.full_name_ar))} <span class="muted">· ${roleName(s.role_code)}</span></label>`).join('')}</div></div>
     <div class="row" style="margin-top:10px"><button class="btn primary">${LI('حفظ', 'Save')}</button><button type="button" class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div></form>`);
   wireChoices($('#cef'));
