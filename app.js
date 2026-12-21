@@ -138,7 +138,7 @@ async function boot() {
     (roles.data || []).forEach((r) => (S.roles[r.code] = r));
     (forms.data || []).forEach((f) => (S.forms[f.code] = f));
   } catch (e) { return renderFatal(e); }
-  window.addEventListener('hashchange', route);
+  window.addEventListener('hashchange', () => { closeModal(); route(); });
   route();
 }
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') location.reload(); });
