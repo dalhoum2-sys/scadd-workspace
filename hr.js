@@ -42,7 +42,7 @@ async function viewHR(v, tab, arg) {
   tab = tab || 'register';
   if (tab === 'p') return viewHRPerson(v, arg);
   const d = await hrLoad();
-  if (tab === 'review' || tab === 'moves') { location.hash = '#/check'; return; }
+  if (tab === 'review' || tab === 'moves') { location.replace('#/check'); return; }
   const eff = (p) => p.hr_status || p.proposed_status;
   const current = d.people.filter((p) => ['active', 'suspended', 'consultant'].includes(eff(p)));
   const month = ['month', 'attendance', 'leave'].includes(tab);
@@ -197,6 +197,9 @@ async function viewHRPerson(v, id) {
       <h1 style="margin-top:6px">${hrName(p)}</h1><div class="sub">${deptName(p.dept_code)} · ${L(p.job_title_ar || '—', p.job_title_en || '')}</div></div>
     <div class="row"><a class="btn" href="#/hr/register">${LI('السجل', 'Register')}</a>${hrCanWrite() ? `<button class="btn" id="pe">${LI('تعديل الملف', 'Edit file')}</button>` : ''}
       ${p.staff_id && hrCanWrite() ? `<a class="btn" href="#/file/${p.staff_id}">${LI('ملفه ووثائقه', 'File and documents')}</a>` : ''}
+      ${ws && (S.staff || []).some((x) => x.supervisor_id === ws.id && x.status !== 'left') && has('GM', 'PD', 'AD') ? `<a class="btn" href="#/team/${ws.id}">${LI('فريقه', 'Their team')}</a>` : ''}
+      ${ws && has('GM', 'PD') ? `<a class="btn" href="#/person/${ws.id}">${LI('لوحته', 'Their dashboard')}</a>` : ''}
+      ${ws && isGM() ? `<a class="btn" href="#/as/${ws.id}">${LI('شاشته', 'Their screen')}</a>` : ''}
       ${hrCanWrite() && (p.hr_status || p.proposed_status) !== 'ended' ? `<button class="btn" id="parc">${LI('إلى الأرشيف', 'Send to archive')}</button>` : ''}
       ${isGM() && (p.hr_status || p.proposed_status) === 'ended' ? `<button class="btn" id="pres">${LI('إعادة من الأرشيف', 'Restore from archive')}</button>` : ''}
       ${isGM() ? `<button class="btn" id="pdel" style="color:var(--bad)">${LI('حذف نهائي', 'Delete for good')}</button>` : ''}</div></div>

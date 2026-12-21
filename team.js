@@ -14,6 +14,16 @@ const TEAM_NEEDS = [
   ['no_login', 'blue', ['موظف دون دخول للنظام', 'موظفون دون دخول للنظام'], ['person without a login yet', 'people without a login yet'], '#/admin/staff'],
 ];
 
+/* People under a lead, in three separate groups: management, services inside the centre, and Inclusion
+   (separate income and payroll). A group heading shows only when more than one group is present. */
+const TEAM_MGMT = ['GM', 'PD', 'OP', 'AD', 'FM'];
+const TEAM_INC = ['IH', 'IS', 'SH'];
+function teamGroups(people) {
+  const g = [['الإدارة', 'Management', people.filter((p) => TEAM_MGMT.includes(p.role_code))],
+    ['خدمات المركز', 'Services inside the centre', people.filter((p) => !TEAM_MGMT.includes(p.role_code) && !TEAM_INC.includes(p.role_code))],
+    ['الدمج', 'Inclusion', people.filter((p) => TEAM_INC.includes(p.role_code))]].filter((x) => x[2].length);
+  return g.length > 1 ? g : g.map((x) => ['', '', x[2]]);
+}
 async function viewTeam(v, sid) {
   const d = await rpc('team_dashboard', sid ? { sid } : {});
   const h = d.head || {}; const t = d.totals || {}; const people = d.direct || [];
@@ -43,7 +53,7 @@ async function viewTeam(v, sid) {
     <div class="card"><h2 style="margin-top:0">${L('ما يحتاج انتباهك', 'What needs attention')}</h2>
       ${needs.length ? `<div class="needs">${needs.join('')}</div>` : `<div class="allclear">${L('لا شيء يحتاج انتباهك في هذا الفريق.', 'Nothing needs attention in this team.')}</div>`}</div>
     ${roles.length ? `<div class="chips" style="margin:14px 0">${roles.map(([r, n]) => `<span class="chip"><b>${n}</b> ${roleName(r)}</span>`).join('')}</div>` : ''}
-    ${people.length ? `<div class="people">${people.map((p) => `<a class="pcard" href="#/${+p.reports ? 'team' : 'person'}/${p.id}">
+    ${people.length ? teamGroups(people).map(([gar, gen, list]) => `${gar ? `<h3 class="section">${L(gar, gen)}</h3>` : ''}<div class="people">${list.map((p) => `<a class="pcard" href="#/${+p.reports ? 'team' : 'person'}/${p.id}">
         <div class="pname"><b>${esc(T(p.full_name_ar, p.full_name_en))}</b><span class="muted">${roleName(p.role_code)}</span></div>
         <div class="pstats">
           ${+p.reports ? `<span><b>${p.reports}</b> ${L('في فريقه', 'in their team')}</span>` : ''}
@@ -52,7 +62,7 @@ async function viewTeam(v, sid) {
           <span><b>${p.fb_30d}</b> ${L('تغذية راجعة 30 يومًا', 'feedback, 30 days')}</span>
         </div>
         <div class="psig">${signal(p)}</div>
-        <span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`).join('')}</div>`
+        <span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`).join('')}</div>`).join('')
       : `<div class="card empty">${L('لا يوجد أحد تحت هذا المستوى.', 'Nobody reports at this level.')}</div>`}`;
 }
 

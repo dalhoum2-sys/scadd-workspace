@@ -49,7 +49,7 @@ async function viewAdm(v, tab, arg) {
   tab = tab || 'enquiries';
   const [d, sm] = await Promise.all([admLoad(), rpc('adm_summary')]);
   if (tab === 'c') return admClient(v, d, arg);
-  if (tab === 'review') { location.hash = '#/check'; return; }
+  if (tab === 'review') { location.replace('#/check'); return; }
   const head = { enquiries: ['طلبات القبول', 'Enquiries', `${sm.enquiries_open ?? 0} طلبات مفتوحة.`, `${sm.enquiries_open ?? 0} open enquiries.`],
     clients: ['ملفات الأطفال', "Children's files", `${sm.active} أطفال مسجلون، و${sm.incomplete} ملفات ناقصة.`, `${sm.active} children enrolled, and ${sm.incomplete} files incomplete.`],
     enrolments: ['البرامج', 'Programmes', `${sm.enrolments} تسجيلات، منها ${sm.enrol_need_match} تحتاج مطابقة.`, `${sm.enrolments} enrolments, ${sm.enrol_need_match} needing a match.`] }[tab] || ['', '', '', ''];

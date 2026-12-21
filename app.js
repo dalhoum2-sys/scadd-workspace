@@ -153,7 +153,7 @@ const CLIN_ROLES = ['BT', 'ST', 'TT', 'TE', 'BA', 'QS', 'SL', 'OT', 'IH', 'IS', 
 function places() {
   const c = S.ctx; const P = [];
   const tdy = [['home', 'اليوم', 'Today'], ['cal', 'التقويم', 'Calendar']];
-  if (has('GM', 'PD')) tdy.push(['pd', 'البرامج', 'Programs']);
+  if (has('GM', 'PD', 'OP')) tdy.push(['pd', 'البرامج', 'Programs']);
   if (has('GM', 'PD', 'OP')) tdy.push(['ops', 'سير العمليات', 'Operations']);
   if (has('GM', 'PD', 'AD')) tdy.push(['issues', 'المشكلات', 'Problems']);
   if (has('GM', 'AD', 'FM')) tdy.push(['check', 'للتدقيق', 'To check']);
@@ -206,7 +206,8 @@ function renderShell(page, arg) {
         <a href="#" id="lo">${L('خروج', 'Sign out')}</a>
         <div class="sub">${esc(CFG.version)}</div></div>
       ${me.status === 'trial' ? `<div class="badge b-returned" style="margin-top:6px">${LI('فترة تجربة', 'Probation')}</div>` : ''}</div>
-  </aside><main class="main">${cur && cur.pages.length > 1 ? `<nav class="seg">${cur.pages.map(([k, ar, en]) => `<a class="${k === key ? 'on' : ''}" href="#/${k}">${L(ar, en)}${k === 'inbox' && S.ctx.inbox ? ` <span class="count">${S.ctx.inbox}</span>` : ''}</a>`).join('')}</nav>` : ''}<div id="view"><div class="boot">…</div></div></main></div>`;
+  </aside><main class="main">${navIsTop(P) && NAV.length < 2 ? '' : `<a class="backbtn" id="bk" href="${esc(navParent(page, arg))}">${LANG === 'en' ? '‹' : '›'} ${L('رجوع', 'Back')}</a>`}${cur && cur.pages.length > 1 ? `<nav class="seg">${cur.pages.map(([k, ar, en]) => `<a class="${k === key ? 'on' : ''}" href="#/${k}">${L(ar, en)}${k === 'inbox' && S.ctx.inbox ? ` <span class="count">${S.ctx.inbox}</span>` : ''}</a>`).join('')}</nav>` : ''}<div id="view"><div class="boot">…</div></div></main></div>`;
+  const bk = $('#bk'); if (bk) bk.onclick = (e) => { if (NAV.length > 1) { e.preventDefault(); history.back(); } };
   $('#lo').onclick = (e) => { e.preventDefault(); sb.auth.signOut(); };
   $('#lang').onclick = (e) => { e.preventDefault(); setLang(other[0]); };
   $('#meb').onclick = () => { $('#mem').hidden = !$('#mem').hidden; };
@@ -222,7 +223,28 @@ function tidy(v) {
     el.parentNode.insertBefore(d, el); d.appendChild(el);
   });
 }
+/* In-app history, so "Back" returns to the step before, not to the home page. If the page was opened
+   directly (no earlier step in this tab), Back goes to the page's logical parent instead. */
+const NAV = [];
+function navTrack() {
+  const h = location.hash || '#/home';
+  if (NAV.length > 1 && NAV[NAV.length - 2] === h) NAV.pop();
+  else if (NAV[NAV.length - 1] !== h) NAV.push(h);
+}
+function navIsTop(P) {
+  const h = location.hash || '#/home';
+  return ['#/', '#/home', ''].includes(h) || P.some((p) => p.pages.some(([k]) => '#/' + k === h));
+}
+function navParent(page, arg) {
+  const m = { sub: '#/mine', forms: '#/forms', records: '#/records', person: '#/team', team: '#/team', file: '#/home', as: '#/as',
+    cases: '#/cases', role: '#/roles', hr: '#/hr', adm: '#/adm', inc: '#/inc', pay: '#/pay', admin: '#/admin', dash: '#/dash', issues: '#/issues', cal: '#/cal' };
+  if (page === 'adm' && ['c', 'clients', 'enrolments'].includes(arg)) return '#/adm/clients';
+  if (page === 'as' && !arg) return '#/home';
+  const to = m[page] || '#/home';
+  return to === location.hash ? '#/home' : to;
+}
 async function route() {
+  navTrack();
   const [, page, arg, arg2] = (location.hash || '#/home').split('/');
   renderShell(page || 'home', arg);
   const v = $('#view');

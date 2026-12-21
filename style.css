@@ -285,3 +285,6 @@ h3.section{font-size:15px;color:var(--muted);font-weight:600;margin:20px 4px 10p
 .mc .more{font-size:11px;color:var(--muted)}
 .dotc{width:12px;height:12px;border-radius:50%;display:inline-block}
 @media (max-width:900px){.cal-body{grid-template-columns:1fr}.cal-side{order:2}}
+
+.backbtn{display:inline-flex;align-items:center;gap:6px;margin:0 0 10px;padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.05);color:var(--accent,#0a84ff);text-decoration:none;font-size:14px}
+.backbtn:hover{background:rgba(0,0,0,.08)}
