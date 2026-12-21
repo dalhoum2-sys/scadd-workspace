@@ -198,7 +198,8 @@ async function viewHRPerson(v, id) {
     <div class="row"><a class="btn" href="#/hr/register">${LI('السجل', 'Register')}</a>${hrCanWrite() ? `<button class="btn" id="pe">${LI('تعديل الملف', 'Edit file')}</button>` : ''}
       ${p.staff_id && hrCanWrite() ? `<a class="btn" href="#/file/${p.staff_id}">${LI('ملفه ووثائقه', 'File and documents')}</a>` : ''}
       ${hrCanWrite() && (p.hr_status || p.proposed_status) !== 'ended' ? `<button class="btn" id="parc">${LI('إلى الأرشيف', 'Send to archive')}</button>` : ''}
-      ${isGM() && (p.hr_status || p.proposed_status) === 'ended' ? `<button class="btn" id="pres">${LI('إعادة من الأرشيف', 'Restore from archive')}</button>` : ''}</div></div>
+      ${isGM() && (p.hr_status || p.proposed_status) === 'ended' ? `<button class="btn" id="pres">${LI('إعادة من الأرشيف', 'Restore from archive')}</button>` : ''}
+      ${isGM() ? `<button class="btn" id="pdel" style="color:var(--bad)">${LI('حذف نهائي', 'Delete for good')}</button>` : ''}</div></div>
   <div class="grid g2">
     <div class="card"><h2>${L('بيانات التوظيف', 'Employment')}</h2><div class="kv">
       <div class="k">${L('نوع السجل', 'Record type')}</div><div>${hrLbl(HR_TYPE, p.record_type)}</div>
@@ -325,6 +326,26 @@ function hrWireArchive(p) {
         if (res && res.has_login && isGM()) await accountAction('disable_login', res.staff_id, {}, true);
         toast(L('أُرسل إلى الأرشيف.', 'Sent to archive.')); route();
       } catch (e) { toast(errMsg(e), true); } };
+  };
+  const x = $('#pdel');
+  if (x) x.onclick = () => {
+    modal(`<h2 style="color:var(--bad)">${L('حذف نهائي', 'Delete for good')}</h2><p class="muted">${hrName(p)} · <span class="ltr">${esc(p.staff_no)}</span></p>
+      <p>${L('يُحذف ملف الموظف ووثائقه وحضوره وإجازاته وحسابه البنكي ودخوله للنظام، ولا يمكن التراجع. يبقى في سجل التدقيق أنه حُذف ومن حذفه. إن كان له رواتب مسجلة فلن يُحذف؛ استخدم الأرشيف بدلًا من ذلك.', 'The file, documents, attendance, leave, bank account and login are deleted and cannot be brought back. The audit log keeps that it was deleted and by whom. A person with payroll records cannot be deleted; use the archive instead.')}</p>
+      <div class="field"><label class="lbl">${L('للتأكيد اكتب رقم الموظف', 'To confirm, type the staff number')}: <b class="ltr">${esc(p.staff_no)}</b></label><input type="text" id="delc" class="ltr" autocomplete="off"></div>
+      <div class="row" style="margin-top:10px"><button class="btn" id="delgo" style="background:var(--bad);color:#fff;border-color:var(--bad)" disabled>${LI('احذف نهائيًا', 'Delete for good')}</button><button type="button" class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div>`);
+    $('#delc').oninput = () => { $('#delgo').disabled = $('#delc').value.trim() !== p.staff_no; };
+    $('#delgo').onclick = async () => {
+      $('#delgo').disabled = true;
+      try {
+        const { data: files } = await sb.storage.from('staff-files').list(p.id, { limit: 1000 });
+        await rpc('staff_delete', { p_person: p.id, p_confirm: $('#delc').value.trim() });
+        if (files && files.length) await sb.storage.from('staff-files').remove(files.map((f) => `${p.id}/${f.name}`));
+        closeModal(); toast(L('حُذف نهائيًا.', 'Deleted for good.')); location.hash = '#/hr';
+      } catch (e) {
+        $('#delgo').disabled = false;
+        toast(String(e.message || e).includes('HAS_PAYROLL') ? L('له رواتب مسجلة، فلا يُحذف. أرسله إلى الأرشيف.', 'This person has payroll records and cannot be deleted. Send them to the archive.') : errMsg(e), true);
+      }
+    };
   };
   if (r) r.onclick = async () => { try { await rpc('staff_restore', { p_person: p.id }); toast(L('أُعيد. فعّل دخوله من الإدارة إن لزم.', 'Restored. Turn their login back on in Admin if needed.')); route(); } catch (e) { toast(errMsg(e), true); } };
 }
