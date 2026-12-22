@@ -159,7 +159,7 @@ async function viewPD(v) {
   v.innerHTML = `<div class="page-head"><div><h1>${L('البرامج', 'Programs')}</h1>
       <div class="muted">${esc(T(`${st.total || 0} طفلًا · ${todayL.length} موعدًا اليوم`, `${st.total || 0} children · ${todayL.length} appointments today`))}</div>
       <div class="sub">${L('أي جلسة يتغير وقتها أو معالجها بعد جدولتها تنتظر موافقة مشرف الطفل بضغطة واحدة؛ إن لم يكن للطفل مشرف فالقرار لمديرة البرامج.', 'A session whose time or therapist changes after it was scheduled waits for one tap from the child\'s supervisor; if the child has no supervisor, the Program Director decides.')}</div></div>
-      <div class="row"><a class="btn primary" href="#/cal">${L('التقويم', 'Calendar')}</a><a class="btn" href="#/cases">${L('الحالات', 'Cases')}</a></div></div>
+      <div class="row"><a class="btn primary" href="#/cal">${L('التقويم', 'Calendar')}</a><a class="btn" href="#/cases">${L('الحالات', 'Cases')}</a><a class="btn" href="#/evals">${L('نتائج التقييمات', 'Evaluation results')}</a></div></div>
     <div class="card"><h2 style="margin-top:0">${L('ما يحتاج قرارك', 'What needs you')}</h2>
       ${need.length ? `<div class="needs">${need.join('')}</div>` : `<div class="allclear">${L('لا شيء ينتظرك الآن.', 'Nothing waits for you now.')}</div>`}</div>
     <div class="vital">
