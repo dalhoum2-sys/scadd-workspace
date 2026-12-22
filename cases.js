@@ -75,8 +75,35 @@ function viewCase(v, c, canEdit) {
       <div class="card"><h2 style="margin-top:0">${L('المعالجون والمعلمون', 'Therapists and teachers')}</h2>${c.therapists.length ? c.therapists.map((t) => `<p style="margin:0 0 6px">${nm(t)} <span class="muted">· ${roleName(t.role)}</span></p>`).join('') : `<p class="muted" style="margin:0">${L('لا أحد بعد.', 'Nobody yet.')}</p>`}</div></div>
     <div class="card" style="margin-top:14px"><h2 style="margin-top:0">${L('الأهداف والجلسات', 'Goals and sessions')}</h2>
       <p style="margin:0 0 10px">${L('الأهداف وبيانات الجلسات في نظام الجلسات. من هنا تطلب تعديل هدف أو ترسل فكرة أو تعليقًا إلى مشرف هذا الطفل.', 'Goals and session data are in the session system. From here you can ask to change a goal or send an idea or comment to this child\'s supervisor.')}</p>
-      <div class="row">${clin ? `<a class="btn" href="${esc(clin)}" target="_blank" rel="noopener">${LI('افتح نظام الجلسات', 'Open the session system')}</a>` : ''}<a class="btn" href="#/forms/CS-REQ" id="creq">${LI('طلب أو ملاحظة للمشرف', 'Request or note to the supervisor')}</a></div></div>`;
+      <div class="row">${clin ? `<a class="btn" href="${esc(clin)}" target="_blank" rel="noopener">${LI('افتح نظام الجلسات', 'Open the session system')}</a>` : ''}<a class="btn" href="#/forms/CS-REQ" id="creq">${LI('طلب أو ملاحظة للمشرف', 'Request or note to the supervisor')}</a></div></div>
+    <div class="card" style="margin-top:14px" id="cplan"><h2 style="margin-top:0">${L('الخطة الأسبوعية والمحجوز', 'Weekly plan and bookings')}</h2><p class="muted" style="margin:0">${L('جارٍ التحميل…', 'Loading…')}</p></div>`;
   if (canEdit) $('#ce').onclick = () => caseEdit(c);
+  casePlan(c).catch((e) => { $('#cplan').innerHTML += `<p class="bad">${esc(errMsg(e))}</p>`; });
+}
+
+/* v0.25: planned weekly sessions per service (table client_service_plan, imported 22 Dec from the old scheduler)
+   next to what is booked in the calendar this week and next. Service is read from the booked person's role. */
+const CASE_SVC = { behaviour: ['سلوكي (ABA)', 'Behaviour (ABA)', ['BT', 'BA', 'QS', 'IH', 'TT']], speech: ['نطق ولغة', 'Speech and language', ['ST', 'SL']], ot: ['علاج وظيفي', 'Occupational therapy', ['OT']] };
+async function casePlan(c) {
+  const now = new Date(); const w0 = new Date(now); w0.setHours(0, 0, 0, 0); w0.setDate(w0.getDate() - w0.getDay()); const w2 = new Date(w0); w2.setDate(w2.getDate() + 14);
+  const [{ data: plan, error: e1 }, { data: ap, error: e2 }] = await Promise.all([
+    sb.from('client_service_plan').select('*').eq('client_id', c.client_id),
+    sb.from('appointment').select('start_at,status,staff_ids').eq('client_id', c.client_id).eq('kind', 'session').gte('start_at', w0.toISOString()).lt('start_at', w2.toISOString()),
+  ]);
+  if (e1) throw e1; if (e2) throw e2;
+  const role = (id) => (S.staff || []).find((x) => x.id === id)?.role_code;
+  const svcOf = (a) => { const r = (a.staff_ids || []).map(role); return Object.keys(CASE_SVC).find((k) => r.some((x) => CASE_SVC[k][2].includes(x))) || 'other'; };
+  const wk = (a) => new Date(a.start_at) < new Date(w0.getTime() + 7 * 864e5) ? 0 : 1;
+  const cnt = {}; (ap || []).filter((a) => a.status !== 'cancelled').forEach((a) => { const k = svcOf(a); cnt[k] = cnt[k] || [0, 0]; cnt[k][wk(a)]++; });
+  const keys = [...new Set([...(plan || []).map((p) => p.service), ...Object.keys(cnt)])];
+  const box = $('#cplan'); if (!box) return;
+  if (!keys.length) { box.innerHTML = `<h2 style="margin-top:0">${L('الخطة الأسبوعية والمحجوز', 'Weekly plan and bookings')}</h2><p class="muted" style="margin:0">${L('لا خطة أسبوعية ولا جلسات محجوزة لهذا الطفل.', 'No weekly plan and no booked sessions for this child.')}</p>`; return; }
+  const nmOf = (id) => { const x = (S.staff || []).find((y) => y.id === id); return x ? esc(T(x.full_name_ar, x.full_name_en || x.full_name_ar)) : ''; };
+  box.innerHTML = `<h2 style="margin-top:0">${L('الخطة الأسبوعية والمحجوز', 'Weekly plan and bookings')}</h2>
+    <div class="tbl"><table><thead><tr><th>${L('الخدمة', 'Service')}</th><th>${L('المخطط أسبوعيًا', 'Planned a week')}</th><th>${L('محجوز هذا الأسبوع', 'Booked this week')}</th><th>${L('محجوز الأسبوع القادم', 'Booked next week')}</th><th>${L('المعالج الرئيسي', 'Main therapist')}</th></tr></thead><tbody>
+    ${keys.map((k) => { const p = (plan || []).find((x) => x.service === k); const b = cnt[k] || [0, 0]; const gap = (n) => p && Math.abs(p.weekly_sessions - n) >= 2 ? ' class="bad"' : '';
+      return `<tr><td>${CASE_SVC[k] ? L(CASE_SVC[k][0], CASE_SVC[k][1]) : esc(k === 'other' ? L('أخرى', 'Other') : k)}</td><td>${p ? `${p.weekly_sessions}${p.minutes ? ` × ${p.minutes} ${L('د', 'min')}` : ''}` : '—'}</td><td${gap(b[0])}>${b[0]}</td><td${gap(b[1])}>${b[1]}</td><td>${p ? nmOf(p.main_staff_id) : ''}</td></tr>`; }).join('')}</tbody></table></div>
+    <p class="muted" style="margin:8px 0 0">${L('الخطة منقولة من نظام الجدولة القديم', 'Plan imported from the old scheduler')}${(plan || [])[0]?.as_of ? ` · ${esc(plan[0].as_of)}` : ''}. ${L('الأحمر: فرق جلستين أو أكثر عن الخطة.', 'Red: two or more sessions away from the plan.')}</p>`;
 }
 
 function caseEdit(c) {
