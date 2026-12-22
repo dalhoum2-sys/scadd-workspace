@@ -135,6 +135,10 @@ function actAsConfirm(id) {
 }
 
 /* ---------------- boot & auth ---------------- */
+function sessAmr(session) {
+  try { const p = JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); return (p.amr || []).map((x) => x.method); } catch (_) { return []; }
+}
+async function leaveLeftover() { await sb.auth.signOut().catch(() => {}); localStorage.removeItem('scadd_actas_pending'); location.hash = '#/home'; location.reload(); }
 async function boot() {
   if (AS_TAB && localStorage.getItem('scadd_actas_pending')) await ACTAS.claim();
   /* Old v0.18–v0.22 act-as left the employee's sign-in in the shared storage: restore the GM if his saved session is here. */
@@ -146,7 +150,10 @@ async function boot() {
     return renderLogin();
   }
   S.user = session.user;
-  if (S.user.user_metadata?.must_change_password && !AS_TAB) return renderChangePassword(true);
+  /* A normal tab whose sign-in came from a one-time link (act-as) is a leftover test session from before v0.23:
+     show a clear way out instead of the employee's screens or their password page. Staff never sign in by link. */
+  if (!AS_TAB && sessAmr(session).some((m) => m === 'otp' || m === 'magiclink')) S.leftover = true;
+  if (S.user.user_metadata?.must_change_password && !AS_TAB && !S.leftover) return renderChangePassword(true);
   try {
     const [ctx, staff, depts, roles, forms] = await Promise.all([
       rpc('my_context'),
@@ -255,7 +262,7 @@ function renderShell(page, arg) {
   const me = S.ctx.staff; const key = pageKey(page, arg); const P = places();
   const cur = P.find((p) => p.pages.some(([k]) => k === key)) || (page === 'pay' ? P.find((p) => p.k === 'money') : null);
   const other = LANG === 'en' ? ['ar', 'العربية'] : ['en', 'English'];
-  $('#app').innerHTML = `<div class="topbar"><b>${L('سكاد', 'SCADD')}</b><button id="mb">☰</button></div>
+  $('#app').innerHTML = `<div class="topbar"><b>${L('سكاد', 'SCADD')}</b><span class="row" style="gap:6px"><button id="lo2">${LI('خروج', 'Sign out')}</button><button id="mb">☰</button></span></div>
   <div class="shell"><aside class="side" id="side">
     <div class="brand">${L('سكاد', 'SCADD')}</div>
     ${P.map((p) => `<a class="nav place ${cur && cur.k === p.k ? 'active' : ''}" href="#/${p.pages[0][0]}"><span class="pic ${p.cl}">${p.ic}</span><span class="pname">${L(p.ar, p.en)}</span>${p.count ? `<span class="count">${p.count}</span>` : ''}</a>`).join('')}
@@ -271,10 +278,12 @@ function renderShell(page, arg) {
         <a href="#" id="lo">${L('خروج', 'Sign out')}</a>
         <div class="sub">${esc(CFG.version)}</div></div>
       ${me.status === 'trial' ? `<div class="badge b-returned" style="margin-top:6px">${LI('فترة تجربة', 'Probation')}</div>` : ''}</div>
-  </aside><main class="main">${ACTAS.on() ? `<div class="actas-bar"><span>${L(`تجربة: أنت داخل حساب ${ACTAS.name()} في هذا التبويب فقط. ما ترسله يُسجَّل باسمه. حسابك في التبويبات الأخرى لم يتغير.`, `Test: you are inside ${ACTAS.name()}'s account in this tab only. What you send is recorded under their name. Your own account in other tabs is unchanged.`)}</span><button class="btn small" id="aaBack">${LI('إنهاء التجربة', 'End test')}</button></div>` : ''}${navIsTop(P) && NAV.length < 2 ? '' : `<a class="backbtn" id="bk" href="${esc(navParent(page, arg))}">${LANG === 'en' ? '‹' : '›'} ${L('رجوع', 'Back')}</a>`}${cur && cur.pages.length > 1 ? `<nav class="seg">${cur.pages.map(([k, ar, en]) => `<a class="${k === key ? 'on' : ''}" href="#/${k}">${L(ar, en)}${k === 'inbox' && S.ctx.inbox ? ` <span class="count">${S.ctx.inbox}</span>` : ''}</a>`).join('')}</nav>` : ''}<div id="view"><div class="boot">…</div></div></main></div>`;
+  </aside><main class="main">${S.leftover ? `<div class="actas-bar"><span>${L(`هذا المتصفح ما زال داخل حساب ${T(me.name_ar, me.name_en || me.name_ar)} من تجربة سابقة، وليس حسابك.`, `This browser is still inside ${T(me.name_ar, me.name_en || me.name_ar)}'s account from an earlier test, not yours.`)}</span><button class="btn small" id="aaOut">${LI('خروج والعودة لحسابي', 'Sign out and back to my account')}</button></div>` : ''}${ACTAS.on() ? `<div class="actas-bar"><span>${L(`تجربة: أنت داخل حساب ${ACTAS.name()} في هذا التبويب فقط. ما ترسله يُسجَّل باسمه. حسابك في التبويبات الأخرى لم يتغير.`, `Test: you are inside ${ACTAS.name()}'s account in this tab only. What you send is recorded under their name. Your own account in other tabs is unchanged.`)}</span><button class="btn small" id="aaBack">${LI('إنهاء التجربة', 'End test')}</button></div>` : ''}${navIsTop(P) && NAV.length < 2 ? '' : `<a class="backbtn" id="bk" href="${esc(navParent(page, arg))}">${LANG === 'en' ? '‹' : '›'} ${L('رجوع', 'Back')}</a>`}${cur && cur.pages.length > 1 ? `<nav class="seg">${cur.pages.map(([k, ar, en]) => `<a class="${k === key ? 'on' : ''}" href="#/${k}">${L(ar, en)}${k === 'inbox' && S.ctx.inbox ? ` <span class="count">${S.ctx.inbox}</span>` : ''}</a>`).join('')}</nav>` : ''}<div id="view"><div class="boot">…</div></div></main></div>`;
   const ab = $('#aaBack'); if (ab) ab.onclick = () => ACTAS.stop();
+  const ao = $('#aaOut'); if (ao) ao.onclick = leaveLeftover;
   const bk = $('#bk'); if (bk) bk.onclick = (e) => { if (NAV.length > 1) { e.preventDefault(); history.back(); } };
-  $('#lo').onclick = (e) => { e.preventDefault(); if (ACTAS.on()) ACTAS.stop(); else sb.auth.signOut(); };
+  $('#lo').onclick = (e) => { e.preventDefault(); if (ACTAS.on()) ACTAS.stop(); else leaveLeftover(); };
+  $('#lo2').onclick = () => { if (ACTAS.on()) ACTAS.stop(); else leaveLeftover(); };
   $('#lang').onclick = (e) => { e.preventDefault(); setLang(other[0]); };
   $('#meb').onclick = () => { $('#mem').hidden = !$('#mem').hidden; };
   $('#mb').onclick = () => $('#side').classList.toggle('open');
