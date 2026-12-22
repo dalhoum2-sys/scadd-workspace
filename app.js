@@ -1,7 +1,13 @@
 /* SCADD Workspace v0.1 — bilingual (Arabic first, English second) role-based staff system */
 'use strict';
 const CFG = window.SCADD_CONFIG;
-const sb = window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true, autoRefreshToken: true } });
+/* Act-as testing runs in its own browser tab whose sign-in lives only in that tab (sessionStorage), so the GM's own
+   sign-in in his other tabs is never replaced. A tab is an act-as tab if it was opened with ?actas=1 or already marked. */
+const AS_TAB = new URLSearchParams(location.search).get('actas') === '1' || sessionStorage.getItem('scadd_actas_tab') === '1';
+if (AS_TAB) sessionStorage.setItem('scadd_actas_tab', '1');
+const sb = window.supabase.createClient(CFG.url, CFG.key, { auth: AS_TAB
+  ? { persistSession: true, autoRefreshToken: true, storage: window.sessionStorage, storageKey: 'scadd-actas-auth', detectSessionInUrl: false }
+  : { persistSession: true, autoRefreshToken: true } });
 
 const S = { ctx: null, staff: [], depts: {}, roles: {}, forms: {}, user: null };
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -84,45 +90,63 @@ function errMsg(e) {
 async function rpc(fn, args) { const { data, error } = await sb.rpc(fn, args); if (error) throw error; return data; }
 
 /* ---------------- testing: the GM works inside another account ----------------
-   The GM's own session is kept in this tab (sessionStorage) and restored by "Back to my account".
-   Every switch is written to audit_log (ACT_AS) by the admin-users function. */
+   v0.23: the other account opens in a NEW TAB with its own tab-only sign-in. The GM's tabs stay signed in as the GM.
+   The red bar always names the account; "End test" signs that tab out and closes it. No password page ever shows in
+   an act-as tab, so a test can never change an employee's password. Every switch is written to audit_log (ACT_AS). */
 const ACTAS = {
-  on: () => !!sessionStorage.getItem('scadd_actas'),
+  on: () => AS_TAB && !!sessionStorage.getItem('scadd_actas'),
   name: () => sessionStorage.getItem('scadd_actas') || '',
   async start(id) {
     const s = (S.staff || []).find((x) => x.id === id);
+    const w = window.open('about:blank', '_blank');
     const { data: { session } } = await sb.auth.getSession();
     const r = await fetch(`${CFG.url}/functions/v1/admin-users`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, apikey: CFG.key }, body: JSON.stringify({ action: 'act_as', staff_id: id }) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || j.error) return toast(errMsg(j.error || r.statusText), true);
-    sessionStorage.setItem('scadd_actas_back', JSON.stringify({ access_token: session.access_token, refresh_token: session.refresh_token }));
-    const { error } = await sb.auth.verifyOtp({ token_hash: j.token_hash, type: 'magiclink' });
-    if (error) { sessionStorage.removeItem('scadd_actas_back'); return toast(errMsg(error.message), true); }
-    sessionStorage.setItem('scadd_actas', s ? T(s.full_name_ar, s.full_name_en || s.full_name_ar) : '—');
-    location.hash = '#/home'; location.reload();
+    if (!r.ok || j.error) { if (w) w.close(); return toast(errMsg(j.error || r.statusText), true); }
+    localStorage.setItem('scadd_actas_pending', JSON.stringify({ token_hash: j.token_hash, name: s ? T(s.full_name_ar, s.full_name_en || s.full_name_ar) : '—', at: Date.now() }));
+    const url = `${location.pathname}?actas=1#/home`;
+    if (w) w.location.href = url; else { closeModal(); toast(L('اسمح للمتصفح بفتح نافذة جديدة ثم أعد المحاولة.', 'Allow the browser to open a new tab, then try again.'), true); return; }
+    closeModal(); toast(L('فُتح حسابه في تبويب جديد. حسابك هنا لم يتغير.', 'Their account opened in a new tab. Your account here is unchanged.'));
+  },
+  /* In the new tab: take the one-time token (valid 2 minutes), sign in inside this tab only. */
+  async claim() {
+    const p = JSON.parse(localStorage.getItem('scadd_actas_pending') || 'null');
+    localStorage.removeItem('scadd_actas_pending');
+    history.replaceState(null, '', location.pathname + (location.hash || '#/home'));
+    if (!p || Date.now() - p.at > 120000) return false;
+    const { error } = await sb.auth.verifyOtp({ token_hash: p.token_hash, type: 'magiclink' });
+    if (error) return false;
+    sessionStorage.setItem('scadd_actas', p.name);
+    return true;
   },
   async stop() {
-    const back = JSON.parse(sessionStorage.getItem('scadd_actas_back') || 'null');
-    sessionStorage.removeItem('scadd_actas'); sessionStorage.removeItem('scadd_actas_back');
-    const { error } = back ? await sb.auth.setSession(back) : { error: true };
-    if (error) await sb.auth.signOut();
-    location.hash = '#/home'; location.reload();
+    await sb.auth.signOut({ scope: 'local' }).catch(() => {});
+    sessionStorage.removeItem('scadd_actas'); sessionStorage.removeItem('scadd_actas_tab');
+    window.close();
+    $('#app').innerHTML = `<div class="login"><div class="card"><h2>${L('انتهت التجربة', 'Test ended')}</h2><p>${L('يمكنك إغلاق هذا التبويب والعودة لتبويب حسابك.', 'You can close this tab and go back to your own tab.')}</p></div></div>`;
   },
 };
 function actAsConfirm(id) {
   const s = (S.staff || []).find((x) => x.id === id) || {};
   modal(`<h2>${L('الدخول بحسابه للتجربة', 'Use their account to test')}</h2><p><b>${esc(T(s.full_name_ar || '', s.full_name_en || s.full_name_ar || ''))}</b></p>
-    <p>${L('ستعمل داخل حسابه كما يراه تمامًا، وكل ما ترسله يُسجَّل باسمه. يُسجَّل دخولك هذا في سجل التدقيق. ارجع لحسابك من الشريط الأحمر أعلى الصفحة.', 'You will work inside their account exactly as they see it, and anything you send is recorded under their name. This switch is written to the audit log. Return to your account from the red bar at the top.')}</p>
+    <p>${L('يُفتح حسابه في تبويب جديد وتراه كما يراه تمامًا، وكل ما ترسله هناك يُسجَّل باسمه. حسابك في هذا التبويب يبقى كما هو. يُسجَّل دخولك في سجل التدقيق، وتنهي التجربة من الشريط الأحمر.', 'Their account opens in a new tab exactly as they see it, and anything you send there is recorded under their name. Your account in this tab stays as it is. The switch is written to the audit log; end the test from the red bar.')}</p>
     <div class="row"><button class="btn primary" id="aaGo">${LI('ادخل بحسابه', 'Use this account')}</button><button class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div>`);
   $('#aaGo').onclick = () => { $('#aaGo').disabled = true; ACTAS.start(id); };
 }
 
 /* ---------------- boot & auth ---------------- */
 async function boot() {
+  if (AS_TAB && localStorage.getItem('scadd_actas_pending')) await ACTAS.claim();
+  /* Old v0.18–v0.22 act-as left the employee's sign-in in the shared storage: restore the GM if his saved session is here. */
+  const legacy = JSON.parse(sessionStorage.getItem('scadd_actas_back') || 'null');
+  if (legacy && !AS_TAB) { sessionStorage.removeItem('scadd_actas_back'); sessionStorage.removeItem('scadd_actas'); const { error } = await sb.auth.setSession(legacy); if (error) await sb.auth.signOut(); }
   const { data: { session } } = await sb.auth.getSession();
-  if (!session) return renderLogin();
+  if (!session) {
+    if (AS_TAB) { sessionStorage.removeItem('scadd_actas_tab'); $('#app').innerHTML = `<div class="login"><div class="card"><h2>${L('انتهت جلسة التجربة', 'The test session has ended')}</h2><p>${L('أغلق هذا التبويب وابدأ التجربة من جديد من شاشة الموظف.', 'Close this tab and start the test again from the employee\'s screen.')}</p></div></div>`; return; }
+    return renderLogin();
+  }
   S.user = session.user;
-  if (S.user.user_metadata?.must_change_password && !ACTAS.on()) return renderChangePassword(true);
+  if (S.user.user_metadata?.must_change_password && !AS_TAB) return renderChangePassword(true);
   try {
     const [ctx, staff, depts, roles, forms] = await Promise.all([
       rpc('my_context'),
@@ -163,16 +187,20 @@ function renderLogin() {
 function renderChangePassword(forced) {
   const html = `<div class="${forced ? 'login' : ''}"><div class="card" style="max-width:420px;margin:auto">
     <h2>${L('تعيين كلمة مرور جديدة', 'Set a new password')}</h2>
-    ${forced ? `<p class="sub">${L('هذا أول دخول لك. اختر كلمة مرور خاصة بك.', 'This is your first sign-in. Choose your own password.')}</p>` : ''}
+    ${forced ? `<p class="sub">${L('هذا أول دخول لهذا الحساب. اختر كلمة مرور خاصة بك.', 'This is the first sign-in to this account. Choose your own password.')}</p>
+      <div class="kvr"><span>${L('الحساب', 'Account')}</span><b class="ltr">${esc(S.user?.email || '')}</b></div>
+      <p class="muted" style="font-size:13px">${L('إن لم يكن هذا حسابك فلا تغيّر كلمة مروره؛ اضغط «خروج» وادخل بحسابك.', 'If this is not your account, do not change its password; press "Sign out" and sign in with your own.')}</p>` : ''}
     <form id="pf" class="form">
       <div class="field"><label class="lbl">${L('كلمة المرور الجديدة (8 أحرف على الأقل)', 'New password (at least 8 characters)')}</label><input type="password" id="p1" minlength="8" required class="ltr"></div>
       <div class="field"><label class="lbl">${L('تأكيدها', 'Confirm')}</label><input type="password" id="p2" minlength="8" required class="ltr"></div>
-      <button class="btn primary">${LI('حفظ', 'Save')}</button>
+      <div class="row"><button class="btn primary">${LI('حفظ', 'Save')}</button>${forced ? `<button type="button" class="btn" id="pfOut">${LI('خروج', 'Sign out')}</button>` : ''}</div>
     </form></div></div>`;
   if (forced) $('#app').innerHTML = html; else $('#view').innerHTML = html;
+  if ($('#pfOut')) $('#pfOut').onclick = async () => { await sb.auth.signOut(); location.hash = '#/home'; location.reload(); };
   $('#pf').onsubmit = async (ev) => {
     ev.preventDefault();
     if ($('#p1').value !== $('#p2').value) return toast(L('كلمتا المرور غير متطابقتين', 'Passwords do not match'), true);
+    if (AS_TAB) return toast(L('لا يمكن تغيير كلمة المرور أثناء التجربة في حساب آخر.', 'You cannot change the password while testing another account.'), true);
     const { error } = await sb.auth.updateUser({ password: $('#p1').value, data: { must_change_password: false } });
     if (error) return toast(esc(error.message), true);
     toast(L('تم الحفظ', 'Saved')); setTimeout(() => { location.hash = '#/home'; location.reload(); }, 800);
@@ -243,7 +271,7 @@ function renderShell(page, arg) {
         <a href="#" id="lo">${L('خروج', 'Sign out')}</a>
         <div class="sub">${esc(CFG.version)}</div></div>
       ${me.status === 'trial' ? `<div class="badge b-returned" style="margin-top:6px">${LI('فترة تجربة', 'Probation')}</div>` : ''}</div>
-  </aside><main class="main">${ACTAS.on() ? `<div class="actas-bar"><span>${L(`أنت داخل حساب ${ACTAS.name()} للتجربة. ما ترسله يُسجَّل باسمه.`, `You are inside ${ACTAS.name()}'s account for testing. What you send is recorded under their name.`)}</span><button class="btn small" id="aaBack">${LI('عودة لحسابي', 'Back to my account')}</button></div>` : ''}${navIsTop(P) && NAV.length < 2 ? '' : `<a class="backbtn" id="bk" href="${esc(navParent(page, arg))}">${LANG === 'en' ? '‹' : '›'} ${L('رجوع', 'Back')}</a>`}${cur && cur.pages.length > 1 ? `<nav class="seg">${cur.pages.map(([k, ar, en]) => `<a class="${k === key ? 'on' : ''}" href="#/${k}">${L(ar, en)}${k === 'inbox' && S.ctx.inbox ? ` <span class="count">${S.ctx.inbox}</span>` : ''}</a>`).join('')}</nav>` : ''}<div id="view"><div class="boot">…</div></div></main></div>`;
+  </aside><main class="main">${ACTAS.on() ? `<div class="actas-bar"><span>${L(`تجربة: أنت داخل حساب ${ACTAS.name()} في هذا التبويب فقط. ما ترسله يُسجَّل باسمه. حسابك في التبويبات الأخرى لم يتغير.`, `Test: you are inside ${ACTAS.name()}'s account in this tab only. What you send is recorded under their name. Your own account in other tabs is unchanged.`)}</span><button class="btn small" id="aaBack">${LI('إنهاء التجربة', 'End test')}</button></div>` : ''}${navIsTop(P) && NAV.length < 2 ? '' : `<a class="backbtn" id="bk" href="${esc(navParent(page, arg))}">${LANG === 'en' ? '‹' : '›'} ${L('رجوع', 'Back')}</a>`}${cur && cur.pages.length > 1 ? `<nav class="seg">${cur.pages.map(([k, ar, en]) => `<a class="${k === key ? 'on' : ''}" href="#/${k}">${L(ar, en)}${k === 'inbox' && S.ctx.inbox ? ` <span class="count">${S.ctx.inbox}</span>` : ''}</a>`).join('')}</nav>` : ''}<div id="view"><div class="boot">…</div></div></main></div>`;
   const ab = $('#aaBack'); if (ab) ab.onclick = () => ACTAS.stop();
   const bk = $('#bk'); if (bk) bk.onclick = (e) => { if (NAV.length > 1) { e.preventDefault(); history.back(); } };
   $('#lo').onclick = (e) => { e.preventDefault(); if (ACTAS.on()) ACTAS.stop(); else sb.auth.signOut(); };
