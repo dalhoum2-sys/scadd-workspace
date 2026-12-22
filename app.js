@@ -329,6 +329,7 @@ async function route() {
       case 'mine': await viewList(v, 'mine'); break;
       case 'inbox': await viewList(v, 'inbox'); break;
       case 'records': await viewList(v, 'records', arg); break;
+      case 'evals': await viewEvals(v); break;
       case 'sub': await viewSubmission(v, arg); break;
       case 'team': await viewTeam(v, arg); break;
       case 'person': await viewPerson(v, arg); break;
@@ -620,13 +621,15 @@ async function viewSubmission(v, id) {
     <div class="card" style="margin-top:14px"><div class="kv">${def.fields.map((f) => `<div class="k">${L(f.label_ar, f.label_en)}</div><div>${showVal(f, s.data[f.key], s.data)}</div>`).join('')}</div></div>
     <div class="card" style="margin-top:14px"><h3>${L('السجل', 'History')}</h3><ul class="timeline">${(acts || []).map((a) => `<li><b>${LI(...(DECISION[a.decision] || [a.decision, '']))}</b> · ${esc(staffName(a.actor))} · <span class="sub">${fmtDT(a.created_at)}</span>${a.comment ? `<div>${esc(a.comment)}</div>` : ''}</li>`).join('')}</ul>
       <div class="row no-print" style="margin-top:10px"><input type="text" id="cmt" placeholder="تعليق · Comment"><button class="btn" id="addc">${LI('إضافة تعليق', 'Add comment')}</button>
-      ${mine && ['submitted', 'returned'].includes(s.status) && s.step === 0 ? `<button class="btn bad" id="cancel">${LI('إلغاء الطلب', 'Cancel request')}</button>` : ''}</div></div>`;
+      ${mine && ['submitted', 'returned'].includes(s.status) && s.step === 0 ? `<button class="btn bad" id="cancel">${LI('إلغاء الطلب', 'Cancel request')}</button>` : ''}
+      ${typeof EVAL_FORMS !== 'undefined' && EVAL_FORMS.includes(s.form_code) && s.status !== 'returned' && S.forms['EV-RO'] && (S.forms['EV-RO'].submit_roles || []).some((r) => has(r)) ? `<button class="btn" id="reopen">${LI('طلب إعادة فتح', 'Ask to reopen')}</button>` : ''}</div></div>`;
   v.querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
     b.disabled = true;
     try { await rpc('act_on', { p_id: id, p_decision: b.dataset.act, p_comment: $('#cm').value || null }); toast(L('تم', 'Done')); S.ctx = await rpc('my_context'); route(); }
     catch (e) { b.disabled = false; toast(errMsg(e), true); }
   });
   $('#addc').onclick = async () => { if (!$('#cmt').value.trim()) return; try { await rpc('act_on', { p_id: id, p_decision: 'comment', p_comment: $('#cmt').value }); route(); } catch (e) { toast(errMsg(e), true); } };
+  if ($('#reopen')) $('#reopen').onclick = () => evalReopen(s);
   const c = $('#cancel'); if (c) c.onclick = async () => { try { await rpc('cancel_submission', { p_id: id }); route(); } catch (e) { toast(errMsg(e), true); } };
 }
 

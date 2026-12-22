@@ -72,7 +72,7 @@ async function viewOps(v) {
   v.innerHTML = `<div class="page-head"><div><h1>${L('سير العمليات', 'Operations')}</h1>
       <div class="muted">${esc(T(`${stuck.length} طلبًا مفتوحًا · ${cal.today || 0} موعدًا اليوم`, `${stuck.length} open requests · ${cal.today || 0} appointments today`))}</div>
       <div class="sub">${L(`الأحمر يعني أن أحدًا يجب أن يتصرف الآن. الطلب الذي لم يتحرك ${OPS_RED_DAYS} أيام يصبح أحمر. التظلمات والاستقالات والحوادث لا تظهر هنا، وتراها مديرة البرامج والمدير العام فقط.`, `Red means someone must act now. A request that has not moved for ${OPS_RED_DAYS} days turns red. Grievances, resignations and incidents never show here; only the Program Director and the General Manager see them.`)}</div></div>
-      <div class="row"><a class="btn primary" href="#/forms/F01">${L('جولة الصباح', 'Morning round')}</a><a class="btn" href="#/forms/F02">${L('مشكلة تشغيلية', 'Operational issue')}</a></div></div>
+      <div class="row"><a class="btn primary" href="#/forms/F01">${L('جولة الصباح', 'Morning round')}</a><a class="btn" href="#/forms/F02">${L('مشكلة تشغيلية', 'Operational issue')}</a><a class="btn" href="#/evals">${L('نتائج التقييمات', 'Evaluation results')}</a></div></div>
     <div class="card"><h2 style="margin-top:0">${L('ما يحتاج تدخلًا', 'What needs action')}</h2>
       ${need.length ? `<div class="needs">${need.join('')}</div>` : `<div class="allclear">${L('كل شيء يسير كما يجب.', 'Everything is moving as it should.')}</div>`}</div>
     <h3 class="section" id="daily">${L('نماذج اليوم', 'Today\'s forms')}</h3>
