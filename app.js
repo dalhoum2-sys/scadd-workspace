@@ -241,7 +241,8 @@ function places() {
   if (isGM()) ppl.push(['roles', 'المناصب', 'Positions']);
   if (c.kpi_collector) ppl.push(['kpi', 'إدخال المؤشرات', 'KPI entry']);
   if (ppl.length) P.push({ k: 'people', ic: '◉', cl: 'violet', ar: 'الموظفون', en: 'People', pages: ppl });
-  if (has('GM', 'PD', 'AD')) P.push({ k: 'families', ic: '❀', cl: 'teal', ar: 'الأسر', en: 'Families', pages: [['adm', 'الطلبات', 'Enquiries'], ['adm/clients', 'الملفات', 'Files']] });
+  if (has('GM', 'PD', 'AD')) P.push({ k: 'families', ic: '❀', cl: 'teal', ar: 'الأسر', en: 'Families', pages: [['adm/students', 'الطلاب', 'Students'], ['adm', 'الطلبات', 'Enquiries'], ['adm/archive', 'الأرشيف', 'Archive']] });
+  else if (has('FM')) P.push({ k: 'families', ic: '❀', cl: 'teal', ar: 'الأسر', en: 'Families', pages: [['adm/students', 'الطلاب', 'Students']] });
   if (has('GM', 'FM')) P.push({ k: 'money', ic: '◈', cl: 'amber', ar: 'المال', en: 'Money', pages: [['pay', 'الرواتب', 'Payroll'], ['inc', 'الرسوم', 'Fees'], ['inc/bank', 'البنك', 'Bank']] });
   P.push({ k: 'requests', ic: '✉', cl: 'blue', ar: 'الطلبات', en: 'Requests', count: c.inbox,
     pages: [['forms', 'طلب جديد', 'New request'], ['inbox', 'بانتظاري', 'Waiting for me'], ['mine', 'طلباتي', 'Mine'], ['records', 'السجلات', 'Records']] });
@@ -251,7 +252,7 @@ function places() {
 /* Which page key a route belongs to, e.g. #/hr/month/2026-12 → hr/month, #/adm/c/<id> → adm/clients */
 function pageKey(page, arg) {
   if (page === 'hr') return ['month', 'attendance', 'leave'].includes(arg) ? 'hr/month' : 'hr';
-  if (page === 'adm') return ['clients', 'c', 'enrolments'].includes(arg) ? 'adm/clients' : 'adm';
+  if (page === 'adm') return ['students', 's'].includes(arg) ? 'adm/students' : arg === 'archive' ? 'adm/archive' : ['clients', 'c', 'enrolments'].includes(arg) ? 'adm/archive' : 'adm';
   if (page === 'inc') return arg === 'bank' ? 'inc/bank' : 'inc';
   if (page === 'sub') return 'records';
   if (page === 'role' || page === 'person') return page === 'role' ? 'roles' : 'team';
@@ -316,7 +317,8 @@ function navIsTop(P) {
 function navParent(page, arg) {
   const m = { sub: '#/mine', forms: '#/forms', records: '#/records', person: '#/team', team: '#/team', file: '#/home', as: '#/as',
     cases: '#/cases', role: '#/roles', hr: '#/hr', adm: '#/adm', inc: '#/inc', pay: '#/pay', admin: '#/admin', dash: '#/dash', issues: '#/issues', cal: '#/cal' };
-  if (page === 'adm' && ['c', 'clients', 'enrolments'].includes(arg)) return '#/adm/clients';
+  if (page === 'adm' && arg === 's') return '#/adm/students';
+  if (page === 'adm' && ['c', 'clients', 'enrolments'].includes(arg)) return '#/adm/archive';
   if (page === 'as' && !arg) return '#/home';
   const to = m[page] || '#/home';
   return to === location.hash ? '#/home' : to;
@@ -840,16 +842,7 @@ async function viewAdmin(v, tab = 'staff', arg2) {
    <div class="row" style="margin-bottom:14px">${tabs.map(([k, a, e]) => `<a class="btn ${k === tab ? 'primary' : ''}" href="#/admin/${k}">${LI(a, e)}</a>`).join('')}</div><div id="ab"></div>`;
   const ab = $('#ab');
   if (tab === 'staff') {
-    const privs = await Promise.all(S.staff.map((s) => rpc('staff_private', { sid: s.id }).then((r) => r[0] || {})));
-    ab.innerHTML = `<div class="row" style="margin-bottom:10px"><button class="btn primary" id="ns">${LI('موظف جديد', 'New staff member')}</button></div>
-     <div class="tbl"><table><tr><th>${L('الاسم', 'Name')}</th><th>${L('الدور', 'Role')}</th><th>${L('القسم', 'Dept')}</th><th>${L('المشرف', 'Supervisor')}</th><th>${L('الحالة', 'Status')}</th><th>${L('البريد', 'Email')}</th><th>${L('الدخول', 'Login')}</th><th></th></tr>
-     ${S.staff.map((s, i) => `<tr><td>${L(s.full_name_ar, s.full_name_en)}<div class="sub">${esc(s.code || '')}</div></td><td>${roleName(s.role_code)}${(s.extra_roles || []).length ? `<div class="sub">+ ${esc(s.extra_roles.join(', '))}</div>` : ''}</td><td>${deptName(s.dept_code)}</td><td>${esc(staffName(s.supervisor_id))}</td>
-       <td>${esc(s.status)}</td><td class="ltr">${esc(privs[i].email || '')}</td><td>${privs[i].has_login ? `<span class="badge b-approved">${LI('مفعل', 'Active')}</span>` : `<span class="badge">${LI('لا يوجد', 'None')}</span>`}</td>
-       <td style="white-space:nowrap"><button class="btn small" data-edit="${s.id}">${LI('تعديل', 'Edit')}</button>
-       ${privs[i].has_login ? `<button class="btn small" data-acc="reset_password" data-id="${s.id}">${LI('كلمة مرور مؤقتة', 'Temp password')}</button>` : `<button class="btn small ok" data-acc="create_login" data-id="${s.id}">${LI('إنشاء دخول', 'Create login')}</button>`}</td></tr>`).join('')}</table></div>`;
-    $('#ns').onclick = () => staffModal(null, {});
-    ab.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => { const i = S.staff.findIndex((x) => x.id === b.dataset.edit); staffModal(S.staff[i], privs[i]); });
-    ab.querySelectorAll('[data-acc]').forEach((b) => b.onclick = () => accountAction(b.dataset.acc, b.dataset.id, privs[S.staff.findIndex((x) => x.id === b.dataset.id)]));
+    await adminStaff(ab);
   } else if (tab === 'lists') {
     await adminLists(ab, arg2);
   } else if (tab === 'access') {
@@ -873,6 +866,47 @@ async function viewAdmin(v, tab = 'staff', arg2) {
     const { data } = await sb.from('audit_log').select('id,at,actor,table_name,row_id,action').order('id', { ascending: false }).limit(200);
     ab.innerHTML = `<div class="tbl"><table><tr><th>#</th><th>${L('الوقت', 'Time')}</th><th>${L('الجدول', 'Table')}</th><th>${L('العملية', 'Action')}</th><th>${L('السجل', 'Row')}</th></tr>${(data || []).map((a) => `<tr><td>${a.id}</td><td>${fmtDT(a.at)}</td><td>${esc(a.table_name)}</td><td>${esc(a.action)}</td><td class="ltr sub">${esc(a.row_id)}</td></tr>`).join('')}</table></div>`;
   }
+}
+/* v0.29 Admin > Staff and logins: same order as the Staff page (HR number), with search, filters and sorting,
+   and the real login state from the server (RPC admin_staff_list, GM only). */
+const ADM = { q: '', role: '', dept: '', st: 'current', login: '', sort: 'no' };
+async function adminStaff(ab) {
+  const list = await rpc('admin_staff_list');
+  const LOGIN = { none: ['لا يوجد دخول', 'No login'], never: ['لم يدخل بعد', 'Never signed in'], must: ['عليه تغيير كلمة المرور', 'Must change password'], ok: ['يدخل', 'Active'], off: ['موقوف', 'Disabled'] };
+  const lst = (x) => !x.has_login ? 'none' : x.disabled ? 'off' : !x.last_sign_in_at ? 'never' : x.must_change ? 'must' : 'ok';
+  const roles = [...new Set(list.map((x) => x.role_code))]; const depts = [...new Set(list.map((x) => x.dept_code).filter(Boolean))];
+  ab.innerHTML = `<div class="card tight" style="margin-bottom:12px"><div class="row" style="gap:8px;flex-wrap:wrap">
+      <input type="search" id="aq" value="${esc(ADM.q)}" placeholder="${esc(T('بحث بالاسم أو الرمز أو البريد', 'Search name, code or email'))}" style="flex:2;min-width:200px">
+      <select id="ast"><option value="current">${L('الحاليون', 'Current')}</option><option value="left">${L('السابقون', 'Left')}</option><option value="">${L('الكل', 'All')}</option></select>
+      <select id="arl"><option value="">${L('كل الأدوار', 'All roles')}</option>${roles.map((r) => `<option value="${r}">${roleName(r)}</option>`).join('')}</select>
+      <select id="adp"><option value="">${L('كل الأقسام', 'All departments')}</option>${depts.map((d) => `<option value="${d}">${deptName(d)}</option>`).join('')}</select>
+      <select id="alg"><option value="">${L('كل حالات الدخول', 'Any login state')}</option>${Object.entries(LOGIN).map(([k, t]) => `<option value="${k}">${L(...t)}</option>`).join('')}</select>
+      <select id="aso">${[['no', 'الرقم الوظيفي', 'Staff number'], ['name', 'الاسم', 'Name'], ['role', 'الدور', 'Role'], ['dept', 'القسم', 'Department'], ['seen', 'آخر دخول', 'Last sign-in']].map(([k, a, e]) => `<option value="${k}">${L('ترتيب: ', 'Sort: ')}${L(a, e)}</option>`).join('')}</select>
+      <span class="spacer"></span><button class="btn primary" id="ns">${LI('موظف جديد', 'New staff member')}</button></div></div><div id="atb"></div>`;
+  [['#ast', 'st'], ['#arl', 'role'], ['#adp', 'dept'], ['#alg', 'login'], ['#aso', 'sort']].forEach(([id, k]) => { $(id).value = ADM[k]; });
+  const nameOf = (x) => T(x.full_name_ar, x.full_name_en || x.full_name_ar);
+  const draw = () => {
+    const q = ADM.q.trim().toLowerCase();
+    let rows = list.filter((x) => (!ADM.st || (ADM.st === 'left' ? x.status === 'left' : x.status !== 'left')) && (!ADM.role || x.role_code === ADM.role) && (!ADM.dept || x.dept_code === ADM.dept)
+      && (!ADM.login || lst(x) === ADM.login) && (!q || `${x.full_name_ar} ${x.full_name_en || ''} ${x.code || ''} ${x.staff_no || ''} ${x.email || ''}`.toLowerCase().includes(q)));
+    const cmp = { no: (a, b) => String(a.staff_no || 'z').localeCompare(String(b.staff_no || 'z')), name: (a, b) => nameOf(a).localeCompare(nameOf(b), LANG === 'en' ? 'en' : 'ar'),
+      role: (a, b) => roleName(a.role_code).localeCompare(roleName(b.role_code)) || nameOf(a).localeCompare(nameOf(b)), dept: (a, b) => deptName(a.dept_code).localeCompare(deptName(b.dept_code)) || nameOf(a).localeCompare(nameOf(b)),
+      seen: (a, b) => String(b.last_sign_in_at || '').localeCompare(String(a.last_sign_in_at || '')) }[ADM.sort];
+    rows = [...rows].sort(cmp);
+    $('#atb').innerHTML = `<div class="sub" style="margin-bottom:6px">${L(`${rows.length} من ${list.length}`, `${rows.length} of ${list.length}`)}</div><div class="tbl"><table><tr><th>${L('الرقم', 'No.')}</th><th>${L('الاسم', 'Name')}</th><th>${L('الدور', 'Role')}</th><th>${L('القسم', 'Dept')}</th><th>${L('المشرف', 'Supervisor')}</th><th>${L('البريد', 'Email')}</th><th>${L('الدخول', 'Login')}</th><th></th></tr>
+     ${rows.map((x) => { const k = lst(x); return `<tr><td class="ltr">${esc(x.staff_no || '')}<div class="sub">${esc(x.code || '')}</div></td><td>${esc(nameOf(x))}${x.status === 'left' ? ` <span class="badge">${LI('غادر', 'Left')}</span>` : x.status === 'trial' ? ` <span class="badge b-returned">${LI('تجربة', 'Probation')}</span>` : ''}</td>
+       <td>${roleName(x.role_code)}${(x.extra_roles || []).length ? `<div class="sub">+ ${esc(x.extra_roles.join(', '))}</div>` : ''}</td><td>${deptName(x.dept_code)}</td><td>${esc(x.supervisor_id ? (() => { const sp = S.staff.find((y) => y.id === x.supervisor_id); return sp ? T(sp.full_name_ar, sp.full_name_en || sp.full_name_ar) : ''; })() : '')}</td>
+       <td class="ltr">${esc(x.email || '')}</td><td><span class="badge ${k === 'ok' ? 'b-approved' : k === 'off' ? 'b-rejected' : k === 'none' ? '' : 'b-returned'}">${LI(...LOGIN[k])}</span>${x.last_sign_in_at ? `<div class="sub">${fmtDT(x.last_sign_in_at)}</div>` : ''}</td>
+       <td style="white-space:nowrap"><button class="btn small" data-edit="${x.id}">${LI('تعديل', 'Edit')}</button>
+       ${k === 'none' ? `<button class="btn small ok" data-acc="create_login" data-id="${x.id}">${LI('إنشاء دخول', 'Create login')}</button>` : k === 'off' ? `<button class="btn small ok" data-acc="enable_login" data-id="${x.id}">${LI('إعادة تفعيل الدخول', 'Enable login')}</button>` : `<button class="btn small" data-acc="reset_password" data-id="${x.id}">${LI('كلمة مرور مؤقتة', 'Temp password')}</button>`}</td></tr>`; }).join('')}</table></div>`;
+    const priv = (id) => { const x = list.find((y) => y.id === id); return { email: x.email, phone: x.phone, hire_date: x.hire_date, probation_end: x.probation_end, has_login: x.has_login }; };
+    $('#atb').querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => staffModal(S.staff.find((x) => x.id === b.dataset.edit), priv(b.dataset.edit)));
+    $('#atb').querySelectorAll('[data-acc]').forEach((b) => b.onclick = () => accountAction(b.dataset.acc, b.dataset.id, priv(b.dataset.id)));
+  };
+  $('#aq').oninput = (e) => { ADM.q = e.target.value; draw(); };
+  [['#ast', 'st'], ['#arl', 'role'], ['#adp', 'dept'], ['#alg', 'login'], ['#aso', 'sort']].forEach(([id, k]) => { $(id).onchange = (e) => { ADM[k] = e.target.value; draw(); }; });
+  $('#ns').onclick = () => staffModal(null, {});
+  draw();
 }
 async function accountAction(action, id, priv, confirmed) {
   const s = S.staff.find((x) => x.id === id);

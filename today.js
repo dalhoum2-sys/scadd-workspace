@@ -67,7 +67,7 @@ async function viewToday(v) {
     <div id="teamc"></div>
     <div class="vital">
       ${vital('#/hr', hr ? hr.proposed_active : '—', 'موظفون على رأس عملهم', 'people on staff')}
-      ${vital('#/adm/clients', adm ? adm.active : '—', 'أطفال مسجلون', 'children enrolled')}
+      ${vital('#/adm/students', adm ? adm.active : '—', 'أطفال مسجلون', 'children enrolled')}
       ${vital('#/inc', cover, `من رسوم المركز لشهر ${monthName(incM)} محصّلة`, `of ${monthName(incM)} centre fees collected`)}
       ${vital('#/pay', cp ? jd(cp.net) : '—', `صافي رواتب المركز ${monthName(payM)}`, `${monthName(payM)} centre net payroll`)}
     </div>`;

@@ -45,6 +45,9 @@ async function admLoad() {
   return { clients: C.data || [], enquiries: E.data || [], enrols: N.data || [], reviews: R.data || [] };
 }
 async function viewAdm(v, tab, arg) {
+  if (tab === 'students') return viewStudents(v);
+  if (tab === 's') return viewStudent(v, arg);
+  if (tab === 'archive') return viewArchive(v);
   if (!admCanRead()) throw new Error('NOT_ALLOWED');
   tab = tab || 'enquiries';
   const [d, sm] = await Promise.all([admLoad(), rpc('adm_summary')]);
