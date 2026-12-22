@@ -12,7 +12,11 @@ const CAL_KINDS = {
 const CAL_ST = { booked: ['محجوز', 'Booked'], confirmed: ['مؤكد', 'Confirmed'], done: ['تم', 'Done'], cancelled: ['ملغى', 'Cancelled'], no_show: ['لم يحضر', 'No-show'] };
 const CAL_CANCEL = [['مرض الطفل', 'Child illness'], ['ظرف عائلي', 'Family reason'], ['مواصلات', 'Transport'], ['مرض الموظف', 'Staff illness'], ['إجازة الموظف', 'Staff leave'], ['لا بديل مؤهل', 'No qualified substitute'], ['إغلاق أو عطلة', 'Closure or holiday'], ['خطأ في الجدولة', 'Scheduling error'], ['أخرى', 'Other']];
 const CAL_H0 = 8, CAL_H1 = 18, CAL_PX = 56;
-const calCanWrite = () => has('GM', 'PD', 'AD', 'OP');
+/* v0.25: supervisors book too (GM 22 Dec): sessions of the children they supervise and meetings they take part in.
+   The database enforces it (policy appt_sup_write); the office roles can book anything. */
+const CAL_SUP = ['BA', 'QS', 'IS', 'IH', 'SL', 'OT'];
+const calCanWrite = () => has('GM', 'PD', 'AD', 'OP', ...CAL_SUP);
+const calOffice = () => has('GM', 'PD', 'AD', 'OP');
 const calAll = () => has('GM', 'PD', 'AD', 'OP');
 const CAL = { view: localStorage.getItem('scadd_calview') || 'week', date: null, off: new Set(JSON.parse(localStorage.getItem('scadd_caloff') || '[]')), who: '' };
 
@@ -29,24 +33,24 @@ async function viewCal(v, arg) {
   else if (CAL.view === 'week') { from = dAdd(d, -d.getDay()); to = dAdd(from, 7); }
   else { const f = new Date(d.getFullYear(), d.getMonth(), 1); from = dAdd(f, -f.getDay()); to = dAdd(from, 42); }
   from.setHours(0, 0, 0, 0); to.setHours(0, 0, 0, 0);
-  const [{ data: ap, error }, cases] = await Promise.all([
-    sb.from('appointment').select('*').gte('start_at', from.toISOString()).lt('start_at', to.toISOString()).order('start_at'),
+  const [ap, cases] = await Promise.all([
+    calFetch(from, to),
     S.calCases ? Promise.resolve(S.calCases) : rpc('my_cases', calAll() ? { p_all: true } : {}).catch(() => []),
   ]);
-  if (error) throw error;
   S.calCases = cases || [];
   const cmap = Object.fromEntries(S.calCases.map((c) => [c.client_id, cname(c, true)]));
   const me = S.ctx.staff.id;
   let list = (ap || []).filter((a) => !CAL.off.has(a.kind));
   if (CAL.who === 'me' || !calAll()) list = list.filter((a) => (a.staff_ids || []).includes(me) || a.supervisor_id === me || !calAll());
   else if (CAL.who) list = list.filter((a) => (a.staff_ids || []).includes(CAL.who) || a.supervisor_id === CAL.who);
+  list = calGroup(list);
   const title = CAL.view === 'month' ? d.toLocaleDateString(LOC(), { month: 'long', year: 'numeric' })
     : CAL.view === 'week' ? `${from.toLocaleDateString(LOC(), { day: 'numeric', month: 'long' })} – ${dAdd(to, -1).toLocaleDateString(LOC(), { day: 'numeric', month: 'long', year: 'numeric' })}`
     : d.toLocaleDateString(LOC(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const staffOpts = (S.staff || []).filter((s) => s.status !== 'left');
   v.innerHTML = `<div class="cal">
     <div class="cal-bar"><nav class="seg">${[['day', 'يوم', 'Day'], ['week', 'أسبوع', 'Week'], ['month', 'شهر', 'Month']].map(([k, a, e]) => `<a href="javascript:void 0" data-cv="${k}" class="${CAL.view === k ? 'on' : ''}">${L(a, e)}</a>`).join('')}</nav>
-      <span class="spacer"></span>${calCanWrite() ? `<button class="btn primary" id="calNew">${LI('موعد جديد', 'New appointment')}</button>` : ''}</div>
+      <span class="spacer"></span>${calOffice() && CAL.view === 'week' ? `<button class="btn" id="calRep">${LI('تكرار هذا الأسبوع', 'Repeat this week')}</button>` : ''}${calCanWrite() ? `<button class="btn primary" id="calNew">${LI('موعد جديد', 'New appointment')}</button>` : ''}</div>
     <div class="cal-head"><h1>${esc(title)}</h1><div class="row"><button class="btn small" data-step="-1">${LANG === 'en' ? '‹' : '›'}</button><button class="btn small" data-step="0">${L('اليوم', 'Today')}</button><button class="btn small" data-step="1">${LANG === 'en' ? '›' : '‹'}</button></div></div>
     <div class="cal-body"><aside class="cal-side">${calMini(d)}
       <h4>${L('التقاويم', 'Calendars')}</h4>${Object.entries(CAL_KINDS).map(([k, t]) => `<label class="cal-k"><input type="checkbox" data-k="${k}" ${CAL.off.has(k) ? '' : 'checked'} style="accent-color:${t[2]}"><span>${L(t[0], t[1])}</span></label>`).join('')}
@@ -61,11 +65,60 @@ async function viewCal(v, arg) {
   v.querySelectorAll('[data-day]').forEach((a) => a.onclick = (e) => { e.stopPropagation(); CAL.date = new Date(a.dataset.day + 'T12:00:00'); if (a.dataset.go) { CAL.view = 'day'; localStorage.setItem('scadd_calview', 'day'); } route(); });
   if ($('#calWho')) $('#calWho').onchange = (e) => { CAL.who = e.target.value; route(); };
   if ($('#calNew')) $('#calNew').onclick = () => calEdit(null, dIso(d));
-  v.querySelectorAll('[data-ap]').forEach((a) => a.onclick = (e) => { e.stopPropagation(); calShow((ap || []).find((x) => x.id === a.dataset.ap), cmap); });
+  if ($('#calRep')) $('#calRep').onclick = () => calRepeat(from);
+  v.querySelectorAll('[data-ap]').forEach((a) => a.onclick = (e) => { e.stopPropagation(); calShow(list.find((x) => x.id === a.dataset.ap) || ap.find((x) => x.id === a.dataset.ap), cmap); });
   if (calCanWrite()) v.querySelectorAll('[data-slot]').forEach((c) => c.onclick = (e) => {
     const r = c.getBoundingClientRect(); const h = CAL_H0 + Math.floor((e.clientY - r.top) / CAL_PX * 2) / 2;
     calEdit(null, c.dataset.slot, `${String(Math.floor(h)).padStart(2, '0')}:${h % 1 ? '30' : '00'}`, c.dataset.person || null);
   });
+}
+
+/* v0.25: since 22 Dec all children's sessions are booked here (about 450 a week, imported from the old scheduler).
+   The API returns at most 1,000 rows per request, so read in pages. Rows that share source_ref are one group
+   session with several children: they show once, with the children listed inside. */
+async function calFetch(from, to) {
+  const out = []; const N = 1000;
+  for (let i = 0; i < 20; i++) {
+    const { data, error } = await sb.from('appointment').select('*').gte('start_at', from.toISOString()).lt('start_at', to.toISOString())
+      .order('start_at').order('id').range(i * N, i * N + N - 1);
+    if (error) throw error;
+    out.push(...(data || [])); if (!data || data.length < N) break;
+  }
+  return out;
+}
+function calGroup(list) {
+  const by = new Map(); const out = [];
+  for (const a of list) {
+    if (!a.source_ref) { out.push(a); continue; }
+    const g = by.get(a.source_ref);
+    if (g) { g.members.push(a); continue; }
+    const x = { ...a, members: [a] }; by.set(a.source_ref, x); out.push(x);
+  }
+  for (const x of out) if (x.members) {
+    if (x.members.length < 2) { delete x.members; continue; }
+    const live = x.members.filter((m) => m.status !== 'cancelled');
+    x.status = live.length ? (live.every((m) => m.status === live[0].status) ? live[0].status : 'booked') : 'cancelled';
+    x.staff_ids = [...new Set(x.members.flatMap((m) => m.staff_ids || []))];
+  }
+  return out;
+}
+const calKids = (a, cmap) => a.members ? L(`${a.members.length} أطفال`, `${a.members.length} children`) : (a.client_id ? cmap[a.client_id] || '' : '');
+
+/* Copies this week's sessions, supervision and internal items to the following weeks (RPC repeat_week).
+   Skips anything already there and anything that would double-book a person or room. */
+function calRepeat(from) {
+  const f = dIso(from); const end = dIso(dAdd(from, 6));
+  modal(`<h2>${L('تكرار هذا الأسبوع', 'Repeat this week')}</h2>
+    <p>${L(`تُنسخ جلسات الأطفال والإشراف والمواعيد الداخلية من ${f} إلى ${end} إلى الأسابيع التالية. ما هو موجود أصلًا لا يتكرر، وما يتعارض مع موعد آخر يُترك.`, `Children's sessions, supervision and internal items from ${f} to ${end} are copied to the following weeks. Anything already there is not repeated, and anything that clashes with another appointment is left out.`)}</p>
+    <form id="rpf" class="form"><div class="field"><label class="lbl">${L('عدد الأسابيع', 'Number of weeks')}</label><select name="w">${[1, 2, 3, 4, 6, 8, 12].map((n) => `<option ${n === 1 ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+    <div class="row" style="margin-top:10px"><button class="btn primary">${LI('تكرار', 'Repeat')}</button><button type="button" class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div></form>`);
+  $('#rpf').onsubmit = async (ev) => {
+    ev.preventDefault(); const btn = ev.target.querySelector('button.primary'); btn.disabled = true;
+    try {
+      const r = await rpc('repeat_week', { p_from: f, p_weeks: Number(new FormData(ev.target).get('w')) });
+      closeModal(); toast(L(`أُضيف ${r.added} موعدًا · موجود مسبقًا ${r.already_there} · متعارض ${r.clash}`, `Added ${r.added} · already there ${r.already_there} · clashes ${r.clash}`)); route();
+    } catch (e) { btn.disabled = false; toast(errMsg(e), true); }
+  };
 }
 
 function calMini(d) {
@@ -79,7 +132,7 @@ function calCard(a, cmap, top, h) {
   const k = CAL_KINDS[a.kind] || CAL_KINDS.other; const s = new Date(a.start_at), e = new Date(a.end_at);
   const who = (a.staff_ids || []).map((id) => { const x = (S.staff || []).find((y) => y.id === id); return x ? T(x.full_name_ar, x.full_name_en || x.full_name_ar).split(' ').slice(0, 2).join(' ') : ''; }).filter(Boolean).join('، ');
   return `<a href="javascript:void 0" class="ev ${a.status}" data-ap="${a.id}" style="--c:${k[2]};top:${top}px;height:${Math.max(h, 22)}px">
-    <b>${hm(s)} ${esc(a.title || T(k[0], k[1]))}</b>${a.client_id ? ` <bdi>${esc(cmap[a.client_id] || '')}</bdi>` : ''}
+    <b>${hm(s)} ${esc(a.title || T(k[0], k[1]))}</b>${a.client_id ? ` <bdi>${esc(calKids(a, cmap))}</bdi>` : ''}
     ${h > 34 ? `<span>${esc(who)}${a.room ? ' · ' + esc(a.room) : ''}</span>` : ''}${a.status !== 'booked' && h > 50 ? `<i>${L(...CAL_ST[a.status])}</i>` : ''}</a>`;
 }
 
@@ -93,8 +146,29 @@ function calGrid(days, list, cmap, byPerson) {
   const pos = (a) => { const s = new Date(a.start_at), e = new Date(a.end_at); const top = ((s.getHours() + s.getMinutes() / 60) - CAL_H0) * CAL_PX; return [top, ((e - s) / 3600000) * CAL_PX]; };
   return `<div class="grid-cal" style="--cols:${cols.length}"><div class="gc-head"><span></span>${cols.map((c) => `<a href="javascript:void 0" data-day="${c.key}" data-go="1" class="${c.today ? 'today' : ''}">${esc(c.label)}</a>`).join('')}</div>
     <div class="gc-body"><div class="gc-hours">${hours.map((h) => `<span style="height:${CAL_PX}px">${h}:00</span>`).join('')}</div>
-    ${cols.map((c) => `<div class="gc-col" data-slot="${c.key}" ${c.person ? `data-person="${c.person}"` : ''} style="height:${hours.length * CAL_PX}px">${c.items.map((a) => { const [tp, h] = pos(a); return calCard(a, cmap, tp, h); }).join('')}</div>`).join('')}</div></div>
+    ${cols.map((c) => `<div class="gc-col" data-slot="${c.key}" ${c.person ? `data-person="${c.person}"` : ''} style="height:${hours.length * CAL_PX}px">${calLanes(c, cmap, pos, days.length === 1 ? 10 : 3)}</div>`).join('')}</div></div>
     ${!list.length ? `<p class="muted" style="text-align:center;margin-top:12px">${L('لا مواعيد في هذه الفترة.', 'No appointments in this period.')}</p>` : ''}`;
+}
+
+/* Overlapping appointments sit side by side (up to 3). A busier stretch shows one block with the count, which opens
+   the day split by person, so a week with hundreds of sessions stays readable. */
+function calLanes(c, cmap, pos, max) {
+  const its = [...c.items].sort((a, b) => new Date(a.start_at) - new Date(b.start_at)); const html = [];
+  let i = 0;
+  while (i < its.length) {
+    const cl = [its[i]]; let end = +new Date(its[i].end_at); let j = i + 1;
+    while (j < its.length && +new Date(its[j].start_at) < end) { cl.push(its[j]); end = Math.max(end, +new Date(its[j].end_at)); j++; }
+    const lanes = []; for (const a of cl) { let k = lanes.findIndex((t) => t <= +new Date(a.start_at)); if (k < 0) { k = lanes.length; lanes.push(0); } lanes[k] = +new Date(a.end_at); a._lane = k; }
+    if (lanes.length <= max) cl.forEach((a) => { const [tp, h] = pos(a); html.push(calCard(a, cmap, tp, h).replace('style="', `style="inset-inline-start:calc(${a._lane} * 100% / ${lanes.length} + 2px);inset-inline-end:auto;width:calc(100% / ${lanes.length} - 4px);`)); });
+    else {
+      const [tp] = pos(cl[0]); const h = ((end - new Date(cl[0].start_at)) / 3600000) * CAL_PX;
+      const kids = cl.reduce((n, a) => n + (a.members ? a.members.length : a.client_id ? 1 : 0), 0);
+      html.push(`<a href="javascript:void 0" class="ev busy" data-day="${c.key}" data-go="1" style="--c:#0a84ff;top:${tp}px;height:${Math.max(h, 22)}px">
+        <b>${hm(new Date(cl[0].start_at))}–${hm(new Date(end))}</b><span>${L(`${cl.length} موعدًا`, `${cl.length} appointments`)}${kids ? ' · ' + L(`${kids} أطفال`, `${kids} children`) : ''}</span><i>${L('افتح اليوم', 'Open the day')}</i></a>`);
+    }
+    i = j;
+  }
+  return html.join('');
 }
 
 function calMonth(from, d, list, cmap) {
@@ -102,7 +176,7 @@ function calMonth(from, d, list, cmap) {
   return `<div class="month-cal">${[...Array(7)].map((_, i) => `<span class="mh">${esc(dAdd(from, i).toLocaleDateString(LOC(), { weekday: 'short' }))}</span>`).join('')}
     ${[...Array(42)].map((_, i) => { const x = dAdd(from, i); const k = dIso(x); const its = list.filter((a) => dIso(new Date(a.start_at)) === k);
       return `<div class="mc ${x.getMonth() !== d.getMonth() ? 'o' : ''}" data-day="${k}" data-go="1"><span class="n ${k === t ? 't' : ''}">${x.getDate()}</span>
-        ${its.slice(0, 3).map((a) => { const kk = CAL_KINDS[a.kind] || CAL_KINDS.other; return `<a href="javascript:void 0" class="pill ${a.status}" data-ap="${a.id}" style="--c:${kk[2]}">${hm(new Date(a.start_at))} ${esc(a.title || T(kk[0], kk[1]))}${a.client_id ? ' ' + esc(cmap[a.client_id] || '') : ''}</a>`; }).join('')}
+        ${its.slice(0, 3).map((a) => { const kk = CAL_KINDS[a.kind] || CAL_KINDS.other; return `<a href="javascript:void 0" class="pill ${a.status}" data-ap="${a.id}" style="--c:${kk[2]}">${hm(new Date(a.start_at))} ${esc(a.title || T(kk[0], kk[1]))}${a.client_id ? ' ' + esc(calKids(a, cmap)) : ''}</a>`; }).join('')}
         ${its.length > 3 ? `<span class="more">${L(`و${its.length - 3} أخرى`, `+${its.length - 3} more`)}</span>` : ''}</div>`; }).join('')}</div>`;
 }
 
@@ -111,7 +185,8 @@ function calShow(a, cmap) {
   const names = (ids) => (ids || []).map((id) => { const x = (S.staff || []).find((y) => y.id === id); return x ? esc(T(x.full_name_ar, x.full_name_en || x.full_name_ar)) : ''; }).join('، ');
   modal(`<h2 style="display:flex;gap:8px;align-items:center"><span class="dotc" style="background:${k[2]}"></span>${esc(a.title || T(k[0], k[1]))}</h2>
     <div class="kvr"><span>${L('الوقت', 'Time')}</span><b>${esc(s.toLocaleDateString(LOC(), { weekday: 'long', day: 'numeric', month: 'long' }))} · ${hm(s)}–${hm(e)}</b></div>
-    ${a.client_id ? `<div class="kvr"><span>${L('الطفل', 'Child')}</span><b><bdi>${esc(cmap[a.client_id] || '')}</bdi></b></div>` : ''}
+    ${a.members ? `<div class="kvr"><span>${L('جلسة جماعية', 'Group session')}</span><b>${a.members.map((m) => `<a href="javascript:void 0" data-mem="${m.id}" class="${m.status}"><bdi>${esc(cmap[m.client_id] || '—')}</bdi></a> <span class="muted">${L(...CAL_ST[m.status])}</span>`).join('<br>')}</b></div>`
+      : a.client_id ? `<div class="kvr"><span>${L('الطفل', 'Child')}</span><b><bdi>${esc(cmap[a.client_id] || '')}</bdi></b></div>` : ''}
     <div class="kvr"><span>${L('مع', 'With')}</span><b>${names(a.staff_ids) || '—'}</b></div>
     ${a.supervisor_id ? `<div class="kvr"><span>${L('المشرف', 'Supervisor')}</span><b>${names([a.supervisor_id])}</b></div>` : ''}
     ${a.room ? `<div class="kvr"><span>${L('الغرفة', 'Room')}</span><b>${esc(a.room)}</b></div>` : ''}
@@ -121,6 +196,9 @@ function calShow(a, cmap) {
     ${a.invite_at ? `<div class="kvr"><span>${L('الدعوة', 'Invitation')}</span><b>${esc(new Date(a.invite_at).toLocaleString(LOC()))}</b></div>` : ''}
     ${a.note ? `<p class="muted">${esc(a.note)}</p>` : ''}
     <div class="row" style="margin-top:12px">${calCanWrite() ? `<button class="btn primary" id="apEd">${LI('تعديل', 'Edit')}</button>${a.status !== 'cancelled' ? `<button class="btn" id="apInv">${LI('دعوة بالبريد', 'Email invitation')}</button>` : ''}` : ''}<button class="btn" data-close>${LI('إغلاق', 'Close')}</button></div>`);
+  document.querySelectorAll('[data-mem]').forEach((x) => x.onclick = () => calShow(a.members.find((m) => m.id === x.dataset.mem), cmap));
+  if (a.members && $('#apEd')) $('#apEd').remove();
+  if (a.members && $('#apInv')) $('#apInv').remove();
   if ($('#apEd')) $('#apEd').onclick = () => calEdit(a);
   if ($('#apInv')) $('#apInv').onclick = async () => { await calExtra(); calInvite(a); };
 }
@@ -239,7 +317,8 @@ async function calEdit(a, day, time, person) {
       const m = String(error.message || '');
       return toast(m.includes('STAFF_DOUBLE_BOOKED') ? L('أحد الأشخاص لديه موعد آخر في هذا الوقت.', 'Someone already has another appointment at this time.')
         : m.includes('ROOM_DOUBLE_BOOKED') ? L('الغرفة محجوزة في هذا الوقت.', 'The room is booked at this time.')
-        : m.includes('CANCEL_REASON_REQUIRED') ? L('اختر سبب الإلغاء.', 'Choose a cancellation reason.') : errMsg(error), true);
+        : m.includes('CANCEL_REASON_REQUIRED') ? L('اختر سبب الإلغاء.', 'Choose a cancellation reason.')
+        : /row-level security|permission/i.test(m) ? L('يحجز المشرف لأطفاله فقط، وللاجتماعات التي هو فيها. لغير ذلك اطلب من مديرة البرامج أو القبول.', 'A supervisor books only for the children they supervise and meetings they attend. For anything else, ask the Program Director or Admissions.') : errMsg(error), true);
     }
     toast(L('حُفظ الموعد.', 'Appointment saved.'));
     if (c.inv && f.get('invite') && row.status !== 'cancelled') return calInvite(saved || { ...x, ...row });

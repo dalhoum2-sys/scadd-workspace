@@ -106,8 +106,22 @@ function pdWatchHtml(w) {
   return { prog, supH, abH, nGaps: ((w.gaps || {}).rows || []).filter((x) => x.state !== 'DRAFT').length, nFlags: flags.filter((f) => f.status === 'open').length, nUnrec: sup.reduce((a, x) => a + (+x.unrecorded || 0), 0), nAbs: ab.filter((x) => x.n >= 3).length };
 }
 
+/* v0.25 urgent work (GM 22 Dec): children whose booked sessions in the next 7 days differ from their weekly plan
+   (client_service_plan) by 5 or more, and children with sessions or a plan but no supervisor. Computed live (RPC
+   pd_plan_gaps), so an item leaves the list once the booking or the team is fixed. */
+function pdPlanHtml(pg) {
+  if (!pg) return { ok: false, html: '', nGap: 0, nNoSup: 0 };
+  const go = LANG === 'en' ? '›' : '‹'; const g = pg.gaps || [], ns = pg.no_supervisor || [];
+  if (!g.length && !ns.length) return { ok: true, html: '', nGap: 0, nNoSup: 0 };
+  const html = `<h3 class="section" id="plan">${L('عمل طارئ: الخطة الأسبوعية والمحجوز', 'Urgent: weekly plan against bookings')}</h3><div class="card">
+    ${ns.length ? `<h4 style="margin:0 0 6px">${L('بلا مشرف', 'No supervisor')}</h4><div class="needs">${ns.map((x) => `<a href="#/cases/${x.client_id}"><span class="dot act"></span><span><b>${pdName(x)}</b><br><span class="muted">${L('حدّدي المشرف من صفحة الطفل', 'Set the supervisor on the child\'s page')}</span></span><span class="go">${go}</span></a>`).join('')}</div>` : ''}
+    ${g.length ? `<h4 style="margin:${ns.length ? 14 : 0}px 0 6px">${L('المحجوز خلال 7 أيام مقابل الخطة', 'Booked in the next 7 days against the plan')}</h4><div class="needs">${g.map((x) => `<a href="#/cases/${x.client_id}"><span class="dot act"></span><span><b>${pdName(x)}</b><br><span class="muted">${esc(T(`الخطة ${x.planned} جلسة أسبوعيًا · المحجوز ${x.booked} · الفرق ${x.booked - x.planned > 0 ? '+' : ''}${x.booked - x.planned}`, `plan ${x.planned} a week · booked ${x.booked} · difference ${x.booked - x.planned > 0 ? '+' : ''}${x.booked - x.planned}`))}</span></span><span class="go">${go}</span></a>`).join('')}</div>` : ''}
+    <p class="muted" style="margin:8px 0 0">${L('تختفي كل حالة من القائمة تلقائيًا عند تصحيح الحجز أو تحديد المشرف.', 'Each item leaves the list by itself once the booking or the supervisor is fixed.')}</p></div>`;
+  return { ok: true, html, nGap: g.length, nNoSup: ns.length };
+}
+
 async function viewPD(v) {
-  const [d, w, gaps] = await Promise.all([rpc('pd_board'), rpc('pd_watch').catch(() => ({})), rpc('clinical_gaps', { p_days: 14 }).catch(() => null)]);
+  const [d, w, gaps, pg] = await Promise.all([rpc('pd_board'), rpc('pd_watch').catch(() => ({})), rpc('clinical_gaps', { p_days: 14 }).catch(() => null), rpc('pd_plan_gaps').catch(() => null)]);
   if (w) w.gaps = gaps;
   const W = pdWatchHtml(w || {});
   const st = d.students || {}; const up = d.upcoming || {}; const wk = d.week || {}; const rq = d.requests || {};
@@ -115,6 +129,9 @@ async function viewPD(v) {
   const changes = d.changes || []; const todayL = d.today || [];
   const need = [];
   const add = (lvl, n, ar, en, href) => +n && need.push(`<a href="${href}"><span class="dot ${lvl}"></span><span><b>${n}</b> ${esc(T(ar, en))}</span><span class="go">${go}</span></a>`);
+  const PG = pdPlanHtml(pg);
+  add('act', PG.nNoSup, 'طفل له جلسات أو خطة وليس له مشرف', 'children with sessions or a plan but no supervisor', '#/pd#plan');
+  add('act', PG.nGap, `طفل يختلف المحجوز له عن خطته الأسبوعية بـ${(pg || {}).min || 5} جلسات أو أكثر`, `children whose bookings differ from their weekly plan by ${(pg || {}).min || 5} or more sessions`, '#/pd#plan');
   add('act', W.nFlags, 'طالب عنده تراجع يحتاج انتباهك', 'students showing regression', '#/pd#prog');
   add('act', changes.length, 'تغيير في الجدول ينتظر موافقة المشرف', 'schedule changes wait for the supervisor', '#/pd#chg');
   add('act', rq.grievances, 'تظلم مفتوح (تراه أنت والمدير العام فقط)', 'open grievance (only you and the GM see it)', '#/inbox');
@@ -123,7 +140,7 @@ async function viewPD(v) {
   add('act', W.nGaps, 'جلسة حضرها طالب ولم تُدخل بياناتها', 'attended sessions with no data entered', '#/pd#abs');
   add('soon', W.nUnrec, 'جلسة إشراف مضت ولم تُسجّل نتيجتها', 'past supervision sessions with no outcome recorded', '#/pd#supv');
   add('soon', W.nAbs, 'طالب غاب 3 مرات أو أكثر خلال أسبوعين', 'students absent 3 or more times in two weeks', '#/pd#abs');
-  add('soon', st.no_supervisor, 'طفل دون مشرف', 'children without a supervisor', '#/cases');
+  if (!PG.ok) add('soon', st.no_supervisor, 'طفل دون مشرف', 'children without a supervisor', '#/cases');
   add('soon', st.no_therapist, 'طفل دون معالج', 'children without a therapist', '#/cases');
   const tr = st.by_track || {};
   const byPerson = {};
@@ -142,7 +159,7 @@ async function viewPD(v) {
       <a href="#/cal"><b>${+up.assessment || 0}</b><span>${L('تقييمات خلال 14 يومًا', 'assessments in 14 days')}</span></a>
       <a href="#/cal"><b>${+wk.sessions || 0}</b><span>${esc(T(`جلسة هذا الأسبوع · ملغاة ${wk.cancelled || 0} · لم يحضر ${wk.no_show || 0}`, `sessions this week · ${wk.cancelled || 0} cancelled · ${wk.no_show || 0} no-show`))}</span></a>
     </div>
-    ${W.prog}${W.abH}
+    ${PG.html}${W.prog}${W.abH}
     ${changes.length ? `<h3 class="section" id="chg">${L('تغييرات تنتظر الموافقة', 'Changes waiting for approval')}</h3><div class="card" id="chgl">${changesHtml(changes, true)}</div>` : ''}
     <h3 class="section">${L('جلسات اليوم: من مع أي طفل', 'Today: who is with which child')}</h3>
     <div class="card">${Object.keys(byPerson).length ? `<div class="tbl"><table><tr><th>${L('الموظف', 'Person')}</th><th>${L('المواعيد', 'Appointments')}</th></tr>
