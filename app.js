@@ -278,7 +278,7 @@ function renderShell(page, arg) {
         <a href="#" id="lo">${L('خروج', 'Sign out')}</a>
         <div class="sub">${esc(CFG.version)}</div></div>
       ${me.status === 'trial' ? `<div class="badge b-returned" style="margin-top:6px">${LI('فترة تجربة', 'Probation')}</div>` : ''}</div>
-  </aside><main class="main">${S.leftover ? `<div class="actas-bar"><span>${L(`هذا المتصفح ما زال داخل حساب ${T(me.name_ar, me.name_en || me.name_ar)} من تجربة سابقة، وليس حسابك.`, `This browser is still inside ${T(me.name_ar, me.name_en || me.name_ar)}'s account from an earlier test, not yours.`)}</span><button class="btn small" id="aaOut">${LI('خروج والعودة لحسابي', 'Sign out and back to my account')}</button></div>` : ''}${ACTAS.on() ? `<div class="actas-bar"><span>${L(`تجربة: أنت داخل حساب ${ACTAS.name()} في هذا التبويب فقط. ما ترسله يُسجَّل باسمه. حسابك في التبويبات الأخرى لم يتغير.`, `Test: you are inside ${ACTAS.name()}'s account in this tab only. What you send is recorded under their name. Your own account in other tabs is unchanged.`)}</span><button class="btn small" id="aaBack">${LI('إنهاء التجربة', 'End test')}</button></div>` : ''}${navIsTop(P) && NAV.length < 2 ? '' : `<a class="backbtn" id="bk" href="${esc(navParent(page, arg))}">${LANG === 'en' ? '‹' : '›'} ${L('رجوع', 'Back')}</a>`}${cur && cur.pages.length > 1 ? `<nav class="seg">${cur.pages.map(([k, ar, en]) => `<a class="${k === key ? 'on' : ''}" href="#/${k}">${L(ar, en)}${k === 'inbox' && S.ctx.inbox ? ` <span class="count">${S.ctx.inbox}</span>` : ''}</a>`).join('')}</nav>` : ''}<div id="view"><div class="boot">…</div></div></main></div>`;
+  </aside><main class="main">${S.leftover ? `<div class="actas-bar"><span>${L(`هذا المتصفح ما زال داخل حساب ${T(me.name_ar, me.name_en || me.name_ar)} من تجربة سابقة، وليس حسابك.`, `This browser is still inside ${T(me.name_ar, me.name_en || me.name_ar)}'s account from an earlier test, not yours.`)}</span><button class="btn small" id="aaOut">${LI('خروج والعودة لحسابي', 'Sign out and back to my account')}</button></div>` : ''}${ACTAS.on() ? `<div class="actas-bar"><span>${L(`تجربة: أنت داخل حساب ${ACTAS.name()} في هذا التبويب فقط. ما ترسله يُسجَّل باسمه. حسابك في التبويبات الأخرى لم يتغير.`, `Test: you are inside ${ACTAS.name()}'s account in this tab only. What you send is recorded under their name. Your own account in other tabs is unchanged.`)}</span><button class="btn small" id="aaBack">${LI('إنهاء التجربة', 'End test')}</button></div>` : ''}${navIsTop(P) ? '' : `<a class="backbtn" id="bk" href="${esc(navParent(page, arg))}">${LANG === 'en' ? '‹' : '›'} ${L('رجوع', 'Back')}</a>`}${cur && cur.pages.length > 1 ? `<nav class="seg">${cur.pages.map(([k, ar, en]) => `<a class="${k === key ? 'on' : ''}" href="#/${k}">${L(ar, en)}${k === 'inbox' && S.ctx.inbox ? ` <span class="count">${S.ctx.inbox}</span>` : ''}</a>`).join('')}</nav>` : ''}<div id="view"><div class="boot">…</div></div></main></div>`;
   const ab = $('#aaBack'); if (ab) ab.onclick = () => ACTAS.stop();
   const ao = $('#aaOut'); if (ao) ao.onclick = leaveLeftover;
   const bk = $('#bk'); if (bk) bk.onclick = (e) => { if (NAV.length > 1) { e.preventDefault(); history.back(); } };
@@ -298,17 +298,20 @@ function tidy(v) {
     el.parentNode.insertBefore(d, el); d.appendChild(el);
   });
 }
-/* In-app history, so "Back" returns to the step before, not to the home page. If the page was opened
-   directly (no earlier step in this tab), Back goes to the page's logical parent instead. */
+/* Back goes up, not sideways (GM 23 Dec). The side menu and the tabs at the top are places, not steps: opening one
+   starts a fresh trail and shows no Back button. Inside a place, each deeper page (a person, a child, a form, a record)
+   is a step; Back returns along those steps to the place where they started. A page opened directly goes to its
+   logical parent. */
 const NAV = [];
 function navTrack() {
   const h = location.hash || '#/home';
+  if (S.ctx && navIsTop(places())) { NAV.length = 0; NAV.push(h); return; }
   if (NAV.length > 1 && NAV[NAV.length - 2] === h) NAV.pop();
   else if (NAV[NAV.length - 1] !== h) NAV.push(h);
 }
 function navIsTop(P) {
   const h = location.hash || '#/home';
-  return ['#/', '#/home', ''].includes(h) || P.some((p) => p.pages.some(([k]) => '#/' + k === h));
+  return ['#/', '#/home', ''].includes(h) || /^#\/cal(\/|$)/.test(h) || P.some((p) => p.pages.some(([k]) => '#/' + k === h));
 }
 function navParent(page, arg) {
   const m = { sub: '#/mine', forms: '#/forms', records: '#/records', person: '#/team', team: '#/team', file: '#/home', as: '#/as',
