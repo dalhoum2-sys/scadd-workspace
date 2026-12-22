@@ -14,12 +14,13 @@ const jod = (n) => (LANG === 'en' ? 'JOD ' : '') + jd(n) + (LANG === 'en' ? '' :
 
 async function viewToday(v) {
   const [payM, incM] = await Promise.all([latestMonth('pay_line', 'pay_month'), latestMonth('fin_charge', 'service_month')]);
-  const [ov, hr, units, adm, fin, docs, mv] = await settle([rpc('gm_overview'), rpc('hr_summary'), rpc('money_by_unit', { p_pay_month: payM, p_fee_month: incM }), rpc('adm_summary'),
-    rpc('fin_summary', { p_month: incM }), rpc('hr_doc_alerts'), sb.from('hr_movement').select('id', { count: 'exact', head: true }).is('approved_last_day', null)]);
+  const [ov, hr, units, adm, fin, docs, mv, dts] = await settle([rpc('gm_overview'), rpc('hr_summary'), rpc('money_by_unit', { p_pay_month: payM, p_fee_month: incM }), rpc('adm_summary'),
+    rpc('fin_summary', { p_month: incM }), rpc('hr_doc_alerts'), sb.from('hr_movement').select('id', { count: 'exact', head: true }).is('approved_last_day', null), rpc('my_data_tasks', { p_all: true })]);
   const items = [];
   /* add(level, n, [Arabic one, Arabic many], [English one, English many], link); {n} is replaced by the number */
   const add = (lvl, n, ar, en, href) => { n = num(n); if (n > 0) items.push({ lvl, ar: ar[n === 1 ? 0 : 1].replace('{n}', n), en: en[n === 1 ? 0 : 1].replace('{n}', n), href }); };
   const inbox = S.ctx.inbox || 0;
+  { const o = (dts || []).filter((t) => t.status === 'open'); add('soon', o.filter((t) => t.priority === 1).length, ['معلومة طالب عاجلة ما زالت ناقصة عند المسؤول عنها', '{n} معلومات طلاب عاجلة ما زالت ناقصة عند المسؤولين عنها'], ['1 urgent piece of student information is still missing with its owner', '{n} urgent pieces of student information are still missing with their owners'], '#/tasks'); }
   add('act', inbox, ['طلب واحد بانتظار قرارك', '{n} طلبات بانتظار قرارك'], ['1 request is waiting for your decision', '{n} requests are waiting for your decision'], '#/inbox');
   if (ov) {
     add('act', ov.approvals?.over3, ['طلب مفتوح منذ أكثر من 3 أيام', '{n} طلبات مفتوحة منذ أكثر من 3 أيام'], ['1 request has been open for more than 3 days', '{n} requests have been open for more than 3 days'], '#/records');

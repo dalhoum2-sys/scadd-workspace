@@ -37,7 +37,7 @@ async function viewHome(v, sid) {
   const go = (href) => (preview ? 'href="javascript:void 0" aria-disabled="true"' : `href="${href}"`);
 
   /* role data the person can already see in the app; fetched only for the jobs that use it */
-  const [adm, units, absToday, forms, cases, hov, myDay, flags] = await settle([
+  const [adm, units, absToday, forms, cases, hov, myDay, flags, dtc] = await settle([
     ['office', 'pd', 'gm'].includes(job) ? rpc('adm_summary') : null,
     job === 'finance' ? rpc('money_by_unit', { p_pay_month: await latestMonth('pay_line', 'pay_month'), p_fee_month: await latestMonth('fin_charge', 'service_month') }) : null,
     ['ops', 'pd', 'office'].includes(job) ? rpc('ops_absences', { p_from: today(), p_to: today() }) : null,
@@ -46,6 +46,7 @@ async function viewHome(v, sid) {
     !preview && ['lead', 'therapist'].includes(job) ? handoverAlerts() : null,
     homeDay(p.id),
     ['lead'].includes(job) && !preview ? sb.from('clinical_flag').select('id,client_id,flag_code').eq('status', 'open').then((r) => r.data || []) : null,
+    !preview ? dataTaskCount() : null,
   ]);
 
   /* What needs you now */
@@ -53,6 +54,8 @@ async function viewHome(v, sid) {
   const add = (lvl, n, ar, en, href) => { n = num(n); if (n > 0) items.push({ lvl, ar: ar[n === 1 ? 0 : 1].replace('{n}', n), en: en[n === 1 ? 0 : 1].replace('{n}', n), href }); };
   add('act', (flags || []).length, ['طفل من حالاتك عنده علامة تراجع', '{n} علامات تراجع لأطفال من حالاتك'], ['1 of your children shows regression', '{n} regression flags for your children'], '#/cases');
   add('act', (hov || []).length, ['استلام طفل فيه إصابة أو أعراض', '{n} استلامات أطفال فيها إصابة أو أعراض'], ['1 child handover shows an injury or symptoms', '{n} child handovers show an injury or symptoms'], '#/records/CH-INT');
+  add('act', dtc?.urgent, ['معلومة طالب ناقصة عاجلة مطلوبة منك', '{n} معلومات طلاب ناقصة عاجلة مطلوبة منك'], ['1 urgent piece of student information is needed from you', '{n} urgent pieces of student information are needed from you'], '#/tasks');
+  add('soon', dtc?.other, ['معلومة طالب ناقصة مطلوبة منك', '{n} معلومات طلاب ناقصة مطلوبة منك'], ['1 piece of student information is needed from you', '{n} pieces of student information are needed from you'], '#/tasks');
   add('act', d.inbox, ['طلب واحد بانتظار قرارك', '{n} طلبات بانتظار قرارك'], ['1 request is waiting for your decision', '{n} requests are waiting for your decision'], '#/inbox');
   add('act', d.requests.filter((r) => r.status === 'returned').length, ['أُعيد إليك طلب لتعديله', 'أُعيدت إليك {n} طلبات لتعديلها'], ['1 of your requests was returned for changes', '{n} of your requests were returned for changes'], '#/mine');
   if (p.probation_days_left != null && p.probation_days_left <= 30) items.push({ lvl: 'soon', ar: `تنتهي فترة تجربتك بعد ${p.probation_days_left} يومًا`, en: `Your probation ends in ${p.probation_days_left} days`, href: '#/me' });
