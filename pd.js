@@ -138,6 +138,9 @@ async function viewPD(v) {
   const need = [];
   const add = (lvl, n, ar, en, href) => +n && need.push(`<a href="${href}"><span class="dot ${lvl}"></span><span><b>${n}</b> ${esc(T(ar, en))}</span><span class="go">${go}</span></a>`);
   const PG = pdPlanHtml(pg);
+  const dtc = await dataTaskCount();
+  add('act', dtc.urgent, 'معلومة طالب ناقصة عاجلة مطلوبة منك', 'urgent pieces of student information needed from you', '#/tasks');
+  add('soon', dtc.other, 'معلومة طالب ناقصة مطلوبة منك', 'pieces of student information needed from you', '#/tasks');
   add('act', PG.nNoSup, 'طفل له جلسات أو خطة وليس له مشرف', 'children with sessions or a plan but no supervisor', '#/pd#plan');
   add('act', PG.nGap, `طفل يختلف المحجوز له عن خطته الأسبوعية بـ${(pg || {}).min || 5} جلسات أو أكثر`, `children whose bookings differ from their weekly plan by ${(pg || {}).min || 5} or more sessions`, '#/pd#plan');
   add('act', hov.length, 'استلام طفل فيه إصابة أو أعراض خلال يومين', 'child handovers with an injury or symptoms in two days', '#/records/CH-INT');

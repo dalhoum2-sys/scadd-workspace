@@ -241,7 +241,7 @@ function places() {
   if (isGM()) ppl.push(['roles', 'المناصب', 'Positions']);
   if (c.kpi_collector) ppl.push(['kpi', 'إدخال المؤشرات', 'KPI entry']);
   if (ppl.length) P.push({ k: 'people', ic: '◉', cl: 'violet', ar: 'الموظفون', en: 'People', pages: ppl });
-  if (has('GM', 'PD', 'AD')) P.push({ k: 'families', ic: '❀', cl: 'teal', ar: 'الأسر', en: 'Families', pages: [['adm/students', 'الطلاب', 'Students'], ['adm', 'الطلبات', 'Enquiries'], ['adm/archive', 'الأرشيف', 'Archive']] });
+  if (has('GM', 'PD', 'AD')) P.push({ k: 'families', ic: '❀', cl: 'teal', ar: 'الأسر', en: 'Families', pages: [['adm/students', 'الطلاب', 'Students'], ['adm', 'الطلبات', 'Enquiries'], ['adm/archive', 'الأرشيف', 'Archive'], ['tasks', 'المعلومات الناقصة', 'Missing information']] });
   else if (has('FM')) P.push({ k: 'families', ic: '❀', cl: 'teal', ar: 'الأسر', en: 'Families', pages: [['adm/students', 'الطلاب', 'Students']] });
   if (has('GM', 'FM')) P.push({ k: 'money', ic: '◈', cl: 'amber', ar: 'المال', en: 'Money', pages: [['pay', 'الرواتب', 'Payroll'], ['inc', 'الرسوم', 'Fees'], ['inc/bank', 'البنك', 'Bank']] });
   P.push({ k: 'requests', ic: '✉', cl: 'blue', ar: 'الطلبات', en: 'Requests', count: c.inbox,
@@ -335,6 +335,7 @@ async function route() {
       case 'inbox': await viewList(v, 'inbox'); break;
       case 'records': await viewList(v, 'records', arg); break;
       case 'evals': await viewEvals(v); break;
+      case 'tasks': await viewTasks(v); break;
       case 'sub': await viewSubmission(v, arg); break;
       case 'team': await viewTeam(v, arg); break;
       case 'person': await viewPerson(v, arg); break;
