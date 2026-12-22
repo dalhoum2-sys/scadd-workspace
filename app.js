@@ -590,7 +590,8 @@ function showVal(f, val, data) {
     case 'staff': return L(staffName(val), staffNameEn(val));
     case 'client': { const c = (S.cases || []).find((x) => x.client_id === val); return c ? cname(c) : `<span class="ltr">${esc((data || {})[f.key + '_no'] || '')}</span>`; }
     case 'rating5': return `${esc(val)} / 5`;
-    case 'checklist': return `<ul style="margin:0;padding-inline-start:16px">${f.items.map((it) => `<li>${esc(it.ar)} <span class="en" style="display:inline">${esc(it.en)}</span>: <b>${{ ok: '✓', no: '✗', na: 'N/A' }[val[it.v]] || '—'}</b></li>`).join('')}</ul>`;
+    case 'checklist': { const ok = Object.values(val || {}).filter((x) => x === 'ok').length, no = Object.values(val || {}).filter((x) => x === 'no').length;
+      return `${ok + no ? `<p style="margin:0 0 4px"><b>${Math.round(100 * ok / (ok + no))}%</b> <span class="muted">${L(`(${ok} من ${ok + no}، دون «لا ينطبق»)`, `(${ok} of ${ok + no}, not counting N/A)`)}</span></p>` : ''}<ul style="margin:0;padding-inline-start:16px">${f.items.map((it) => `<li>${esc(it.ar)} <span class="en" style="display:inline">${esc(it.en)}</span>: <b>${{ ok: '✓', no: '✗', na: 'N/A' }[val[it.v]] || '—'}</b></li>`).join('')}</ul>`; }
     case 'textarea': return esc(val).replace(/\n/g, '<br>');
   }
   return esc(val);

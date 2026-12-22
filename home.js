@@ -37,17 +37,19 @@ async function viewHome(v, sid) {
   const go = (href) => (preview ? 'href="javascript:void 0" aria-disabled="true"' : `href="${href}"`);
 
   /* role data the person can already see in the app; fetched only for the jobs that use it */
-  const [adm, units, absToday, forms, cases] = await settle([
+  const [adm, units, absToday, forms, cases, hov] = await settle([
     ['office', 'pd', 'gm'].includes(job) ? rpc('adm_summary') : null,
     job === 'finance' ? rpc('money_by_unit', { p_pay_month: await latestMonth('pay_line', 'pay_month'), p_fee_month: await latestMonth('fin_charge', 'service_month') }) : null,
     ['ops', 'pd', 'office'].includes(job) ? rpc('ops_absences', { p_from: today(), p_to: today() }) : null,
     sb.from('form_defs').select('code,title_ar,title_en').in('code', J.forms).then((r) => r.data || []),
     rpc('my_cases', preview ? { sid } : {}),
+    !preview && ['lead', 'therapist'].includes(job) ? handoverAlerts() : null,
   ]);
 
   /* What needs you now */
   const items = [];
   const add = (lvl, n, ar, en, href) => { n = num(n); if (n > 0) items.push({ lvl, ar: ar[n === 1 ? 0 : 1].replace('{n}', n), en: en[n === 1 ? 0 : 1].replace('{n}', n), href }); };
+  add('act', (hov || []).length, ['استلام طفل فيه إصابة أو أعراض', '{n} استلامات أطفال فيها إصابة أو أعراض'], ['1 child handover shows an injury or symptoms', '{n} child handovers show an injury or symptoms'], '#/records/CH-INT');
   add('act', d.inbox, ['طلب واحد بانتظار قرارك', '{n} طلبات بانتظار قرارك'], ['1 request is waiting for your decision', '{n} requests are waiting for your decision'], '#/inbox');
   add('act', d.requests.filter((r) => r.status === 'returned').length, ['أُعيد إليك طلب لتعديله', 'أُعيدت إليك {n} طلبات لتعديلها'], ['1 of your requests was returned for changes', '{n} of your requests were returned for changes'], '#/mine');
   if (p.probation_days_left != null && p.probation_days_left <= 30) items.push({ lvl: 'soon', ar: `تنتهي فترة تجربتك بعد ${p.probation_days_left} يومًا`, en: `Your probation ends in ${p.probation_days_left} days`, href: '#/me' });

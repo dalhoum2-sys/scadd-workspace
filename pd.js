@@ -120,8 +120,16 @@ function pdPlanHtml(pg) {
   return { ok: true, html, nGap: g.length, nNoSup: ns.length };
 }
 
+/* v0.25: child handover checks (form CH-INT, from the old system) that need attention: an injury, symptoms,
+   a temperature of 37.5 or more, or a child who looked distressed or unwell. Last 48 hours, as far as the person may see. */
+async function handoverAlerts() {
+  const since = new Date(Date.now() - 48 * 3600e3).toISOString();
+  const { data } = await sb.from('submissions').select('id,data,created_at').eq('form_code', 'CH-INT').gte('created_at', since);
+  return (data || []).filter((x) => { const d = x.data || {}; return d.injuries === true || (d.symptoms || []).length || +d.temperature >= 37.5 || ['distressed', 'unwell'].includes(d.mood); });
+}
+
 async function viewPD(v) {
-  const [d, w, gaps, pg] = await Promise.all([rpc('pd_board'), rpc('pd_watch').catch(() => ({})), rpc('clinical_gaps', { p_days: 14 }).catch(() => null), rpc('pd_plan_gaps').catch(() => null)]);
+  const [d, w, gaps, pg, hov] = await Promise.all([rpc('pd_board'), rpc('pd_watch').catch(() => ({})), rpc('clinical_gaps', { p_days: 14 }).catch(() => null), rpc('pd_plan_gaps').catch(() => null), handoverAlerts().catch(() => [])]);
   if (w) w.gaps = gaps;
   const W = pdWatchHtml(w || {});
   const st = d.students || {}; const up = d.upcoming || {}; const wk = d.week || {}; const rq = d.requests || {};
@@ -132,6 +140,7 @@ async function viewPD(v) {
   const PG = pdPlanHtml(pg);
   add('act', PG.nNoSup, 'طفل له جلسات أو خطة وليس له مشرف', 'children with sessions or a plan but no supervisor', '#/pd#plan');
   add('act', PG.nGap, `طفل يختلف المحجوز له عن خطته الأسبوعية بـ${(pg || {}).min || 5} جلسات أو أكثر`, `children whose bookings differ from their weekly plan by ${(pg || {}).min || 5} or more sessions`, '#/pd#plan');
+  add('act', hov.length, 'استلام طفل فيه إصابة أو أعراض خلال يومين', 'child handovers with an injury or symptoms in two days', '#/records/CH-INT');
   add('act', W.nFlags, 'طالب عنده تراجع يحتاج انتباهك', 'students showing regression', '#/pd#prog');
   add('act', changes.length, 'تغيير في الجدول ينتظر موافقة المشرف', 'schedule changes wait for the supervisor', '#/pd#chg');
   add('act', rq.grievances, 'تظلم مفتوح (تراه أنت والمدير العام فقط)', 'open grievance (only you and the GM see it)', '#/inbox');
