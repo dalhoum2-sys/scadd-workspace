@@ -98,7 +98,7 @@ async function viewHome(v, sid) {
   if (job === 'shadow') work += `<p style="margin:0">${L('ترافق الطفل في الصف وتنقل ملاحظاتك إلى مشرفك. أي حادث يُبلَّغ عنه في اليوم نفسه.', 'You support the child in class and pass your notes to your supervisor. Report any incident the same day.')}</p>`;
   if (job === 'office' && adm) work += `<div class="vital" style="margin-top:0">
       <a ${go('#/adm')}><b class="ltr">${num(adm.enquiries_open ?? adm.enquiries_follow_up ?? 0)}</b><span>${L('طلبات قبول قيد المتابعة', 'enquiries being followed up')}</span></a>
-      <a ${go('#/adm/clients')}><b class="ltr">${num(adm.active)}</b><span>${L('أطفال مسجلون', 'children enrolled')}</span></a>
+      <a ${go('#/adm/students')}><b class="ltr">${num(adm.active)}</b><span>${L('أطفال مسجلون', 'children enrolled')}</span></a>
       <a ${go('#/hr/month')}><b class="ltr">${L('البصمة', 'Fingerprint')}</b><span>${L('استيراد الحضور وتسجيل طلبات موظفي الخدمات', 'import attendance and record service staff requests')}</span></a></div>`;
   if (job === 'pd') work += `<a class="btn primary" ${go('#/pd')} style="margin-bottom:10px">${L('البرامج: الطلاب والجلسات والإشراف', 'Programs: children, sessions and supervision')}</a>`;
   if (job === 'ops') work += `<a class="btn primary" ${go('#/ops')} style="margin-bottom:10px">${L('سير العمليات: أين يقف كل طلب', 'Operations: where each request stands')}</a><p style="margin:0">${L('جولة الصباح، ثم ملخص الجولات، ثم تقرير نهاية اليوم. أنت تُعدّ وتنسّق وتسجّل؛ القرار للمدير المختص.', 'Morning round, then the rounds summary, then the end-of-day report. You prepare, coordinate and record; decisions stay with the responsible manager.')}</p>`;
