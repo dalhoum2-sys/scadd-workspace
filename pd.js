@@ -69,6 +69,19 @@ function pdFlag(f, after) {
     if (error) return toast(errMsg(error), true); closeModal(); toast(L('حُفظ', 'Saved')); after();
   });
 }
+const PD_GAP = { NO_DATA: ['لا يوجد سجل جلسة', 'No session record'], EMPTY: ['سجل الجلسة فارغ', 'Session record is empty'], DRAFT: ['سجل الجلسة مسودة لم تُرسل', 'Session record is a draft, not submitted'] };
+/* Sessions marked done in the calendar that the ABA data system reports as having no data (RPC clinical_gaps, fed by the
+   clinical project; matched by appointment id, not by student code). An empty list counts only when a list arrived in the last 24 hours. */
+function pdGapsHtml(g, done14) {
+  const go = LANG === 'en' ? '›' : '‹';
+  if (!g || !g.synced_at) return `<p style="margin:0"><b>${L('لم تصل بعد قائمة الجلسات من نظام بيانات ABA.', 'No session list has arrived from the ABA data system yet.')}</b></p><p class="muted" style="margin:6px 0 0">${esc(T(`في التقويم ${done14 || 0} جلسة مسجلة «تمت» خلال 14 يومًا. عند وصول القائمة يظهر هنا كل طالب حضر ولم تُدخل بياناته.`, `The calendar has ${done14 || 0} sessions marked done in 14 days. Once the list arrives, every student who attended without data entered shows here.`))}</p>`;
+  const stale = Date.now() - new Date(g.synced_at).getTime() > 24 * 3600e3;
+  const when = `<p class="muted" style="margin:8px 0 0;font-size:13px">${L('آخر قائمة وصلت', 'Last list received')}: ${esc(new Date(g.synced_at).toLocaleString(LANG === 'en' ? 'en-GB' : 'ar-JO-u-nu-latn'))}${stale ? ' · <b style="color:var(--bad)">' + L('أقدم من 24 ساعة، فلا تعتمدي على خلو الخانة.', 'older than 24 hours, so an empty box is not reliable.') + '</b>' : ''}</p>`;
+  const rows = g.rows || [];
+  if (!rows.length) return (stale ? '' : `<div class="allclear">${L('كل جلسة «تمت» وصل عنها سجل في نظام بيانات ABA فيها بيانات.', 'Every session marked done that the ABA data system reported has data.')}</div>`) + when;
+  return `<p class="muted" style="margin:0 0 8px">${L('جلسات سُجلت «تمت» في التقويم وليس لها بيانات في نظام بيانات ABA.', 'Sessions marked done in the calendar with no data in the ABA data system.')}</p>
+    <div class="needs">${rows.map((x) => `<a href="#/cases/${x.client_id}"><span class="dot ${x.state === 'DRAFT' ? 'soon' : 'act'}"></span><span><b>${pdName(x)}</b> · ${L(...(PD_GAP[x.state] || [x.state, x.state]))}<br><span class="muted">${dayT(x.start_at)} <bdi>${hmT(x.start_at)}</bdi>${(x.staff || []).length ? ' · ' + namesT(x.staff) : ''}</span></span><span class="go">${go}</span></a>`).join('')}</div>${when}`;
+}
 function pdWatchHtml(w) {
   const go = LANG === 'en' ? '›' : '‹'; const flags = w.flags || []; const sup = w.supervision || []; const ab = w.absent || [];
   const dt = (x) => (x ? fmtDate(String(x).slice(0, 10)) : '—');
@@ -89,14 +102,13 @@ function pdWatchHtml(w) {
       ${ab.length ? `<div class="needs">${ab.map((x) => `<a href="#/cases/${x.client_id}"><span class="dot ${x.n >= 3 ? 'act' : 'soon'}"></span><span><b>${pdName(x)}</b><br><span class="muted">${esc(T(`${x.n} مرة`, `${x.n} time${x.n > 1 ? 's' : ''}`))} · ${(x.reasons || []).map((r) => L(...(PD_REASON[r] || [r, r]))).join('، ')} · ${L('آخرها', 'last')} ${dt(x.last)}</span></span><span class="go">${go}</span></a>`).join('')}</div>`
         : `<div class="allclear">${L('لا غياب مسجل في التقويم.', 'No absence recorded in the calendar.')}</div>`}
       ${w.unrecorded_sessions ? `<p style="margin:10px 0 0;color:var(--bad)">${esc(T(`${w.unrecorded_sessions} جلسة مضى وقتها ولم يُسجَّل حضورها أو غيابها.`, `${w.unrecorded_sessions} past sessions have no attendance recorded.`))} <a href="#/cal">${L('التقويم', 'Calendar')}</a></p>` : ''}</div>
-    <div class="card"><h2 style="margin-top:0">${L('حاضرون دون بيانات جلسة', 'Present but no session data')}</h2>
-      <p style="margin:0"><b>${L('بانتظار الربط مع النظام العيادي.', 'Waiting for the link with the clinical system.')}</b></p>
-      <p class="muted" style="margin:6px 0 0">${esc(T(`في التقويم ${w.done_sessions_14 || 0} جلسة مسجلة «تمت» خلال 14 يومًا. ستُطابق كل جلسة مع سجلها في نظام بيانات ABA (رقم الموعد في سجل الجلسة)، ويظهر هنا كل طالب حضر ولم تُدخل بياناته.`, `The calendar has ${w.done_sessions_14 || 0} sessions marked done in 14 days. Each will be matched with its record in the ABA data system (appointment number on the session record), and any student who attended without data entered will show here.`))}</p></div></div>`;
-  return { prog, supH, abH, nFlags: flags.filter((f) => f.status === 'open').length, nUnrec: sup.reduce((a, x) => a + (+x.unrecorded || 0), 0), nAbs: ab.filter((x) => x.n >= 3).length };
+    <div class="card"><h2 style="margin-top:0">${L('حاضرون دون بيانات جلسة', 'Present but no session data')}</h2>${pdGapsHtml(w.gaps, w.done_sessions_14)}</div></div>`;
+  return { prog, supH, abH, nGaps: ((w.gaps || {}).rows || []).filter((x) => x.state !== 'DRAFT').length, nFlags: flags.filter((f) => f.status === 'open').length, nUnrec: sup.reduce((a, x) => a + (+x.unrecorded || 0), 0), nAbs: ab.filter((x) => x.n >= 3).length };
 }
 
 async function viewPD(v) {
-  const [d, w] = await Promise.all([rpc('pd_board'), rpc('pd_watch').catch(() => ({}))]);
+  const [d, w, gaps] = await Promise.all([rpc('pd_board'), rpc('pd_watch').catch(() => ({})), rpc('clinical_gaps', { p_days: 14 }).catch(() => null)]);
+  if (w) w.gaps = gaps;
   const W = pdWatchHtml(w || {});
   const st = d.students || {}; const up = d.upcoming || {}; const wk = d.week || {}; const rq = d.requests || {};
   const go = LANG === 'en' ? '›' : '‹';
@@ -108,6 +120,7 @@ async function viewPD(v) {
   add('act', rq.grievances, 'تظلم مفتوح (تراه أنت والمدير العام فقط)', 'open grievance (only you and the GM see it)', '#/inbox');
   add('act', rq.incidents, 'بلاغ حادثة مفتوح', 'open incident report', '#/inbox');
   add('soon', rq.case_notes, 'طلب أو ملاحظة من معالج لمشرف طفل', 'request or note from a therapist to a child\'s supervisor', '#/records');
+  add('act', W.nGaps, 'جلسة حضرها طالب ولم تُدخل بياناتها', 'attended sessions with no data entered', '#/pd#abs');
   add('soon', W.nUnrec, 'جلسة إشراف مضت ولم تُسجّل نتيجتها', 'past supervision sessions with no outcome recorded', '#/pd#supv');
   add('soon', W.nAbs, 'طالب غاب 3 مرات أو أكثر خلال أسبوعين', 'students absent 3 or more times in two weeks', '#/pd#abs');
   add('soon', st.no_supervisor, 'طفل دون مشرف', 'children without a supervisor', '#/cases');
