@@ -17,6 +17,11 @@ const CAL_H0 = 8, CAL_H1 = 18, CAL_PX = 56;
 const CAL_SUP = ['BA', 'QS', 'IS', 'IH', 'SL', 'OT'];
 const calCanWrite = () => has('GM', 'PD', 'AD', 'OP', ...CAL_SUP);
 const calOffice = () => has('GM', 'PD', 'AD', 'OP');
+/* v0.27: which calendars a job sees (GM 23 Dec: technicians and teachers do not need consultations or assessments).
+   The database applies the same rule (policy appt_kind_read), so a hidden calendar is also unreadable. */
+const CAL_CLIN = ['BA', 'QS', 'IS', 'IH', 'SL', 'OT', 'ST'];
+const CAL_KIND_ROLES = { consultation: CAL_CLIN, assessment: CAL_CLIN, parent_meeting: [...CAL_CLIN, 'TE'] };
+const calKindOk = (k) => calOffice() || !CAL_KIND_ROLES[k] || has(...CAL_KIND_ROLES[k]);
 const calAll = () => has('GM', 'PD', 'AD', 'OP');
 const CAL = { view: localStorage.getItem('scadd_calview') || 'week', date: null, off: new Set(JSON.parse(localStorage.getItem('scadd_caloff') || '[]')), who: '' };
 
@@ -53,7 +58,7 @@ async function viewCal(v, arg) {
       <span class="spacer"></span>${calOffice() && CAL.view === 'week' ? `<button class="btn" id="calRep">${LI('تكرار هذا الأسبوع', 'Repeat this week')}</button>` : ''}${calCanWrite() ? `<button class="btn primary" id="calNew">${LI('موعد جديد', 'New appointment')}</button>` : ''}</div>
     <div class="cal-head"><h1>${esc(title)}</h1><div class="row"><button class="btn small" data-step="-1">${LANG === 'en' ? '‹' : '›'}</button><button class="btn small" data-step="0">${L('اليوم', 'Today')}</button><button class="btn small" data-step="1">${LANG === 'en' ? '›' : '‹'}</button></div></div>
     <div class="cal-body"><aside class="cal-side">${calMini(d)}
-      <h4>${L('التقاويم', 'Calendars')}</h4>${Object.entries(CAL_KINDS).map(([k, t]) => `<label class="cal-k"><input type="checkbox" data-k="${k}" ${CAL.off.has(k) ? '' : 'checked'} style="accent-color:${t[2]}"><span>${L(t[0], t[1])}</span></label>`).join('')}
+      <h4>${L('التقاويم', 'Calendars')}</h4>${Object.entries(CAL_KINDS).filter(([k]) => calKindOk(k)).map(([k, t]) => `<label class="cal-k"><input type="checkbox" data-k="${k}" ${CAL.off.has(k) ? '' : 'checked'} style="accent-color:${t[2]}"><span>${L(t[0], t[1])}</span></label>`).join('')}
       ${calAll() ? `<h4>${L('الأشخاص', 'People')}</h4><select id="calWho"><option value="">${L('الجميع', 'Everyone')}</option><option value="me" ${CAL.who === 'me' ? 'selected' : ''}>${L('أنا فقط', 'Only me')}</option>${staffOpts.map((s) => `<option value="${s.id}" ${CAL.who === s.id ? 'selected' : ''}>${esc(T(s.full_name_ar, s.full_name_en || s.full_name_ar))}</option>`).join('')}</select>` : ''}
     </aside><section class="cal-main" id="calMain"></section></div></div>`;
   const main = $('#calMain');
@@ -243,7 +248,7 @@ async function calEdit(a, day, time, person) {
   const en0 = e ? hm(e) : calHM(st0, (CAL_CFG[x.kind] || CAL_CFG.other).dur);
   const depts = [...new Set((S.staff || []).filter((y) => y.status !== 'left').map((y) => y.dept_code).filter(Boolean))];
   modal(`<h2>${a ? L('تعديل الموعد', 'Edit appointment') : L('موعد جديد', 'New appointment')}</h2><form id="apf" class="form">
-    <div class="calkinds">${Object.entries(CAL_KINDS).map(([k, t]) => `<button type="button" data-kind="${k}" class="${x.kind === k ? 'on' : ''}" style="--c:${t[2]}"><span class="dotc" style="background:${t[2]}"></span>${esc(T(t[0], t[1]))}</button>`).join('')}</div>
+    <div class="calkinds">${Object.entries(CAL_KINDS).filter(([k]) => calKindOk(k) || k === x.kind).map(([k, t]) => `<button type="button" data-kind="${k}" class="${x.kind === k ? 'on' : ''}" style="--c:${t[2]}"><span class="dotc" style="background:${t[2]}"></span>${esc(T(t[0], t[1]))}</button>`).join('')}</div>
     <div class="grid g2">
     <div class="field"><label class="lbl">${L('اليوم', 'Day')} *</label><input type="date" name="day" required value="${s ? dIso(s) : day || today()}"></div>
     <div class="field"><div class="row" style="gap:8px"><div style="flex:1"><label class="lbl">${L('من', 'From')} *</label><input type="time" name="from" required value="${st0}" step="900"></div><div style="flex:1"><label class="lbl">${L('إلى', 'To')} *</label><input type="time" name="to" required value="${en0}" step="900"></div></div>
