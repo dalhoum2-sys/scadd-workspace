@@ -81,10 +81,18 @@ async function viewCal(v, arg) {
 /* v0.25: since 22 Dec all children's sessions are booked here (about 450 a week, imported from the old scheduler).
    The API returns at most 1,000 rows per request, so read in pages. Rows that share source_ref are one group
    session with several children: they show once, with the children listed inside. */
+/* v0.27: the guests column (outside emails, often a parent's) is not readable directly; appt_guests() serves it to
+   GM, PD, Admissions and whoever created the appointment. Read only these columns. */
+const APPT_COLS = 'id,kind,title,client_id,track,staff_ids,supervisor_id,room,start_at,end_at,status,cancel_reason,note,created_by,change_status,change_from,change_by,change_note,invite_at,invite_by,source_ref';
+async function calGuests(a) {
+  if (!a || !a.id || !(has('GM', 'PD', 'AD') || a.created_by === S.ctx.staff.id)) return a;
+  try { a.guests = (await rpc('appt_guests', { p_id: a.id })) || null; } catch (_) { /* no guests */ }
+  return a;
+}
 async function calFetch(from, to) {
   const out = []; const N = 1000;
   for (let i = 0; i < 20; i++) {
-    const { data, error } = await sb.from('appointment').select('*').gte('start_at', from.toISOString()).lt('start_at', to.toISOString())
+    const { data, error } = await sb.from('appointment').select(APPT_COLS).gte('start_at', from.toISOString()).lt('start_at', to.toISOString())
       .order('start_at').order('id').range(i * N, i * N + N - 1);
     if (error) throw error;
     out.push(...(data || [])); if (!data || data.length < N) break;
@@ -185,8 +193,8 @@ function calMonth(from, d, list, cmap) {
         ${its.length > 3 ? `<span class="more">${L(`و${its.length - 3} أخرى`, `+${its.length - 3} more`)}</span>` : ''}</div>`; }).join('')}</div>`;
 }
 
-function calShow(a, cmap) {
-  if (!a) return; const k = CAL_KINDS[a.kind] || CAL_KINDS.other; const s = new Date(a.start_at), e = new Date(a.end_at);
+async function calShow(a, cmap) {
+  if (!a) return; if (!a.members) await calGuests(a); const k = CAL_KINDS[a.kind] || CAL_KINDS.other; const s = new Date(a.start_at), e = new Date(a.end_at);
   const names = (ids) => (ids || []).map((id) => { const x = (S.staff || []).find((y) => y.id === id); return x ? esc(T(x.full_name_ar, x.full_name_en || x.full_name_ar)) : ''; }).join('، ');
   modal(`<h2 style="display:flex;gap:8px;align-items:center"><span class="dotc" style="background:${k[2]}"></span>${esc(a.title || T(k[0], k[1]))}</h2>
     <div class="kvr"><span>${L('الوقت', 'Time')}</span><b>${esc(s.toLocaleDateString(LOC(), { weekday: 'long', day: 'numeric', month: 'long' }))} · ${hm(s)}–${hm(e)}</b></div>
@@ -240,7 +248,7 @@ function calPeople(kind, all) {
   return live.filter((y) => c.roles.includes(y.role_code) || (y.extra_roles || []).some((r) => c.roles.includes(r)));
 }
 async function calEdit(a, day, time, person) {
-  await calExtra();
+  await calExtra(); if (a) await calGuests(a);
   const x = a || { kind: 'session', status: 'booked', staff_ids: person ? [person] : [] };
   const s = a ? new Date(a.start_at) : null, e = a ? new Date(a.end_at) : null;
   const st0 = s ? hm(s) : (time || '09:00');
@@ -316,7 +324,7 @@ async function calEdit(a, day, time, person) {
       room: (f.get('room') || '').trim() || null, staff_ids: [...st.sel], status: f.get('status'), cancel_reason: f.get('status') === 'cancelled' ? f.get('cancel_reason') || null : null,
       note: f.get('note') || null, guests: c.guests && guests.length ? guests : null, start_at: new Date(`${f.get('day')}T${f.get('from')}`).toISOString(), end_at: new Date(`${f.get('day')}T${f.get('to')}`).toISOString() };
     if (new Date(row.end_at) <= new Date(row.start_at)) return toast(L('وقت النهاية قبل البداية.', 'The end is before the start.'), true);
-    const q = a ? sb.from('appointment').update(row).eq('id', a.id).select().single() : sb.from('appointment').insert(row).select().single();
+    const q = a ? sb.from('appointment').update(row).eq('id', a.id).select(APPT_COLS).single() : sb.from('appointment').insert(row).select(APPT_COLS).single();
     const { data: saved, error } = await q;
     if (error) {
       const m = String(error.message || '');
@@ -326,7 +334,7 @@ async function calEdit(a, day, time, person) {
         : /row-level security|permission/i.test(m) ? L('يحجز المشرف لأطفاله فقط، وللاجتماعات التي هو فيها. لغير ذلك اطلب من مديرة البرامج أو القبول.', 'A supervisor books only for the children they supervise and meetings they attend. For anything else, ask the Program Director or Admissions.') : errMsg(error), true);
     }
     toast(L('حُفظ الموعد.', 'Appointment saved.'));
-    if (c.inv && f.get('invite') && row.status !== 'cancelled') return calInvite(saved || { ...x, ...row });
+    if (c.inv && f.get('invite') && row.status !== 'cancelled') return calInvite({ ...x, ...(saved || {}), ...row, id: saved?.id || x.id });
     closeModal(); route();
   };
 }
