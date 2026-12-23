@@ -264,7 +264,7 @@ async function viewInc(v, tab, arg) {
 }
 async function incFees(b, ctx, month) {
   if (!(month && /^\d{4}-\d{2}$/.test(month))) {
-    const { data } = await sb.from('fin_charge').select('service_month').order('service_month', { ascending: false }).limit(1);
+    const { data } = await sb.from('fin_charge').select('service_month').lte('service_month', today().slice(0, 7) + '-01').order('service_month', { ascending: false }).limit(1);
     month = data && data.length ? data[0].service_month.slice(0, 7) : today().slice(0, 7);
   }
   let [{ data: ch, error }, sm] = await Promise.all([sb.from('fin_charge_v').select('*').eq('service_month', month + '-01').order('legacy_ref'), rpc('fin_summary', { p_month: month + '-01' })]);
@@ -278,7 +278,7 @@ async function incFees(b, ctx, month) {
   if (!chAll.length) { const { count } = await sb.from('fin_charge_archive').select('id', { count: 'exact', head: true }).eq('service_month', month + '-01'); if (count) return incArchive(b, ctx, month); }
   const cover = sm.net > 0 ? Math.round((sm.paid / sm.net) * 1000) / 10 : null;
   b.innerHTML = `<div class="card tight" style="margin-bottom:12px"><div class="row"><label class="lbl" style="margin:0">${L('شهر الخدمة', 'Service month')}</label><input type="month" id="fm" value="${month}" style="max-width:200px">
-      <span class="spacer"></span><button class="btn primary" id="fnew">${LI('رسم جديد', 'New charge')}</button></div></div>
+      <span class="spacer"></span><button class="btn" id="fdraft">${LI('رسوم الشهر التالي', 'Next month\'s fees')}</button><button class="btn primary" id="fnew">${LI('رسم جديد', 'New charge')}</button></div></div>
     <div class="grid g4" style="margin-bottom:12px">
       ${tile('صافي الرسوم', 'Net fees', jd(sm.net), L(`قبل التخفيض ${jd(sm.amount)} · تخفيضات ${jd(sm.discount)}`, `Before discounts ${jd(sm.amount)} · discounts ${jd(sm.discount)}`))}
       ${tile('دفعات مسجلة', 'Payments recorded', jd(sm.paid), L(`نسبة التغطية ${cover ?? '—'}% · شيكات معلّقة ${jd(sm.pending_cheque)}`, `Coverage ${cover ?? '—'}% · cheques pending ${jd(sm.pending_cheque)}`))}
@@ -299,6 +299,7 @@ async function incFees(b, ctx, month) {
   $('#fs').onchange = draw; $('#ft').onchange = draw;
   $('#fm').onchange = () => (location.hash = `#/inc/fees/${$('#fm').value}`);
   $('#fnew').onclick = () => incChargeModal(null, ctx, month);
+  $('#fdraft').onclick = () => feeDraftModal(month);
   draw();
 }
 async function incChargeModal(c, ctx, month) {
@@ -441,4 +442,26 @@ async function incArchive(b, ctx, month) {
       ${list.map((r) => `<tr><td>${clCode(ctx.cm[r.client_id])}</td><td>${TRACK[r.track] ? LI(...TRACK[r.track]) : esc(r.track || '')}</td><td>${esc(r.program_source || '')}</td><td class="ltr">${esc(r.invoice_no || '—')}</td><td class="ltr">${r.amount != null ? jd(r.amount) : '—'}</td><td>${esc(r.source_status || '')}</td><td class="sub">${esc(r.check_note || '')}</td></tr>`).join('')}</table></div>`
       : `<div class="empty">${L('اختر شهرًا لعرض فواتيره.', 'Choose a month to see its invoices.')}</div>`}</div></div>`;
   b.querySelectorAll('[data-m]').forEach((r) => r.onclick = () => (location.hash = `#/inc/fees/${r.dataset.m}`));
+}
+
+/* v0.31 next month's fees. Copies this month's live charges to the next month for students who are still registered
+   (status active or paused) and whose enrolment has not ended. Each copy is marked as a draft for the Financial Manager to
+   review and invoice. A student who already has a charge for that month and track is left alone. Centre and Inclusion stay
+   separate: totals are shown per track only. */
+async function feeDraftModal(month) {
+  const [y, m] = month.split('-').map(Number); const nx = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
+  let r; try { r = await rpc('fee_month_draft', { p_month: nx + '-01', p_dry: true }); } catch (e) { toast(errMsg(e), true); return; }
+  const rows = r.rows || []; const OUT = { new: ['سيُنشأ', 'Will be made'], already_there: ['موجود مسبقًا', 'Already there'], not_registered: ['غير مسجّل الآن', 'Not registered now'], enrolment_ended: ['انتهى التسجيل في البرنامج', 'Enrolment ended'] };
+  const tracks = [...new Set(rows.filter((x) => x.outcome === 'new').map((x) => x.track))];
+  const fresh = rows.filter((x) => x.outcome === 'new');
+  modal(`<h2>${L(`رسوم ${nx} من ${month}`, `Fees for ${nx} from ${month}`)}</h2>
+    <p class="muted">${L('تُنسخ رسوم هذا الشهر للطلاب المسجّلين فقط، وتُعلَّم «مسودة للمراجعة». راجع كل سطر وعدّله ثم أصدر الفاتورة كالمعتاد.', 'This month\'s charges are copied for registered students only and marked "draft to review". Check and edit each line, then invoice as usual.')}</p>
+    <div class="kvr"><span>${L('سيُنشأ', 'Will be made')}</span><b>${fresh.length}</b></div>
+    ${tracks.map((t) => { const l = fresh.filter((x) => x.track === t); return `<div class="kvr"><span>${LI(...(TRACK[t] || [t, t]))}</span><b class="ltr">${l.length} · ${jd(l.reduce((a, x) => a + (+x.amount || 0) - (+x.discount || 0), 0))}</b></div>`; }).join('')}
+    ${Object.keys(OUT).filter((k) => k !== 'new').map((k) => { const l = rows.filter((x) => x.outcome === k); return l.length ? `<div class="kvr"><span>${L(...OUT[k])}</span><b class="ltr">${l.length} · ${esc(l.map((x) => x.client_no).join(', '))}</b></div>` : ''; }).join('')}
+    <div class="row" style="margin-top:12px">${fresh.length ? `<button class="btn primary" id="fdGo">${LI(`أنشئ ${fresh.length} رسمًا`, `Make ${fresh.length} charges`)}</button>` : ''}<button class="btn" data-close>${LI('إغلاق', 'Close')}</button></div>`);
+  if ($('#fdGo')) $('#fdGo').onclick = async () => {
+    try { const x = await rpc('fee_month_draft', { p_month: nx + '-01', p_dry: false }); closeModal(); toast(L(`أُنشئ ${x.made} رسمًا لشهر ${nx}`, `Made ${x.made} charges for ${nx}`)); location.hash = `#/inc/fees/${nx}`; }
+    catch (e) { toast(errMsg(e), true); }
+  };
 }

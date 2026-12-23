@@ -208,12 +208,49 @@ async function calShow(a, cmap) {
     ${(a.guests || []).length ? `<div class="kvr"><span>${L('ضيوف', 'Guests')}</span><b dir="ltr">${esc(a.guests.join(', '))}</b></div>` : ''}
     ${a.invite_at ? `<div class="kvr"><span>${L('الدعوة', 'Invitation')}</span><b>${esc(new Date(a.invite_at).toLocaleString(LOC()))}</b></div>` : ''}
     ${a.note ? `<p class="muted">${esc(a.note)}</p>` : ''}
+    ${apMarkHtml(a)}
     <div class="row" style="margin-top:12px">${calCanWrite() ? `<button class="btn primary" id="apEd">${LI('تعديل', 'Edit')}</button>${a.status !== 'cancelled' ? `<button class="btn" id="apInv">${LI('دعوة بالبريد', 'Email invitation')}</button>` : ''}` : ''}<button class="btn" data-close>${LI('إغلاق', 'Close')}</button></div>`);
   document.querySelectorAll('[data-mem]').forEach((x) => x.onclick = () => calShow(a.members.find((m) => m.id === x.dataset.mem), cmap));
   if (a.members && $('#apEd')) $('#apEd').remove();
   if (a.members && $('#apInv')) $('#apInv').remove();
   if ($('#apEd')) $('#apEd').onclick = () => calEdit(a);
   if ($('#apInv')) $('#apInv').onclick = async () => { await calExtra(); calInvite(a); };
+  apMarkWire(a, () => { closeModal(); route(); });
+}
+
+/* v0.31 attendance. The person who runs a session marks it from its start until the end of the next day:
+   done, child absent, or cancelled with a reason. Office (GM/PD/AD/OP) and the child's supervisor can mark any time.
+   The database function appt_mark applies the same rules, so the buttons are only a convenience.
+   A group session is marked child by child (open each child from the list). */
+function apCanMark(a) {
+  if (!a || a.members || a.kind === 'supervision') return false;
+  const me = S.ctx?.staff?.id; if (!me) return false;
+  if (calOffice() || a.supervisor_id === me) return true;
+  if (a.client_id && (S.calCases || []).some((c) => c.client_id === a.client_id && c.supervisor?.id === me)) return true;
+  if (!(a.staff_ids || []).includes(me)) return false;
+  const s = new Date(a.start_at), end = new Date(s); end.setHours(0, 0, 0, 0); end.setDate(end.getDate() + 2);
+  return Date.now() >= s.getTime() && Date.now() <= end.getTime();
+}
+function apMarkHtml(a) {
+  if (!apCanMark(a)) return '';
+  const b = (st, ar, en) => `<button class="btn small ${a.status === st ? 'primary' : ''}" data-mk="${st}">${LI(ar, en)}</button>`;
+  return `<div class="card soft" style="margin-top:10px;padding:10px"><div class="lbl" style="margin-bottom:6px">${L('سجّل ما حدث في الجلسة', 'Record what happened')}</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap">${b('done', 'تمّت', 'Done')}${b('no_show', 'غاب الطفل', 'Child absent')}${b('cancelled', 'أُلغيت', 'Cancelled')}${a.status !== 'booked' && a.status !== 'confirmed' ? b('booked', 'تراجع', 'Undo') : ''}</div>
+    <div class="row" id="mkWhy" style="display:none;margin-top:8px;gap:6px"><select id="mkR"><option value="">${L('سبب الإلغاء', 'Cancellation reason')}</option>${CAL_CANCEL.map(([ar, en]) => `<option value="${esc(en)}">${esc(T(ar, en))}</option>`).join('')}</select><button class="btn small primary" id="mkGo">${LI('حفظ', 'Save')}</button></div></div>`;
+}
+function apMarkWire(a, done, root = document) {
+  const send = async (st, why) => {
+    try { await rpc('appt_mark', { p_id: a.id, p_status: st, p_reason: why || null }); toast(L('حُفظ', 'Saved')); done(); }
+    catch (e) { const m = (e.message || '') + '';
+      toast(m.includes('MARK_WINDOW') ? L('يمكنك تسجيل الجلسة من بدايتها حتى نهاية اليوم التالي فقط', 'You can mark a session from its start until the end of the next day') : m.includes('REASON_REQUIRED') ? L('اختر سبب الإلغاء', 'Choose a cancellation reason') : errMsg(e), true); }
+  };
+  root.querySelectorAll(`[data-mk]${root === document ? '' : `[data-ap-id="${a.id}"]`}`).forEach((x) => x.onclick = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (x.dataset.mk === 'cancelled') { const w = root === document ? $('#mkWhy') : root.querySelector(`[data-why="${a.id}"]`); if (w) { w.hidden = false; w.style.display = ''; } return; }
+    send(x.dataset.mk);
+  });
+  const go = root === document ? $('#mkGo') : root.querySelector(`[data-why="${a.id}"] button`);
+  if (go) go.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const r = (root === document ? $('#mkR') : root.querySelector(`[data-why="${a.id}"] select`)).value; if (!r) { toast(L('اختر سبب الإلغاء', 'Choose a cancellation reason'), true); return; } send('cancelled', r); };
 }
 
 /* v0.19 booking window. Each type has its own people, length and fields, so a booking takes a few taps.
