@@ -4,7 +4,7 @@
 'use strict';
 
 async function latestMonth(table, col) {
-  const { data } = await sb.from(table).select(col).order(col, { ascending: false }).limit(1);
+  const { data } = await sb.from(table).select(col).lte(col, today().slice(0, 7) + '-01').order(col, { ascending: false }).limit(1); // a draft for next month must not replace this month
   return data && data.length ? String(data[0][col]).slice(0, 10) : today().slice(0, 7) + '-01';
 }
 const monthName = (m) => new Date(m + 'T00:00:00').toLocaleDateString(LANG === 'en' ? 'en-GB' : 'ar-JO-u-nu-latn', { month: 'long', year: 'numeric' });
@@ -14,12 +14,14 @@ const jod = (n) => (LANG === 'en' ? 'JOD ' : '') + jd(n) + (LANG === 'en' ? '' :
 
 async function viewToday(v) {
   const [payM, incM] = await Promise.all([latestMonth('pay_line', 'pay_month'), latestMonth('fin_charge', 'service_month')]);
-  const [ov, hr, units, adm, fin, docs, mv, dts] = await settle([rpc('gm_overview'), rpc('hr_summary'), rpc('money_by_unit', { p_pay_month: payM, p_fee_month: incM }), rpc('adm_summary'),
-    rpc('fin_summary', { p_month: incM }), rpc('hr_doc_alerts'), sb.from('hr_movement').select('id', { count: 'exact', head: true }).is('approved_last_day', null), rpc('my_data_tasks', { p_all: true })]);
+  const [ov, hr, units, adm, fin, docs, mv, dts, wlate] = await settle([rpc('gm_overview'), rpc('hr_summary'), rpc('money_by_unit', { p_pay_month: payM, p_fee_month: incM }), rpc('adm_summary'),
+    rpc('fin_summary', { p_month: incM }), rpc('hr_doc_alerts'), sb.from('hr_movement').select('id', { count: 'exact', head: true }).is('approved_last_day', null), rpc('my_data_tasks', { p_all: true }),
+    sb.from('work_task').select('id', { count: 'exact', head: true }).in('status', ['open', 'in_progress']).lt('due_on', today()).then((r) => r.count || 0)]);
   const items = [];
   /* add(level, n, [Arabic one, Arabic many], [English one, English many], link); {n} is replaced by the number */
   const add = (lvl, n, ar, en, href) => { n = num(n); if (n > 0) items.push({ lvl, ar: ar[n === 1 ? 0 : 1].replace('{n}', n), en: en[n === 1 ? 0 : 1].replace('{n}', n), href }); };
   const inbox = S.ctx.inbox || 0;
+  add('soon', wlate, ['مهمة مكلّفة تجاوزت موعدها', '{n} مهام مكلّفة تجاوزت موعدها'], ['1 assigned task is past its due date', '{n} assigned tasks are past their due date'], '#/work');
   { const o = (dts || []).filter((t) => t.status === 'open'); add('soon', o.filter((t) => t.priority === 1).length, ['معلومة طالب عاجلة ما زالت ناقصة عند المسؤول عنها', '{n} معلومات طلاب عاجلة ما زالت ناقصة عند المسؤولين عنها'], ['1 urgent piece of student information is still missing with its owner', '{n} urgent pieces of student information are still missing with their owners'], '#/tasks'); }
   add('act', inbox, ['طلب واحد بانتظار قرارك', '{n} طلبات بانتظار قرارك'], ['1 request is waiting for your decision', '{n} requests are waiting for your decision'], '#/inbox');
   if (ov) {

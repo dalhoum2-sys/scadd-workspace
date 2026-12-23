@@ -43,7 +43,7 @@ async function payMonth(b, people, pm, month) {
   const byDept = {};
   lines.forEach((l) => { const d = byDept[l.dept_code || '—'] ||= { n: 0, gross: 0, net: 0, bal: 0 }; d.n++; d.gross += +l.gross; d.net += +l.net; d.bal += +l.balance; });
   const open = lines.filter((l) => +l.balance > 0.0005);
-  b.innerHTML = `<div class="card tight" style="margin-bottom:12px"><div class="row">
+  b.innerHTML = `<div id="pbg"></div><div class="card tight" style="margin-bottom:12px"><div class="row">
       <label class="lbl" style="margin:0">${L('الشهر', 'Month')}</label><input type="month" id="pmo" value="${month}" style="max-width:200px">
       <span class="spacer"></span><button class="btn primary" id="pstart">${LI('بدء كشف الشهر', 'Start month')}</button></div></div>
     <div class="grid g4" style="margin-bottom:12px">
@@ -64,6 +64,7 @@ async function payMonth(b, people, pm, month) {
         <td class="ltr">${+l.balance > 0.0005 ? `<b class="bad">${jd(l.balance)}</b>` : jd(l.balance)}</td><td>${payStBadge(l.status)}</td></tr>`; }).join('')}</table></div>`
     : `<div class="empty">${L('لا كشف لهذا الشهر. اضغط «بدء كشف الشهر» لإنشاء بنود مسودة من الرواتب المرجعية في العقود.', 'No payroll for this month. Press "Start month" to create draft lines from the contracts\' reference salaries.')}</div>`}`;
   $('#pmo').onchange = () => (location.hash = `#/pay/month/${$('#pmo').value}`);
+  payBankGaps($('#pbg'));
   $('#pstart').onclick = () => payStartModal(month);
   const filt = () => { const q = ($('#pq').value || '').toLowerCase().trim(); const o = $('#popen').checked;
     b.querySelectorAll('#ptab tr[data-l]').forEach((r) => { r.style.display = (!q || r.dataset.s.includes(q)) && (!o || r.dataset.o === '1') ? '' : 'none'; }); };
@@ -227,4 +228,15 @@ async function payArchive(b, pm, month) {
       ${list.map((r) => { const p = pm[r.person_id] || {}; return `<tr><td>${esc(p.full_name_ar || r.source_name || '')}<div class="sub ltr" style="white-space:nowrap">${esc(p.staff_no || '')}</div></td><td>${r.days ?? ''}</td><td class="ltr">${jd(r.gross)}</td><td class="ltr">${jd((+r.ssc || 0) + (+r.tax || 0) + (+r.advances || 0))}</td><td class="ltr">${jd(r.net)}</td></tr>`; }).join('')}</table></div>`
       : `<div class="empty">${L('اختر شهراً لعرض بنوده.', 'Choose a month to see its lines.')}</div>`}</div></div>`;
   b.querySelectorAll('[data-m]').forEach((r) => r.onclick = () => (location.hash = `#/pay/month/${r.dataset.m}`));
+}
+
+/* v0.31 before payroll: people still employed with no bank account or IBAN on file. Those in the last payroll come first,
+   because their salary cannot be transferred. GM and Financial Manager only (RPC pay_bank_gaps). */
+async function payBankGaps(el) {
+  if (!el) return; let g; try { g = await rpc('pay_bank_gaps'); } catch (e) { return; }
+  g = g || []; if (!g.length) return;
+  const paid = g.filter((x) => x.in_last_pay); const nm = (x) => esc(T(x.name_ar || '', x.name_en || x.name_ar || ''));
+  el.innerHTML = `<div class="card" style="margin-bottom:12px;border-inline-start:4px solid var(--bad)"><div class="row"><h3 style="margin:0">${paid.length ? (paid.length === 1 ? L('موظف واحد في آخر كشف رواتب بلا حساب بنكي', '1 person in the last payroll has no bank account on file') : L(`${paid.length} موظفين في آخر كشف رواتب بلا حساب بنكي`, `${paid.length} people in the last payroll have no bank account on file`)) : L(`${g.length} موظفًا بلا حساب بنكي`, `${g.length} staff have no bank account on file`)}</h3></div>
+    <p class="muted" style="margin:6px 0">${L('أكمل الحساب ورقم الآيبان قبل تحويل الرواتب. يدخلها الموظف من «ملفي» أو المدير المالي من ملف الموظف.', 'Complete the account and IBAN before salaries are transferred. The employee adds them in My file, or the Financial Manager in the staff file.')}</p>
+    <details><summary>${L('القائمة', 'The list')} (${g.length})</summary><div class="needs" style="margin-top:6px">${g.map((x) => `<a href="#/hr/p/${x.person_id}"><span class="dot ${x.in_last_pay ? 'act' : 'soon'}"></span><span><span class="ltr">${esc(x.staff_no || '')}</span> ${nm(x)}${x.in_last_pay ? ` <span class="muted">· ${L('في آخر كشف', 'in last payroll')}</span>` : ''}${x.has_bank && !x.has_iban ? ` <span class="muted">· ${L('بلا آيبان', 'no IBAN')}</span>` : ''}</span></a>`).join('')}</div></details></div>`;
 }
