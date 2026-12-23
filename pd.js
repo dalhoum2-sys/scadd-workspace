@@ -129,7 +129,7 @@ async function handoverAlerts() {
 }
 
 async function viewPD(v) {
-  const [d, w, gaps, pg, hov] = await Promise.all([rpc('pd_board'), rpc('pd_watch').catch(() => ({})), rpc('clinical_gaps', { p_days: 14 }).catch(() => null), rpc('pd_plan_gaps').catch(() => null), handoverAlerts().catch(() => [])]);
+  const [d, w, gaps, pg, hov, cc] = await Promise.all([rpc('pd_board'), rpc('pd_watch').catch(() => ({})), rpc('clinical_gaps', { p_days: 14 }).catch(() => null), rpc('pd_plan_gaps').catch(() => null), handoverAlerts().catch(() => []), rpc('child_clashes', { p_days: 14 }).catch(() => [])]);
   if (w) w.gaps = gaps;
   const W = pdWatchHtml(w || {});
   const st = d.students || {}; const up = d.upcoming || {}; const wk = d.week || {}; const rq = d.requests || {};
@@ -138,6 +138,8 @@ async function viewPD(v) {
   const need = [];
   const add = (lvl, n, ar, en, href) => +n && need.push(`<a href="${href}"><span class="dot ${lvl}"></span><span><b>${n}</b> ${esc(T(ar, en))}</span><span class="go">${go}</span></a>`);
   const PG = pdPlanHtml(pg);
+  const CC = clashHtml(cc || []);
+  add('soon', CC.n, 'طفل محجوز في موعدين بالوقت نفسه (تنبيه فقط)', 'children booked twice at the same time (warning only)', '#/pd#clash');
   const dtc = await dataTaskCount();
   add('act', dtc.urgent, 'معلومة طالب ناقصة عاجلة مطلوبة منك', 'urgent pieces of student information needed from you', '#/tasks');
   add('soon', dtc.other, 'معلومة طالب ناقصة مطلوبة منك', 'pieces of student information needed from you', '#/tasks');
@@ -171,7 +173,7 @@ async function viewPD(v) {
       <a href="#/cal"><b>${+up.assessment || 0}</b><span>${L('تقييمات خلال 14 يومًا', 'assessments in 14 days')}</span></a>
       <a href="#/cal"><b>${+wk.sessions || 0}</b><span>${esc(T(`جلسة هذا الأسبوع · ملغاة ${wk.cancelled || 0} · لم يحضر ${wk.no_show || 0}`, `sessions this week · ${wk.cancelled || 0} cancelled · ${wk.no_show || 0} no-show`))}</span></a>
     </div>
-    ${PG.html}${W.prog}${W.abH}
+    ${PG.html}${CC.html}${W.prog}${W.abH}
     ${changes.length ? `<h3 class="section" id="chg">${L('تغييرات تنتظر الموافقة', 'Changes waiting for approval')}</h3><div class="card" id="chgl">${changesHtml(changes, true)}</div>` : ''}
     <h3 class="section">${L('جلسات اليوم: من مع أي طفل', 'Today: who is with which child')}</h3>
     <div class="card">${Object.keys(byPerson).length ? `<div class="tbl"><table><tr><th>${L('الموظف', 'Person')}</th><th>${L('المواعيد', 'Appointments')}</th></tr>
@@ -185,4 +187,18 @@ async function viewPD(v) {
   const el = $('#chgl'); if (el) changesWire(el, () => viewPD(v));
   v.querySelectorAll('[data-flag]').forEach((a) => a.onclick = () => pdFlag((w.flags || []).find((f) => f.id === a.dataset.flag), () => viewPD(v)));
   v.querySelectorAll('a[href^="#/pd#"]').forEach((a) => a.onclick = (e) => { e.preventDefault(); document.getElementById(a.getAttribute('href').split('#')[2])?.scrollIntoView({ behavior: 'smooth' }); });
+}
+
+/* v0.29.3: a child booked in two overlapping appointments (RPC child_clashes). A warning only: nothing is blocked.
+   Pairs where both bookings hold exactly the same group of children look like one group led by two therapists and are shown apart. */
+function clashHtml(list) {
+  const real = list.filter((x) => !x.co_led), co = list.filter((x) => x.co_led);
+  const kids = new Set(real.map((x) => x.client_id)).size;
+  if (!list.length) return { n: 0, html: '' };
+  const who = (x) => (x.staff || []).map((s) => esc(T(s.ar, s.en))).join(' · ');
+  const row = (x) => `<a href="#/cal/${String(x.start_at).slice(0, 10)}"><span class="dot soon"></span><span><b>${esc(T(x.name_ar || x.client_no, x.name_en || x.name_ar || x.client_no))}</b> · ${fmtDT(x.start_at)}<br><span class="muted">${who(x)}</span></span></a>`;
+  return { n: kids, html: `<h3 class="section" id="clash">${L('طفل محجوز مرتين في الوقت نفسه', 'Child booked twice at the same time')}</h3><div class="card">
+    <div class="note">${L('تنبيه فقط، لا يمنع الحجز. راجع مع المشرف وألغِ أحد الموعدين إن لم يكن مقصودًا.', 'A warning only; nothing is blocked. Check with the supervisor and cancel one booking if it was not meant.')}</div>
+    ${real.length ? `<div class="needs">${real.map(row).join('')}</div>` : `<div class="empty">${L('لا تعارض فعلي في الأسبوعين القادمين.', 'No real clash in the next two weeks.')}</div>`}
+    ${co.length ? `<details style="margin-top:10px"><summary>${L(`${co.length} موعدًا يبدو جلسة جماعية بمعالجَين (المجموعة نفسها)`, `${co.length} bookings look like one group led by two therapists (same group)`)}</summary><div class="needs">${co.map(row).join('')}</div></details>` : ''}</div>` };
 }
