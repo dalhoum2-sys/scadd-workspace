@@ -7,7 +7,7 @@ const AS_TAB = new URLSearchParams(location.search).get('actas') === '1' || sess
 if (AS_TAB) sessionStorage.setItem('scadd_actas_tab', '1');
 const sb = window.supabase.createClient(CFG.url, CFG.key, { auth: AS_TAB
   ? { persistSession: true, autoRefreshToken: true, storage: window.sessionStorage, storageKey: 'scadd-actas-auth', detectSessionInUrl: false }
-  : { persistSession: true, autoRefreshToken: true } });
+  : { persistSession: true, autoRefreshToken: true, flowType: 'pkce' } });
 
 const S = { ctx: null, staff: [], depts: {}, roles: {}, forms: {}, user: null };
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -153,7 +153,6 @@ async function boot() {
   /* A normal tab whose sign-in came from a one-time link (act-as) is a leftover test session from before v0.23:
      show a clear way out instead of the employee's screens or their password page. Staff never sign in by link. */
   if (!AS_TAB && sessAmr(session).some((m) => m === 'otp' || m === 'magiclink')) S.leftover = true;
-  if (S.user.user_metadata?.must_change_password && !AS_TAB && !S.leftover) return renderChangePassword(true);
   try {
     const [ctx, staff, depts, roles, forms] = await Promise.all([
       rpc('my_context'),
@@ -174,48 +173,49 @@ async function boot() {
 }
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') location.reload(); });
 
+/* Sign-in is by Google work account only (GM decision 23 Dec 2026): no usernames or passwords for staff.
+   ?gm=1 opens a password form as the GM's emergency way in if Google sign-in is ever misconfigured. */
+const WORK_DOMAIN = 'scadd.jo';
+const GOOGLE_LOGO = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.9c-.6 3-2.2 5.5-4.8 7.2l7.7 6C44.4 38 47 31.9 47 24.6z"/><path fill="#FBBC05" d="M10.5 28.6a14.5 14.5 0 0 1 0-9.2l-8-6.2a24 24 0 0 0 0 21.6l8-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2C6.5 42.6 14.6 48 24 48z"/></svg>';
+function loginError() {
+  const q = new URLSearchParams(location.search); const h = new URLSearchParams(location.hash.replace(/^#\/?/, ''));
+  const code = q.get('error_code') || h.get('error_code') || q.get('error') || h.get('error');
+  if (!code) return '';
+  const text = q.get('error_description') || h.get('error_description') || code;
+  history.replaceState(null, '', location.pathname + '#/home');
+  if (/signup|not allowed/i.test(`${code} ${text}`)) return T('هذا الحساب غير مسجل في مساحة العمل. اختر بريدك في سكاد، أو تواصل مع المدير العام.', 'This account is not registered in the Workspace. Choose your SCADD email, or contact the GM.');
+  if (/access_denied/i.test(code)) return T('أُلغي الدخول أو رُفض الحساب. استخدم بريدك في سكاد.', 'Sign-in was cancelled or the account was refused. Use your SCADD email.');
+  return `${T('تعذر الدخول', 'Sign-in failed')}: ${text}`;
+}
 function renderLogin() {
+  const err = loginError(); const emergency = new URLSearchParams(location.search).get('gm') === '1';
   $('#app').innerHTML = `<div class="login"><div class="card">
     <h1>${L('مساحة عمل سكاد', 'SCADD Workspace')}</h1>
     <p class="sub">${L('سكاد للعلاج السلوكي', 'SCADD Behavioral Therapy')}</p>
-    <form id="lf" class="form">
+    ${err ? `<div class="note" role="alert" style="color:var(--bad)">${esc(err)}</div>` : ''}
+    <button class="btn google" id="gg" type="button">${GOOGLE_LOGO}${LI('الدخول بحساب Google', 'Sign in with Google')}</button>
+    <p class="hint">${L('استخدم بريد عملك في سكاد.', 'Use your SCADD work email.')} <span class="ltr">(@${WORK_DOMAIN})</span></p>
+    ${emergency ? `<form id="lf" class="form">
       <div class="field"><label class="lbl">${L('البريد الإلكتروني', 'Email')}</label><input type="email" id="le" required autocomplete="username" class="ltr"></div>
       <div class="field"><label class="lbl">${L('كلمة المرور', 'Password')}</label><input type="password" id="lp" required autocomplete="current-password" class="ltr"></div>
-      <button class="btn primary" type="submit">${LI('دخول', 'Sign in')}</button>
-      <p class="sub">${L('نسيت كلمة المرور؟ اطلب من المدير العام إعادة تعيينها.', 'Forgot your password? Ask the GM to reset it.')}</p>
-    </form></div></div>`;
-  $('#lf').onsubmit = async (ev) => {
+      <button class="btn" type="submit">${LI('دخول المدير العام للطوارئ', 'GM emergency sign-in')}</button></form>` : ''}
+    </div></div>`;
+  $('#gg').onclick = async () => {
+    $('#gg').disabled = true;
+    const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { hd: WORK_DOMAIN, prompt: 'select_account' } } });
+    if (error) { $('#gg').disabled = false; toast(`${L('تعذر الدخول', 'Sign-in failed')}: ${esc(error.message)}`, true); }
+  };
+  if (emergency) $('#lf').onsubmit = async (ev) => {
     ev.preventDefault();
     const { error } = await sb.auth.signInWithPassword({ email: $('#le').value.trim(), password: $('#lp').value });
     if (error) return toast(`${L('تعذر الدخول', 'Sign-in failed')}: ${esc(error.message)}`, true);
-    location.hash = '#/home'; location.reload();
-  };
-}
-function renderChangePassword(forced) {
-  const html = `<div class="${forced ? 'login' : ''}"><div class="card" style="max-width:420px;margin:auto">
-    <h2>${L('تعيين كلمة مرور جديدة', 'Set a new password')}</h2>
-    ${forced ? `<p class="sub">${L('هذا أول دخول لهذا الحساب. اختر كلمة مرور خاصة بك.', 'This is the first sign-in to this account. Choose your own password.')}</p>
-      <div class="kvr"><span>${L('الحساب', 'Account')}</span><b class="ltr">${esc(S.user?.email || '')}</b></div>
-      <p class="muted" style="font-size:13px">${L('إن لم يكن هذا حسابك فلا تغيّر كلمة مروره؛ اضغط «خروج» وادخل بحسابك.', 'If this is not your account, do not change its password; press "Sign out" and sign in with your own.')}</p>` : ''}
-    <form id="pf" class="form">
-      <div class="field"><label class="lbl">${L('كلمة المرور الجديدة (8 أحرف على الأقل)', 'New password (at least 8 characters)')}</label><input type="password" id="p1" minlength="8" required class="ltr"></div>
-      <div class="field"><label class="lbl">${L('تأكيدها', 'Confirm')}</label><input type="password" id="p2" minlength="8" required class="ltr"></div>
-      <div class="row"><button class="btn primary">${LI('حفظ', 'Save')}</button>${forced ? `<button type="button" class="btn" id="pfOut">${LI('خروج', 'Sign out')}</button>` : ''}</div>
-    </form></div></div>`;
-  if (forced) $('#app').innerHTML = html; else $('#view').innerHTML = html;
-  if ($('#pfOut')) $('#pfOut').onclick = async () => { await sb.auth.signOut(); location.hash = '#/home'; location.reload(); };
-  $('#pf').onsubmit = async (ev) => {
-    ev.preventDefault();
-    if ($('#p1').value !== $('#p2').value) return toast(L('كلمتا المرور غير متطابقتين', 'Passwords do not match'), true);
-    if (AS_TAB) return toast(L('لا يمكن تغيير كلمة المرور أثناء التجربة في حساب آخر.', 'You cannot change the password while testing another account.'), true);
-    const { error } = await sb.auth.updateUser({ password: $('#p1').value, data: { must_change_password: false } });
-    if (error) return toast(esc(error.message), true);
-    toast(L('تم الحفظ', 'Saved')); setTimeout(() => { location.hash = '#/home'; location.reload(); }, 800);
+    location.replace(location.pathname + '#/home');
   };
 }
 function renderNoProfile() {
-  $('#app').innerHTML = `<div class="login"><div class="card"><h2>${L('حسابك غير مربوط بملف موظف', 'Your login is not linked to a staff profile')}</h2>
-  <p>${L('تواصل مع المدير العام.', 'Please contact the GM.')}</p><button class="btn" id="lo">${LI('خروج', 'Sign out')}</button></div></div>`;
+  $('#app').innerHTML = `<div class="login"><div class="card"><h2>${L('هذا الحساب غير مسجل', 'This account is not registered')}</h2>
+  <p class="ltr"><b>${esc(S.user?.email || '')}</b></p>
+  <p>${L('اخرج ثم اختر بريد عملك في سكاد. إن كان هذا بريد عملك فتواصل مع المدير العام.', 'Sign out, then choose your SCADD work email. If this is your work email, contact the GM.')}</p><button class="btn" id="lo">${LI('خروج', 'Sign out')}</button></div></div>`;
   $('#lo').onclick = () => sb.auth.signOut();
 }
 function renderFatal(e) { $('#app').innerHTML = `<div class="card" style="margin:30px">${L('حدث خطأ', 'Something went wrong')}: ${errMsg(e)}</div>`; }
@@ -275,7 +275,6 @@ function renderShell(page, arg) {
         ${isGM() ? `<a href="#/as">${L('شاشة كل وظيفة', 'Each job\'s screen')}</a>` : ''}
         <a href="#/library">${L('المكتبة والإعلانات', 'Library and notices')}</a>
         ${isGM() ? `<a href="#/admin">${L('الإدارة والصلاحيات', 'Admin and access')}</a>` : ''}
-        <a href="#/password">${L('كلمة المرور', 'Password')}</a>
         <a href="#" id="lang">${esc(other[1])}</a>
         <a href="#" id="lo">${L('خروج', 'Sign out')}</a>
         <div class="sub">${esc(CFG.version)}</div></div>
@@ -351,7 +350,6 @@ async function route() {
       case 'adm': await viewAdm(v, arg, arg2); break;
       case 'inc': await viewInc(v, arg, arg2); break;
       case 'check': await viewCheck(v); break;
-      case 'password': await renderChangePassword(false); break;
       case 'roles': await viewRoles(v); break;
       case 'role': await viewRole(v, arg); break;
       case 'me': await viewPerson(v, null); break;
@@ -875,8 +873,8 @@ async function viewAdmin(v, tab = 'staff', arg2) {
 const ADM = { q: '', role: '', dept: '', st: 'current', login: '', sort: 'no' };
 async function adminStaff(ab) {
   const list = await rpc('admin_staff_list');
-  const LOGIN = { none: ['لا يوجد دخول', 'No login'], never: ['لم يدخل بعد', 'Never signed in'], must: ['عليه تغيير كلمة المرور', 'Must change password'], ok: ['يدخل', 'Active'], off: ['موقوف', 'Disabled'] };
-  const lst = (x) => !x.has_login ? 'none' : x.disabled ? 'off' : !x.last_sign_in_at ? 'never' : x.must_change ? 'must' : 'ok';
+  const LOGIN = { none: ['لا يوجد دخول', 'No login'], never: ['لم يدخل بعد', 'Never signed in'], ok: ['يدخل', 'Active'], off: ['موقوف', 'Disabled'] };
+  const lst = (x) => !x.has_login ? 'none' : x.disabled ? 'off' : !x.last_sign_in_at ? 'never' : 'ok';
   const roles = [...new Set(list.map((x) => x.role_code))]; const depts = [...new Set(list.map((x) => x.dept_code).filter(Boolean))];
   ab.innerHTML = `<div class="card tight" style="margin-bottom:12px"><div class="row" style="gap:8px;flex-wrap:wrap">
       <input type="search" id="aq" value="${esc(ADM.q)}" placeholder="${esc(T('بحث بالاسم أو الرمز أو البريد', 'Search name, code or email'))}" style="flex:2;min-width:200px">
@@ -901,7 +899,7 @@ async function adminStaff(ab) {
        <td>${roleName(x.role_code)}${(x.extra_roles || []).length ? `<div class="sub">+ ${esc(x.extra_roles.join(', '))}</div>` : ''}</td><td>${deptName(x.dept_code)}</td><td>${esc(x.supervisor_id ? (() => { const sp = S.staff.find((y) => y.id === x.supervisor_id); return sp ? T(sp.full_name_ar, sp.full_name_en || sp.full_name_ar) : ''; })() : '')}</td>
        <td class="ltr">${esc(x.email || '')}</td><td><span class="badge ${k === 'ok' ? 'b-approved' : k === 'off' ? 'b-rejected' : k === 'none' ? '' : 'b-returned'}">${LI(...LOGIN[k])}</span>${x.last_sign_in_at ? `<div class="sub">${fmtDT(x.last_sign_in_at)}</div>` : ''}</td>
        <td style="white-space:nowrap"><button class="btn small" data-edit="${x.id}">${LI('تعديل', 'Edit')}</button>
-       ${k === 'none' ? `<button class="btn small ok" data-acc="create_login" data-id="${x.id}">${LI('إنشاء دخول', 'Create login')}</button>` : k === 'off' ? `<button class="btn small ok" data-acc="enable_login" data-id="${x.id}">${LI('إعادة تفعيل الدخول', 'Enable login')}</button>` : `<button class="btn small" data-acc="reset_password" data-id="${x.id}">${LI('كلمة مرور مؤقتة', 'Temp password')}</button>`}</td></tr>`; }).join('')}</table></div>`;
+       ${k === 'none' ? `<button class="btn small ok" data-acc="create_login" data-id="${x.id}">${LI('إنشاء دخول', 'Create login')}</button>` : k === 'off' ? `<button class="btn small ok" data-acc="enable_login" data-id="${x.id}">${LI('إعادة تفعيل الدخول', 'Enable login')}</button>` : ''}</td></tr>`; }).join('')}</table></div>`;
     const priv = (id) => { const x = list.find((y) => y.id === id); return { email: x.email, phone: x.phone, hire_date: x.hire_date, probation_end: x.probation_end, has_login: x.has_login }; };
     $('#atb').querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => staffModal(S.staff.find((x) => x.id === b.dataset.edit), priv(b.dataset.edit)));
     $('#atb').querySelectorAll('[data-acc]').forEach((b) => b.onclick = () => accountAction(b.dataset.acc, b.dataset.id, priv(b.dataset.id)));
@@ -915,13 +913,13 @@ async function accountAction(action, id, priv, confirmed) {
   const s = S.staff.find((x) => x.id === id);
   let email = priv.email;
   if (!confirmed) {
-    const titles = { create_login: ['إنشاء حساب دخول', 'Create login'], reset_password: ['إصدار كلمة مرور مؤقتة جديدة', 'Issue a new temporary password'], disable_login: ['إيقاف الدخول', 'Disable login'], enable_login: ['إعادة تفعيل الدخول', 'Enable login'] }[action] || [action, action];
+    const titles = { create_login: ['إنشاء حساب دخول', 'Create login'], disable_login: ['إيقاف الدخول', 'Disable login'], enable_login: ['إعادة تفعيل الدخول', 'Enable login'] }[action] || [action, action];
     modal(`<h2>${L(titles[0], titles[1])}</h2><p>${L(s.full_name_ar, s.full_name_en || '')}</p>
       ${action === 'create_login' ? `<div class="field"><label class="lbl">${L('البريد الإلكتروني للدخول', 'Login email')}</label><input type="email" id="acEmail" class="ltr" value="${esc(email || '')}"></div>` : ''}
       <div class="row"><button class="btn primary" id="acGo">${LI('تأكيد', 'Confirm')}</button><button type="button" class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div>`);
     $('#acGo').onclick = () => {
       const em = $('#acEmail') ? $('#acEmail').value.trim() : email;
-      if (action === 'create_login' && !em) return toast(L('اكتب البريد', 'Enter the email'), true);
+      if (action === 'create_login' && !em.toLowerCase().endsWith('@' + WORK_DOMAIN)) return toast(L('اكتب بريد العمل المنتهي بـ @scadd.jo؛ الدخول بحساب Google للعمل فقط.', 'Enter the work email ending in @scadd.jo; sign-in is by Google work account only.'), true);
       closeModal(); accountAction(action, id, { ...priv, email: em }, true);
     };
     return;
@@ -930,12 +928,7 @@ async function accountAction(action, id, priv, confirmed) {
   const r = await fetch(`${CFG.url}/functions/v1/admin-users`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}`, apikey: CFG.key }, body: JSON.stringify({ action, staff_id: id, email }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.error) return toast(errMsg(j.error || r.statusText), true);
-  if (!j.temp_password) { toast(L('تم', 'Done')); return route(); }
-  modal(`<h2>${L('بيانات الدخول', 'Login details')}</h2><p>${L(s.full_name_ar, s.full_name_en)}</p>
-    <div class="card"><div class="kv"><div class="k">${L('الرابط', 'Link')}</div><div class="ltr">${esc(location.origin + location.pathname)}</div>
-    <div class="k">${L('البريد', 'Email')}</div><div class="ltr">${esc(j.email || email)}</div><div class="k">${L('كلمة المرور المؤقتة', 'Temporary password')}</div><div class="ltr"><b>${esc(j.temp_password)}</b></div></div></div>
-    <div class="note">${L('سلّمها للموظف شخصيًا. سيطلب منه النظام تغييرها عند أول دخول. لن تظهر مرة أخرى.', 'Hand it to the staff member in person. They must change it at first sign-in. It will not be shown again.')}</div>
-    <button class="btn" data-close>${LI('إغلاق', 'Close')}</button>`);
+  toast(action === 'create_login' ? L('تم. يستطيع الدخول الآن بحساب Google للعمل.', 'Done. They can now sign in with their Google work account.') : L('تم', 'Done'));
   route();
 }
 function staffModal(s, priv) {
