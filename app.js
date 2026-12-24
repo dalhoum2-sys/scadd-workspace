@@ -245,7 +245,7 @@ function places() {
   else if (has('FM')) P.push({ k: 'families', ic: '❀', cl: 'teal', ar: 'الأسر', en: 'Families', pages: [['adm/students', 'الطلاب', 'Students']] });
   if (has('GM', 'FM')) P.push({ k: 'money', ic: '◈', cl: 'amber', ar: 'المال', en: 'Money', pages: [['pay', 'الرواتب', 'Payroll'], ['inc', 'الرسوم', 'Fees'], ['inc/bank', 'البنك', 'Bank']] });
   P.push({ k: 'requests', ic: '✉', cl: 'blue', ar: 'الطلبات', en: 'Requests', count: c.inbox,
-    pages: [['forms', 'طلب جديد', 'New request'], ['inbox', 'بانتظاري', 'Waiting for me'], ['mine', 'طلباتي', 'Mine'], ['records', 'السجلات', 'Records']] });
+    pages: [['forms', 'طلب جديد', 'New request'], ['inbox', 'بانتظاري', 'Waiting for me'], ['mine', 'طلباتي', 'Mine'], ['work', 'المهام', 'Tasks'], ['records', 'السجلات', 'Records'], ...(has('GM', 'PD', 'AD') ? [['letters', 'الصادر والوارد', 'Correspondence']] : [])] });
   if (has(...CLIN_ROLES)) P.push({ k: 'sessions', ic: '▶', cl: 'teal', ar: 'الجلسات', en: 'Sessions', pages: [['clinical', 'نظام الجلسات', 'Session system']] });
   return P;
 }
@@ -316,7 +316,7 @@ function navIsTop(P) {
 }
 function navParent(page, arg) {
   const m = { sub: '#/mine', forms: '#/forms', records: '#/records', person: '#/team', team: '#/team', file: '#/home', as: '#/as',
-    hours: '#/ops', cases: '#/cases', role: '#/roles', hr: '#/hr', adm: '#/adm', inc: '#/inc', pay: '#/pay', admin: '#/admin', dash: '#/dash', issues: '#/issues', cal: '#/cal' };
+    hours: '#/ops', cases: '#/cases', role: '#/roles', work: '#/work', hr: '#/hr', adm: '#/adm', inc: '#/inc', pay: '#/pay', admin: '#/admin', dash: '#/dash', issues: '#/issues', cal: '#/cal' };
   if (page === 'adm' && arg === 's') return '#/adm/students';
   if (page === 'adm' && ['c', 'clients', 'enrolments'].includes(arg)) return '#/adm/archive';
   if (page === 'as' && !arg) return '#/home';
@@ -336,6 +336,8 @@ async function route() {
       case 'records': await viewList(v, 'records', arg); break;
       case 'evals': await viewEvals(v); break;
       case 'tasks': await viewTasks(v); break;
+      case 'work': await viewWork(v, arg); break;
+      case 'letters': await viewLetters(v); break;
       case 'sub': await viewSubmission(v, arg); break;
       case 'team': await viewTeam(v, arg); break;
       case 'person': await viewPerson(v, arg); break;

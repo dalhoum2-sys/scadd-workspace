@@ -37,7 +37,7 @@ async function viewHome(v, sid) {
   const go = (href) => (preview ? 'href="javascript:void 0" aria-disabled="true"' : `href="${href}"`);
 
   /* role data the person can already see in the app; fetched only for the jobs that use it */
-  const [adm, units, absToday, forms, cases, hov, myDay, flags, dtc, clash] = await settle([
+  const [adm, units, absToday, forms, cases, hov, myDay, flags, dtc, clash, bankGap, wt] = await settle([
     ['office', 'pd', 'gm'].includes(job) ? rpc('adm_summary') : null,
     job === 'finance' ? rpc('money_by_unit', { p_pay_month: await latestMonth('pay_line', 'pay_month'), p_fee_month: await latestMonth('fin_charge', 'service_month') }) : null,
     ['ops', 'pd', 'office'].includes(job) ? rpc('ops_absences', { p_from: today(), p_to: today() }) : null,
@@ -48,6 +48,8 @@ async function viewHome(v, sid) {
     ['lead'].includes(job) && !preview ? sb.from('clinical_flag').select('id,client_id,flag_code').eq('status', 'open').then((r) => r.data || []) : null,
     !preview ? dataTaskCount() : null,
     !preview && job === 'lead' ? rpc('child_clashes', { p_days: 14 }) : null,
+    !preview && job === 'finance' ? rpc('pay_bank_gaps') : null,
+    !preview ? workTaskMine() : null,
   ]);
 
   /* What needs you now */
@@ -57,6 +59,11 @@ async function viewHome(v, sid) {
   add('act', (hov || []).length, ['استلام طفل فيه إصابة أو أعراض', '{n} استلامات أطفال فيها إصابة أو أعراض'], ['1 child handover shows an injury or symptoms', '{n} child handovers show an injury or symptoms'], '#/records/CH-INT');
   add('act', dtc?.urgent, ['معلومة طالب ناقصة عاجلة مطلوبة منك', '{n} معلومات طلاب ناقصة عاجلة مطلوبة منك'], ['1 urgent piece of student information is needed from you', '{n} urgent pieces of student information are needed from you'], '#/tasks');
   add('soon', dtc?.other, ['معلومة طالب ناقصة مطلوبة منك', '{n} معلومات طلاب ناقصة مطلوبة منك'], ['1 piece of student information is needed from you', '{n} pieces of student information are needed from you'], '#/tasks');
+  if (!preview && Array.isArray(myDay)) add('act', myDay.filter((a) => a.n === 1 && a.kind !== 'supervision' && ['booked', 'confirmed'].includes(a.status) && new Date(a.end_at) < new Date() && (a.staff_ids || []).includes(S.ctx.staff.id)).length,
+    ['جلسة انتهت اليوم ولم تسجّل ما حدث فيها', '{n} جلسات انتهت اليوم ولم تسجّل ما حدث فيها'], ['1 session ended today and is not recorded yet', '{n} sessions ended today and are not recorded yet'], '#/home');
+  add('act', (bankGap || []).filter((x) => x.in_last_pay).length, ['موظف في آخر كشف رواتب بلا حساب بنكي', '{n} موظفين في آخر كشف رواتب بلا حساب بنكي'], ['1 person in the last payroll has no bank account on file', '{n} people in the last payroll have no bank account on file'], '#/pay');
+  add('act', wt?.late, ['مهمة مكلّف بها تجاوزت موعدها', '{n} مهام مكلّف بها تجاوزت موعدها'], ['1 assigned task is past its due date', '{n} assigned tasks are past their due date'], '#/work');
+  add('soon', wt?.open, ['مهمة مكلّف بها مفتوحة', '{n} مهام مكلّف بها مفتوحة'], ['1 assigned task is open', '{n} assigned tasks are open'], '#/work');
   add('soon', new Set((clash || []).filter((x) => !x.co_led).map((x) => x.client_id)).size, ['طفل من أطفالك محجوز في موعدين بالوقت نفسه', '{n} من أطفالك محجوزون في موعدين بالوقت نفسه'], ['1 of your children is booked twice at the same time', '{n} of your children are booked twice at the same time'], '#/cal');
   add('act', d.inbox, ['طلب واحد بانتظار قرارك', '{n} طلبات بانتظار قرارك'], ['1 request is waiting for your decision', '{n} requests are waiting for your decision'], '#/inbox');
   add('act', d.requests.filter((r) => r.status === 'returned').length, ['أُعيد إليك طلب لتعديله', 'أُعيدت إليك {n} طلبات لتعديلها'], ['1 of your requests was returned for changes', '{n} of your requests were returned for changes'], '#/mine');
@@ -145,7 +152,7 @@ async function viewHome(v, sid) {
     <div class="page-head"><div><p class="hello">${esc(greet)}${LANG === 'en' ? ',' : '،'} ${esc(first)}</p>
       <p class="muted" style="margin:2px 0 0">${L(p.job_title_ar || '', p.job_title_en || p.job_title_ar || '') || roleName(p.role)}${p.supervisor ? ` · ${L('مشرفك', 'Your supervisor')}: ${esc(T(p.supervisor.ar, p.supervisor.en || p.supervisor.ar))}` : ''}</p></div>
       <div class="row"><a class="btn primary" ${go('#/forms')}>${LI('طلب جديد', 'New request')}</a><a class="btn" ${go('#/mine')}>${LI('طلباتي', 'My requests')}</a><a class="btn" ${go('#/file')}>${LI('ملفي', 'My file')}</a></div></div>
-    ${homeDayHtml(myDay, go, cases)}${doors}
+    ${homeDayHtml(myDay, go, cases, !preview)}${doors}
     <div class="card"><h2 style="margin-top:0">${L('ما يحتاجك الآن', 'What needs you now')}</h2>
       ${items.length ? `<div class="needs">${items.map((i) => `<a ${go(i.href)}><span class="dot ${i.lvl}"></span><span>${esc(T(i.ar, i.en))}</span><span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`).join('')}</div>`
         : `<div class="allclear">${L('لا شيء ينتظرك. كل شيء على ما يرام.', 'Nothing needs you. All clear.')}</div>`}</div>
@@ -157,6 +164,7 @@ async function viewHome(v, sid) {
     <div style="margin-top:14px">${reqs}</div>
     ${d.notices.map((a) => `<div class="card tight" style="margin-top:14px"><b>${esc(T(a.ar, a.en || a.ar))}</b><div class="muted">${esc(T(a.body_ar || '', a.body_en || a.body_ar || ''))}</div></div>`).join('')}`;
   if (!preview && ['lead', 'pd'].includes(job) && $('#hchg')) changesCard($('#hchg'));
+  if (!preview && Array.isArray(myDay)) myDay.filter((a) => a.n === 1).forEach((a) => apMarkWire(a, () => route(), v));
   if (preview && $('#aaStart')) $('#aaStart').onclick = () => actAsConfirm(sid);
   if (preview) v.querySelectorAll('[aria-disabled]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); toast(L('هذه معاينة؛ لا يُرسل شيء.', 'This is a preview; nothing is sent.')); }));
 }
@@ -179,17 +187,20 @@ async function viewAsPicker(v) {
    all bookings since 23 Dec. Shown for every job that has any; group sessions count once. */
 async function homeDay(sid) {
   const d0 = new Date(); d0.setHours(0, 0, 0, 0); const d1 = new Date(d0); d1.setDate(d1.getDate() + 1);
-  const { data } = await sb.from('appointment').select('id,kind,title,start_at,end_at,client_id,status,room,source_ref').contains('staff_ids', [sid])
+  const { data } = await sb.from('appointment').select('id,kind,title,start_at,end_at,client_id,status,room,source_ref,staff_ids,supervisor_id,cancel_reason').contains('staff_ids', [sid])
     .gte('start_at', d0.toISOString()).lt('start_at', d1.toISOString()).order('start_at');
   const seen = new Map();
   (data || []).filter((a) => a.status !== 'cancelled').forEach((a) => { const k = a.source_ref || a.id; const g = seen.get(k); if (g) g.n++; else seen.set(k, { ...a, n: 1 }); });
   return [...seen.values()];
 }
-function homeDayHtml(list, go, cases) {
+function homeDayHtml(list, go, cases, canMark = false) {
   if (!Array.isArray(list) || !list.length) return '';
   const kids = Object.fromEntries((Array.isArray(cases) ? cases : []).map((c) => [c.client_id, cname(c, true)]));
   const t = (x) => new Date(x).toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'ar-JO-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
   return `<div class="card" style="margin-bottom:14px"><div class="row"><h2 style="margin:0">${L(`يومي: ${list.length} موعدًا`, `My day: ${list.length} appointment${list.length > 1 ? 's' : ''}`)}</h2><span class="spacer"></span><a class="btn small" ${go('#/cal')}>${LI('التقويم', 'Calendar')}</a></div>
     <div class="needs" style="margin-top:8px">${list.map((a) => { const k = CAL_KINDS[a.kind] || CAL_KINDS.other;
-      return `<a ${go('#/cal')}><span class="dot" style="background:${k[2]}"></span><span><b class="ltr">${t(a.start_at)}–${t(a.end_at)}</b> ${esc(a.title || T(k[0], k[1]))}${a.n > 1 ? ` · ${L(`${a.n} أطفال`, `${a.n} children`)}` : a.client_id && kids[a.client_id] ? ` · <bdi>${esc(kids[a.client_id])}</bdi>` : ''}${a.room ? ` <span class="muted">· ${esc(a.room)}</span>` : ''}</span></a>`; }).join('')}</div></div>`;
+      const mk = canMark && a.n === 1 && apCanMark(a); const marked = a.status === 'done' || a.status === 'no_show';
+      return `<a ${go('#/cal')}><span class="dot" style="background:${k[2]}"></span><span><b class="ltr">${t(a.start_at)}–${t(a.end_at)}</b> ${esc(a.title || T(k[0], k[1]))}${a.n > 1 ? ` · ${L(`${a.n} أطفال`, `${a.n} children`)}` : a.client_id && kids[a.client_id] ? ` · <bdi>${esc(kids[a.client_id])}</bdi>` : ''}${a.room ? ` <span class="muted">· ${esc(a.room)}</span>` : ''}${marked ? ` <span class="muted">· ${L(...CAL_ST[a.status])}</span>` : ''}</span>
+        ${mk && !marked ? `<span class="row" style="gap:4px;flex-wrap:wrap;margin-inline-start:auto"><button class="btn small" data-mk="done" data-ap-id="${a.id}">${LI('تمّت', 'Done')}</button><button class="btn small" data-mk="no_show" data-ap-id="${a.id}">${LI('غاب', 'Absent')}</button><button class="btn small" data-mk="cancelled" data-ap-id="${a.id}">${LI('أُلغيت', 'Cancelled')}</button>
+          <span data-why="${a.id}" hidden><select>${`<option value="">${L('السبب', 'Reason')}</option>`}${CAL_CANCEL.map(([ar, en]) => `<option value="${esc(en)}">${esc(T(ar, en))}</option>`).join('')}</select> <button class="btn small primary">${LI('حفظ', 'Save')}</button></span></span>` : ''}</a>`; }).join('')}</div></div>`;
 }
