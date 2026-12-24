@@ -154,6 +154,9 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--brand);b
 .login .card{width:100%;max-width:420px;padding:32px;box-shadow:0 10px 40px rgba(0,0,0,.08)}
 .login h1{color:var(--ink)}
 .login .btn.primary{width:100%;justify-content:center;padding:11px}
+.login .btn.google{width:100%;justify-content:center;gap:10px;padding:12px;margin-top:18px;font-weight:600;background:#fff;border:1px solid #dadce0;color:#1f1f1f}
+.login .hint{font-size:13px;color:var(--muted);text-align:center;margin:10px 0 0}
+.login #lf{margin-top:20px}
 
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:rgba(29,29,31,.92);backdrop-filter:blur(10px);color:#fff;
   padding:12px 20px;border-radius:14px;z-index:99;max-width:90vw;box-shadow:0 8px 30px rgba(0,0,0,.2);font-size:14px}

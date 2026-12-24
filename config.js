@@ -2,5 +2,5 @@
 window.SCADD_CONFIG = {
   url: 'https://vwtjlricpkaukcdoocey.supabase.co',
   key: 'sb_publishable_GEp1FLq6rmj61pzSWb0Dxw_EzjCeZx5',
-  version: 'v0.31 · 23/12/2026'
+  version: 'v0.32 · 24/12/2026'
 };
