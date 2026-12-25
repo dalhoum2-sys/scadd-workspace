@@ -225,6 +225,7 @@ const CLIN_ROLES = ['BT', 'ST', 'TT', 'TE', 'BA', 'QS', 'SL', 'OT', 'IH', 'IS', 
 function places() {
   const c = S.ctx; const P = [];
   const tdy = [['home', 'اليوم', 'Today'], ['cal', 'التقويم', 'Calendar']];
+  if (has('GM', 'PD', 'OP')) tdy.splice(1, 0, ['sched', 'الجداول', 'Schedule']);
   if (has('GM', 'PD', 'OP')) tdy.push(['pd', 'البرامج', 'Programs']);
   if (has('GM', 'PD', 'OP')) tdy.push(['ops', 'سير العمليات', 'Operations']);
   if (has('GM', 'PD', 'AD')) tdy.push(['issues', 'المشكلات', 'Problems']);
@@ -358,6 +359,7 @@ async function route() {
       case 'file': await viewMyFile(v, arg); break;
       case 'cases': await viewCases(v, arg); break;
       case 'cal': await viewCal(v, arg); break;
+      case 'sched': await viewSched(v, arg, arg2); break;
       case 'ops': await viewOps(v); break;
       case 'hours': await viewHours(v, arg); break;
       case 'pd': await viewPD(v); break;
