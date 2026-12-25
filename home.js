@@ -147,7 +147,7 @@ async function viewHome(v, sid) {
     ${d.requests.length ? `<div class="needs" style="margin-top:8px">${d.requests.map((r) => `<a ${go('#/sub/' + r.id)}><span class="dot ${r.status === 'returned' ? 'act' : ''}"></span><span>${L(r.ar, r.en)} <span class="muted">· ${fmtDate(r.date)}</span></span><span class="go" style="font-size:13px">${L(...(REQ_ST[r.status] || [r.status, r.status]))}</span></a>`).join('')}</div>`
       : `<p class="muted" style="margin:8px 0 0">${L('لا طلبات مفتوحة.', 'No open requests.')}</p>`}</div>`;
 
-  v.innerHTML = `${preview ? `<div class="preview-bar"><span>${L(`أنت ترى شاشة ${esc(p.name_ar)} كما تظهر له. لا يُرسل شيء من هنا.`, `You are seeing ${esc(p.name_en || p.name_ar)}'s screen as they see it. Nothing is sent from here.`)}</span>
+  v.innerHTML = `${preview ? `<div class="preview-bar"><span>${L(`معاينة الشاشة الرئيسية: ${esc(p.name_ar)}. بعض التنبيهات لا تظهر هنا، ولا يُرسل شيء.`, `Home screen preview: ${esc(p.name_en || p.name_ar)}. Some alerts are not shown here, and nothing is sent.`)}</span>
       <span class="spacer"></span>${p.has_login !== false ? `<button class="btn small primary" id="aaStart">${LI('ادخل بحسابه للتجربة', 'Use this account to test')}</button>` : ''}<a class="btn small" href="#/as">${LI('شاشة أخرى', 'Another screen')}</a><a class="btn small" href="#/home">${LI('رجوع لشاشتي', 'Back to mine')}</a></div>` : ''}
     <div class="page-head"><div><p class="hello">${esc(greet)}${LANG === 'en' ? ',' : '،'} ${esc(first)}</p>
       <p class="muted" style="margin:2px 0 0">${L(p.job_title_ar || '', p.job_title_en || p.job_title_ar || '') || roleName(p.role)}${p.supervisor ? ` · ${L('مشرفك', 'Your supervisor')}: ${esc(T(p.supervisor.ar, p.supervisor.en || p.supervisor.ar))}` : ''}</p></div>
@@ -172,13 +172,13 @@ async function viewHome(v, sid) {
 /* GM: pick whose screen to see, one person per job (and everyone underneath). */
 async function viewAsPicker(v) {
   if (!isGM()) throw new Error('GM_ONLY');
-  const { data: st, error } = await sb.from('staff').select('id,full_name_ar,full_name_en,role_code,user_id,status').neq('status', 'left').order('full_name_ar');
-  if (error) throw error;
+  /* staff.user_id is hidden from the browser; the GM-only RPC says who has a login instead */
+  const st = (await rpc('admin_staff_list')).filter((s) => s.status !== 'left').sort((x, y) => x.full_name_ar.localeCompare(y.full_name_ar, 'ar'));
   const groups = Object.entries(JOB).filter(([k]) => k !== 'gm').map(([k, j]) => [k, j, st.filter((s) => j.roles.includes(s.role_code))]).filter(([, , l]) => l.length);
   v.innerHTML = `<div class="page-head"><div><h1>${L('شاشة كل وظيفة', 'Each job\'s screen')}</h1>
-      <p class="muted" style="margin:2px 0 0">${L('اختر شخصًا لترى شاشته الرئيسية كما يراها. المعاينة للقراءة فقط.', 'Pick a person to see their home screen as they see it. Previews are read-only.')}</p></div></div>
+      <p class="muted" style="margin:2px 0 0">${L('اختر شخصًا لمعاينة شاشته الرئيسية. ولترى كل ما يراه بالضبط، اضغط «ادخل بحسابه للتجربة» داخل المعاينة.', 'Pick a person to preview their home screen. To see exactly everything they see, press "Use this account to test" inside the preview.')}</p></div></div>
     <div class="grid g2">${groups.map(([k, j, l]) => `<div class="card"><h2 style="margin-top:0">${L(j.ar, j.en)}</h2>
-      <div class="needs">${l.map((s) => `<a href="#/as/${s.id}"><span class="dot ${s.user_id ? '' : 'soon'}"></span><span>${esc(T(s.full_name_ar, s.full_name_en || s.full_name_ar))} <span class="muted">· ${roleName(s.role_code)}</span></span><span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`).join('')}</div></div>`).join('')}</div>
+      <div class="needs">${l.map((s) => `<a href="#/as/${s.id}"><span class="dot ${s.has_login ? '' : 'soon'}"></span><span>${esc(T(s.full_name_ar, s.full_name_en || s.full_name_ar))} <span class="muted">· ${roleName(s.role_code)}</span></span><span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`).join('')}</div></div>`).join('')}</div>
     <p class="muted" style="margin-top:12px">${L('النقطة البرتقالية: لا دخول للنظام بعد.', 'Orange dot: no login yet.')}</p>`;
 }
 
