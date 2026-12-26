@@ -1,4 +1,4 @@
-/* SCADD Workspace — scheduling desk (v0.36), for the Operations Manager (GM and PD can use it too).
+/* SCADD Workspace — scheduling desk (v0.36, solve.js added in v0.37), for the Operations Manager (GM and PD can use it too).
    GM, 25 Dec 2026: the Operations Manager coordinates the therapy schedule within what the Program Director approved
    for each child: programme (weekly plan), supervisor and therapy team.
    How it works: pick a session and the board answers before you decide. Green = free and inside the approved team,
@@ -13,6 +13,7 @@ const SD_WHY = {
   STAFF_DOUBLE_BOOKED: ['المعالج لديه موعد آخر في هذا الوقت', 'The therapist has another appointment at this time'],
   ROOM_DOUBLE_BOOKED: ['الغرفة محجوزة في هذا الوقت', 'The room is booked at this time'],
   CHANGED_ELSEWHERE: ['غيّر شخص آخر هذه الجلسة قبل قليل. حُدّث الجدول، أعد المحاولة', 'Someone else just changed this session. The schedule is refreshed, try again'],
+  RATIO_FULL: ['المجموعة اكتملت حسب النسبة المعتمدة', 'The group is full for the approved ratio'],
   UNDO_EXPIRED: ['انتهت مهلة التراجع', 'It is too late to undo'], PAST: ['لا يمكن تعديل يوم مضى', 'A past day cannot be changed'],
   REASON_REQUIRED: ['اختر سبب الإلغاء', 'Choose a cancellation reason'], NOT_FOUND: ['لم تعد الجلسة موجودة', 'The session no longer exists'],
 };
@@ -40,6 +41,8 @@ async function sdLoad(day) {
   const D = { ...raw, wk: sdWeek(day), S: {}, C: {} };
   (raw.staff || []).forEach((s) => (D.S[s.id] = s));
   (raw.cases || []).forEach((c) => { const k = `${c.client_id}|${c.track}`; D.C[k] = c; c.key = k; });
+  // the weekly plan belongs to the child: with two tracks it counts once, in the centre
+  (raw.cases || []).forEach((c) => { if (c.track !== 'center' && D.C[`${c.client_id}|center`]) c.plan = []; });
   D.byClient = {}; (raw.cases || []).forEach((c) => (D.byClient[c.client_id] = D.byClient[c.client_id] || c));
   const by = new Map();
   D.appts = (raw.appts || []).map((a) => { const s = sdLocal(a.start), e = sdLocal(a.end); return { ...a, d: s.d, m0: s.m, m1: s.m + Math.round((new Date(a.end) - new Date(a.start)) / 60000), live: a.status !== 'no_show' }; });
@@ -61,7 +64,8 @@ function sdSvcOf(a) {
 }
 const sdGives = (c, id, svc) => (SD.data.S[id]?.svc || []).some((x) => svc.includes(x)) || (c?.plan || []).some((p) => p.main === id && svc.includes(p.service));
 const sdPlan = (c) => (c.plan || []).reduce((n, p) => n + p.n, 0);
-const sdBooked = (c) => SD.data.appts.filter((a) => a.kind === 'session' && a.client === c.client_id && (a.track || 'center') === c.track).length;
+/* hours, not rows: two therapists with the child in one hour are one hour of the plan */
+const sdBooked = (c) => new Set(SD.data.appts.filter((a) => a.kind === 'session' && a.client === c.client_id && (a.track || 'center') === c.track).map((a) => `${a.d}|${a.m0}`)).size;
 
 /* ---------- the answer for one slot ----------
    what = { ids:Set, rows:[{client,track}], svc:[..], from:{d,m0,staff}|null (null = new session), len } */
@@ -82,7 +86,7 @@ function sdAsk(what, staff, d, m0, extra) {
       if (av.length && !av.some((h) => h.d === wd && sdMin(h.f) <= m0 && sdMin(h.t) >= m1)) warn.push(T('خارج الأوقات المسجلة للطفل', 'outside the child\'s recorded hours'));
       if ((c.hours || []).some((h) => h.k === 'school' && h.d === wd && sdMin(h.f) < m1 && sdMin(h.t) > m0)) warn.push(T('وقت المدرسة أو الروضة', 'school or kindergarten time'));
       if (c.max_day && (!what.from || what.from.d !== d)) {
-        const n = D.appts.filter((a) => a.kind === 'session' && a.client === r.client && a.d === d && !skip.has(a.id)).length + (extra?.count?.[`${r.client}|${d}`] || 0);
+        const n = new Set(D.appts.filter((a) => a.kind === 'session' && a.client === r.client && a.d === d && !skip.has(a.id)).map((a) => a.m0)).size + (extra?.count?.[`${r.client}|${d}`] || 0);
         if (n >= c.max_day) warn.push(T(`يتجاوز حد الطفل (${c.max_day} في اليوم)`, `over the child's limit (${c.max_day} a day)`));
       }
     }
@@ -124,65 +128,35 @@ function sdBest(what, { days, sameTime, absent, limit = 6, extra } = {}) {
   return out.sort((a, b) => a.score - b.score).slice(0, limit);
 }
 
-/* Fills the child's missing weekly sessions: only green slots, the main and familiar therapists first, spread over the week. */
-function sdFill(c) {
-  const have = {}; const mine = SD.data.appts.filter((a) => a.kind === 'session' && a.client === c.client_id && (a.track || 'center') === c.track);
-  mine.forEach((a) => { const k = sdSvcOf(a)[0]; have[k] = (have[k] || 0) + 1; });
-  let left = sdPlan(c) - mine.length; const draft = []; let none = 0;
-  const extra = { busy: new Set(), kid: new Set(), added: { [c.key]: 0 }, count: {} };
-  const days = sdDays().filter((d) => d >= sdToday());
-  for (const p of c.plan || []) {
-    let need = Math.min(p.n - (have[p.service] || 0), left);
-    while (need > 0) {
-      const what = { ids: new Set(), rows: [{ client: c.client_id, track: c.track }], svc: [p.service], from: null, len: 50 };
-      let best = null;
-      for (const s of sdTherapists()) {
-        if (!sdGives(c, s.id, [p.service]) || !c.team.includes(s.id)) continue;
-        const known = mine.filter((a) => (a.staff || []).includes(s.id)).length;
-        for (const d of days) for (const m0 of sdHours()) {
-          const r = sdAsk(what, s.id, d, m0, extra); if (r.s !== 'go' || r.warn.length) continue;
-          const dayN = mine.filter((a) => a.d === d).length + draft.filter((x) => x.d === d).length;
-          const sc = dayN * 10 + (s.id === p.main ? 0 : 6) - Math.min(known, 5) + sdLoad1(s.id, d) + m0 / 600;
-          if (!best || sc < best.sc) best = { staff: s.id, d, m0, sc, svc: p.service };
-        }
-      }
-      if (!best) { none += need; left -= need; break; }
-      draft.push(best); need--; left--;
-      extra.busy.add(`${best.staff}|${best.d}|${best.m0}`); extra.kid.add(`${c.client_id}|${best.d}|${best.m0}`); extra.added[c.key]++;
-      const k = `${c.client_id}|${best.d}`; extra.count[k] = (extra.count[k] || 0) + 1;
-    }
-  }
-  return { key: c.key, items: draft.sort((a, b) => (a.d + sdHM(a.m0)).localeCompare(b.d + sdHM(b.m0))), none };
-}
-
 /* What needs the coordinator, from the data of the shown week. */
 function sdIssues() {
   const D = SD.data; const t = sdToday(); const now = sdLocal(Date.now()).m;
   const cover = []; D.groups.forEach((g) => { if (g.kind !== 'session' || g.d < t || (g.d === t && g.m0 < now)) return; const who = (g.staff || []).find((id) => sdOff(id, g.d)?.ok); if (who) cover.push({ g, who }); });
-  const twice = []; const seen = {};
-  D.appts.forEach((a) => { if (a.kind !== 'session' || !a.live || a.d < t) return; const k = `${a.client}|${a.d}`; (seen[k] = seen[k] || []).forEach((b) => { if (b.m0 < a.m1 && a.m0 < b.m1) twice.push([b, a]); }); seen[k].push(a); });
+  const dbl = svDoubles(); const twice = dbl.real.map((p) => [p.a, p.b]); const solve = dbl.real.length + dbl.groups.length;
   const short = [], over = [];
   D.cases.forEach((c) => { const p = sdPlan(c); if (!p) return; const n = sdBooked(c); if (n < p) short.push({ c, n, p }); else if (n > p) over.push({ c, n, p }); });
   short.sort((a, b) => (b.p - b.n) - (a.p - a.n));
   const wait = D.groups.filter((g) => g.pending && g.d >= t);
-  return { cover, twice, short, over, wait };
+  return { cover, twice, short, over, wait, solve: solve + short.length };
 }
 
 /* ---------- screen ---------- */
 async function viewSched(v, arg, arg2) {
   if (!has('GM', 'PD', 'OP')) throw new Error('NOT_ALLOWED');
+  if (arg === 'solve') SD.view = 'solve';
   if (arg === 'child' && arg2) { SD.view = 'child'; SD.child = decodeURIComponent(arg2); }
   if (/^\d{4}-\d{2}-\d{2}$/.test(arg || '')) SD.day = arg;
   if (!SD.day) { SD.day = sdToday(); if (sdDow(SD.day) === 5 || sdLocal(Date.now()).m >= sdClose(SD.day)) { do SD.day = sdPlus(SD.day, 1); while (sdDow(SD.day) === 5); } }
   SD.sel = null; SD.panel = null; SD.draft = null; SD.warn = null; SD.scope = 'once';
   v.innerHTML = '<div id="sd"></div>';
   SD.data = await sdLoad(SD.day); SD.at = Date.now();
-  if (SD.open) { SD.panel = { k: SD.open }; SD.open = null; }
+  if (SD.open) { SD.view = 'staff'; SD.panel = { k: SD.open }; SD.open = null; }
+  if (SD.fill) { const c = SD.data.C[SD.fill]; SD.fill = null; if (c) { SD.draft = sdFill(c); SD.scope = sdWeeksLeft() > 1 ? 'series' : 'once'; } }
   sdPaint();
 }
 async function sdReload(keep) {
   const x = SD.sel; const p = SD.panel; SD.data = await sdLoad(SD.day); SD.at = Date.now(); SD.warn = null;
-  if (!keep) { SD.sel = null; SD.draft = null; SD.cover = null; SD.panel = p && ['wait', 'short', 'twice', 'cover'].includes(p.k) ? p : null; } else SD.sel = x;
+  if (!keep) { SD.sel = null; SD.draft = null; SD.cover = null; SD.panel = p && ['wait', 'cover'].includes(p.k) ? p : null; } else SD.sel = x;
   sdPaint();
 }
 async function sdGo(day) { SD.day = day; SD.sel = SD.sel?.type === 'new' ? SD.sel : null; SD.draft = null; SD.panel = null; SD.warn = null; if (!SD.data || SD.data.wk !== sdWeek(day)) { $('#sd')?.classList.add('wait'); SD.data = await sdLoad(day); } sdPaint(); }
@@ -193,17 +167,17 @@ function sdPaint() {
   const old = $('#sdGrid .sd-scroll'); const sx = old ? [old.scrollLeft, old.scrollTop] : null;
   const chip = (k, n, ar, en, lvl) => (n ? `<button type="button" class="sd-fix ${lvl} ${SD.panel?.k === k ? 'on' : ''}" data-fix="${k}"><b>${n}</b> ${L(ar, en)}</button>` : '');
   const fixes = chip('cover', I.cover.length, 'جلسات تحتاج تغطية', 'sessions need cover', 'act') + chip('wait', I.wait.length, 'بانتظار الموافقة', 'waiting for approval', 'soon')
-    + chip('short', I.short.length, 'أطفال جلساتهم أقل من الخطة', 'children below their plan', 'soon') + chip('twice', I.twice.length, 'تعارض في موعد طفل', 'child booked twice', 'soon');
+    ;
   el.innerHTML = `<div class="page-head" style="margin-bottom:12px"><div><h1>${L('تنسيق الجداول', 'Schedule desk')}</h1></div>
       <div class="row"><input type="search" id="sdQ" list="sdL" value="" placeholder="${esc(T('ابحث عن طفل أو معالج', 'Find a child or therapist'))}" autocomplete="off"><datalist id="sdL">${D.cases.map((c) => `<option value="${esc(T(c.name_ar || c.client_no, c.name_en || c.name_ar || c.client_no))}">`).join('')}${sdTherapists().map((s) => `<option value="${esc(T(s.ar, s.en || s.ar))}">`).join('')}</datalist>
-        <button class="btn" id="sdRep">${LI('تكرار هذا الأسبوع', 'Repeat this week')}</button></div></div>
-    <div class="sd-top"><nav class="seg" style="margin:0"><a href="javascript:void 0" data-v="staff" class="${SD.view === 'staff' ? 'on' : ''}">${L('المعالجون', 'Therapists')}</a><a href="javascript:void 0" data-v="child" class="${SD.view === 'child' ? 'on' : ''}">${L('جدول طفل', 'One child')}</a></nav>
-      <div class="sd-days"><button type="button" class="sd-nav" data-wk="-7" aria-label="${esc(T('الأسبوع السابق', 'Previous week'))}">${prev}</button>${SD.view === 'staff' ? days.map((d) => `<button type="button" data-day="${d}" class="${d === SD.day ? 'on' : ''} ${d === sdToday() ? 'today' : ''}"><span>${esc(sdDayName(d, { weekday: LANG === 'en' ? 'short' : 'long' }))}</span><b>${+d.slice(8)}</b></button>`).join('')
+        <a class="btn" href="#/plan">${LI('خطط الطلاب', 'Student plans')}</a><button class="btn" id="sdRep">${LI('تكرار هذا الأسبوع', 'Repeat this week')}</button></div></div>
+    <div class="sd-top"><nav class="seg" style="margin:0"><a href="javascript:void 0" data-v="staff" class="${SD.view === 'staff' ? 'on' : ''}">${L('المعالجون', 'Therapists')}</a><a href="javascript:void 0" data-v="child" class="${SD.view === 'child' ? 'on' : ''}">${L('جدول طفل', 'One child')}</a><a href="javascript:void 0" data-v="solve" class="${SD.view === 'solve' ? 'on' : ''}">${L('حل المشاكل', 'Solve')}${I.solve ? ` <b class="sd-n1">${I.solve}</b>` : ''}</a></nav>
+      <div class="sd-days"><button type="button" class="sd-nav" data-wk="-7" aria-label="${esc(T('الأسبوع السابق', 'Previous week'))}">${prev}</button>${SD.view === 'staff' || (SD.view === 'solve' && sdPanelOpen()) ? days.map((d) => `<button type="button" data-day="${d}" class="${d === SD.day ? 'on' : ''} ${d === sdToday() ? 'today' : ''}"><span>${esc(sdDayName(d, { weekday: LANG === 'en' ? 'short' : 'long' }))}</span><b>${+d.slice(8)}</b></button>`).join('')
         : `<span class="sd-wk">${esc(sdDayName(days[0], { day: 'numeric', month: 'long' }))} – ${esc(sdDayName(days[5], { day: 'numeric', month: 'long' }))}</span>`}<button type="button" class="sd-nav" data-wk="7" aria-label="${esc(T('الأسبوع التالي', 'Next week'))}">${next}</button></div></div>
     ${fixes ? `<div class="sd-fixes">${fixes}</div>` : ''}
-    <div class="sd-body ${sdPanelOpen() ? 'open' : ''}"><section id="sdGrid">${SD.view === 'staff' ? sdStaffGrid() : sdChildGrid()}</section><aside id="sdSide" class="sd-side">${sdSide(I)}</aside></div>`;
+    ${SD.view === 'solve' && !sdPanelOpen() ? `<div class="sv">${svHtml()}</div>` : `<div class="sd-body ${sdPanelOpen() ? 'open' : ''}"><section id="sdGrid">${SD.view === 'child' ? sdChildGrid() : sdStaffGrid()}</section><aside id="sdSide" class="sd-side">${sdSide(I)}</aside></div>`}`;
   const nw = $('#sdGrid .sd-scroll'); if (sx && nw) { nw.scrollLeft = sx[0]; nw.scrollTop = sx[1]; }
-  sdWire(el, I);
+  sdWire(el, I); if (el.querySelector('.sv')) svWire(el);
 }
 const sdPanelOpen = () => !!(SD.sel || SD.panel || SD.draft || SD.cover);
 
@@ -244,9 +218,9 @@ function sdChildGrid() {
   if (!c) return `${pick}<div class="card allclear">${L('اختر طفلًا لترى أسبوعه وتبني جدوله.', 'Pick a child to see their week and build the schedule.')}</div>`;
   const hours = sdHours(); const days = sdDays(); const n = sdBooked(c), p = sdPlan(c); const what = sdWhat();
   const mine = D.groups.filter((g) => g.kids.includes(c.client_id)); const ghosts = SD.draft?.items || [];
-  const svcs = (c.plan || []).map((x) => { const b = D.appts.filter((a) => a.kind === 'session' && a.client === c.client_id && sdSvcOf(a)[0] === x.service).length; return `<span class="chip"><span class="dotc" style="background:${(SD_SVC[x.service] || SD_SVC.behaviour)[2]};width:9px;height:9px"></span> ${L(...(SD_SVC[x.service] || SD_SVC.behaviour))} <bdi>${b}/${x.n}</bdi></span>`; }).join('');
+  const svcs = (c.plan || []).map((x) => { const b = D.appts.filter((a) => a.kind === 'session' && a.client === c.client_id && sdSvcOf(a)[0] === x.service).map((a) => `${a.d}|${a.m0}`).filter((k, i, l) => l.indexOf(k) === i).length; return `<span class="chip"><span class="dotc" style="background:${(SD_SVC[x.service] || SD_SVC.behaviour)[2]};width:9px;height:9px"></span> ${L(...(SD_SVC[x.service] || SD_SVC.behaviour))} <bdi>${b}/${x.n}</bdi></span>`; }).join('');
   return `${pick}<div class="card sd-kid"><div class="row"><h2 style="margin:0"><bdi>${sdKid(c.client_id, c.track)}</bdi></h2><span class="muted ltr">${esc(c.client_no)}</span><span class="spacer"></span>
-      ${n < p ? `<button class="btn primary" id="sdFill">${LI(`اقترح الناقص: ${sdSess(p - n)}`, `Suggest the missing ${p - n}`)}</button>` : ''}</div>
+      <a class="btn" href="#/plan/${c.client_id}/${c.track}">${LI('خطة الطالب', 'Student plan')}</a> ${n < p ? `<button class="btn primary" id="sdFill">${LI(`اقترح الناقص: ${sdSess(p - n)}`, `Suggest the missing ${p - n}`)}</button>` : ''}</div>
       <div class="sd-meter"><div style="width:${p ? Math.min(100, 100 * n / p) : 0}%"></div></div>
       <div class="row" style="font-size:13.5px"><span><b>${n}</b> ${p ? L(`من ${p} جلسة في الخطة`, `of ${p} planned sessions`) : L('جلسة، ولا خطة أسبوعية معتمدة', 'sessions, no approved weekly plan')}</span>${svcs}<span class="muted">${L('المشرف', 'Supervisor')}: ${c.sup ? sdStaff(c.sup) : L('غير محدد', 'not set')}</span></div></div>
     <div class="sd-scroll"><div class="sd-g kid" style="--n:${days.length}"><div class="sd-h corner"></div>${days.map((d) => `<div class="sd-h ${d === sdToday() ? 'today' : ''}">${esc(sdDayName(d, { weekday: 'long', day: 'numeric' }))}</div>`).join('')}
@@ -299,8 +273,6 @@ function sdSide(I) {
   }
   if (P?.k === 'cover') { const by = {}; I.cover.forEach((z) => { const k = `${z.who}|${z.g.d}`; by[k] = (by[k] || 0) + 1; });
     return `${x}<h2>${L('تحتاج تغطية', 'Needs cover')}</h2><div class="sd-opts">${Object.entries(by).map(([k, n]) => { const [s, d] = k.split('|'); return `<button type="button" data-cover="${k}"><b>${sdStaff(s)}</b><span>${esc(sdDayName(d))} · ${sdSess(n)}</span></button>`; }).join('')}</div>`; }
-  if (P?.k === 'short') return `${x}<h2>${L('أقل من الخطة هذا الأسبوع', 'Below the plan this week')}</h2><div class="sd-opts">${I.short.map((z) => `<button type="button" data-kid="${esc(z.c.key)}"><b><bdi>${sdKid(z.c.client_id, z.c.track)}</bdi></b><span>${L(`ينقصه ${sdSess(z.p - z.n)}`, `${z.p - z.n} missing`)} · <bdi>${z.n}/${z.p}</bdi></span></button>`).join('')}</div>`;
-  if (P?.k === 'twice') return `${x}<h2>${L('طفل في موعدين معًا', 'Child booked twice')}</h2><p class="muted">${L('اختر أحد الموعدين لنقله. قد يكون بعضها مقصودًا بمعالجَين.', 'Pick one of the two to move it. Some may be meant, with two therapists.')}</p><div class="sd-opts">${I.twice.map(([a, b]) => `<div class="sd-pair"><b><bdi>${sdKid(a.client, a.track)}</bdi></b> <span class="muted">${esc(sdDayName(a.d))} <bdi>${sdHM(a.m0)}</bdi></span><div class="row">${[a, b].map((z) => `<button type="button" class="btn small" data-one="${z.id}">${z.staff.map(sdStaff).join('، ')}</button>`).join('')}</div></div>`).join('')}</div>`;
   if (P?.k === 'wait') return `${x}<h2>${L('بانتظار الموافقة', 'Waiting for approval')}</h2><div id="sdWait" class="sd-wait"><p class="muted">…</p></div>`;
   return `<div class="sd-empty"><b>${L('اختر جلسة', 'Pick a session')}</b><p>${L('يضيء الجدول بالأماكن المتاحة لها فورًا.', 'The board lights up with the places it can go.')}</p>
     <p><span class="k go"></span>${L('متاح ضمن الفريق المعتمد', 'free, inside the approved team')}</p><p><span class="k pd"></span>${L('ممكن بموافقة مديرة البرامج', 'possible with the Program Director\'s approval')}</p><p><span class="k no"></span>${L('غير ممكن', 'not possible')}</p>
@@ -368,9 +340,9 @@ function sdKidOpen(key) { SD.view = 'child'; SD.child = key; SD.sel = null; SD.p
 
 function sdWire(el, I) {
   const on = (q, ev, f) => el.querySelectorAll(q).forEach((x) => x.addEventListener(ev, (e) => f(x, e)));
-  on('[data-v]', 'click', (x) => { SD.view = x.dataset.v; SD.sel = null; SD.draft = null; SD.panel = null; SD.cover = null; sdPaint(); });
+  on('[data-v]', 'click', (x) => { SD.view = x.dataset.v; SD.warn = null; SD.sel = null; SD.draft = null; SD.panel = null; SD.cover = null; sdPaint(); });
   on('[data-day]', 'click', (x) => sdGo(x.dataset.day));
-  on('[data-wk]', 'click', (x) => sdGo(sdPlus(SD.day, +x.dataset.wk)));
+  on('[data-wk]', 'click', (x) => { SV.skip.clear(); SV.scope = null; sdGo(sdPlus(SD.day, +x.dataset.wk)); });
   on('[data-fix]', 'click', (x) => { SD.panel = SD.panel?.k === x.dataset.fix ? null : { k: x.dataset.fix }; SD.sel = null; SD.draft = null; SD.cover = null; sdPaint(); });
   on('[data-g]', 'click', (x) => { sdPick(x.dataset.g); sdPaint(); });
   on('[data-staff]', 'click', (x) => { SD.panel = { k: 'staff', id: x.dataset.staff }; SD.sel = null; SD.cover = null; SD.draft = null; sdPaint(); });
@@ -388,7 +360,7 @@ function sdWire(el, I) {
   const id = (q, f) => { const b = el.querySelector(q); if (b) b.onclick = f; };
   id('#sdAbs', () => { SD.cover = sdMakeCover(SD.panel.id, SD.day); sdPaint(); });
   id('#sdFill', () => { SD.draft = sdFill(SD.data.C[SD.child]); SD.sel = null; SD.panel = null; SD.cover = null; SD.scope = sdWeeksLeft() > 1 ? 'series' : 'once'; sdPaint(); });
-  id('#sdBook', () => { const c = SD.data.C[SD.draft.key]; const w = SD.scope === 'series' ? sdWeeksLeft() : 1; sdApply(SD.draft.items.map((b) => ({ op: 'add', client: c.client_id, track: c.track, staff: b.staff, start: `${b.d}T${sdHM(b.m0)}`, minutes: 50, weeks: w }))); });
+  id('#sdBook', () => { const c = SD.data.C[SD.draft.key]; const w = SD.scope === 'series' ? sdWeeksLeft() : 1; sdApply(SD.draft.items.map((b) => ({ op: 'add', client: c.client_id, track: c.track, staff: b.staff, start: `${b.d}T${sdHM(b.m0)}`, minutes: 50, weeks: w, ...(b.join ? { join: true } : {}) }))); });
   id('#sdCov', () => { const seen = new Set(); for (const r of SD.cover.rows) { const k = `${r.to}|${r.g.m0}`; if (!['cancel', 'skip'].includes(r.to) && seen.has(k)) return sdSnack(L('اخترت المعالج نفسه لجلستين في وقت واحد.', 'You chose the same therapist for two sessions at once.'), null, true); seen.add(k); }
     const ops = SD.cover.rows.filter((r) => r.to !== 'skip').map((r) => ({ ids: r.g.rows.map((z) => z.id), was_start: r.g.start, was_staff: r.g.staff[0], scope: 'once', ...(r.to === 'cancel' ? { op: 'cancel', reason: 'No qualified substitute' } : { op: 'move', staff: r.to }) })); if (ops.length) sdApply(ops); });
   id('#sdYes', () => { const w = SD.warn; SD.warn = null; sdPlace(w.staff, w.d, w.m0, true); });
@@ -432,7 +404,7 @@ async function schedHomeCard(el) {
     SD.day = d; SD.data = await sdLoad(d); SD.at = Date.now(); const I = sdIssues(); const g = SD.data.groups.filter((x) => x.kind === 'session' && x.d === d); const go = LANG === 'en' ? '›' : '‹';
     const row = (k, n, lvl, ar, en) => (n ? `<a href="#/sched" data-sf="${k}"><span class="dot ${lvl}"></span><span><b>${n}</b> ${L(ar, en)}</span><span class="go">${go}</span></a>` : '');
     const rows = row('cover', I.cover.length, 'act', 'جلسات تحتاج تغطية', 'sessions need cover') + row('wait', I.wait.length, 'soon', 'جلسات بانتظار الموافقة', 'sessions waiting for approval')
-      + row('short', I.short.length, 'soon', 'أطفال جلساتهم أقل من خطتهم هذا الأسبوع', 'children below their plan this week') + row('twice', I.twice.length, 'soon', 'تعارضات في مواعيد الأطفال هذا الأسبوع', 'children booked twice this week');
+      + (I.solve ? `<a href="#/sched/solve"><span class="dot soon"></span><span><b>${I.solve}</b> ${L('مشكلات في جدول هذا الأسبوع، ومعها حلولها', 'schedule problems this week, with their solutions')}</span><span class="go">${go}</span></a>` : '');
     el.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="row"><div><h2 style="margin:0">${d === t ? L('جدول اليوم', 'Today\'s schedule') : `${L('جدول', 'Schedule for')} ${esc(sdDayName(d))}`}</h2><p class="muted" style="margin:2px 0 0">${sdSess(g.length)} · ${sdN(new Set(g.flatMap((x) => x.kids)).size, 'طفل واحد', 'طفلان', 'أطفال', 'طفلًا', 'child', 'children')}</p></div><span class="spacer"></span><a class="btn primary" href="#/sched">${LI('افتح تنسيق الجداول', 'Open the schedule desk')}</a></div>${rows ? `<div class="needs" style="margin-top:8px">${rows}</div>` : ''}</div>`;
     el.querySelectorAll('[data-sf]').forEach((a) => a.onclick = () => { SD.open = a.dataset.sf; });
   } catch (_) { el.innerHTML = `<div class="card" style="margin-bottom:14px"><a class="btn primary" href="#/sched">${LI('افتح تنسيق الجداول', 'Open the schedule desk')}</a></div>`; }
@@ -442,7 +414,7 @@ async function schedNewsCard(el) {
   try {
     const l = await rpc('sched_news'); if (!l || !l.length) { el.innerHTML = ''; return; }
     const row = (x) => { const f = x.from || {}; const a = sdLocal(x.start_at), b = f.start_at ? sdLocal(f.start_at) : a; const at = (z) => `${esc(sdDayName(z.d, { weekday: 'long', day: 'numeric', month: 'numeric' }))} <bdi>${sdHM(z.m)}</bdi>`;
-      return `<a href="#/cal/${a.d}"><span class="dot soon"></span><span><b><bdi>${esc(x.client_name || x.client_no)}</bdi></b> · ${at(a)} · ${namesT(x.staff)}${x.room ? ` · <bdi>${esc(x.room)}</bdi>` : ''}<br><span class="muted">${L('كان', 'Was')}: ${at(b)}${x.staff_before ? ' · ' + namesT(x.staff_before) : ''}</span></span></a>`; };
+      return `<a href="#/cal/${a.d}"><span class="dot soon"></span><span><b><bdi>${esc(x.client_name || x.client_no)}</bdi></b> · ${at(a)} · ${namesT(x.staff)}${x.room ? ` · <bdi>${esc(x.room)}</bdi>` : ''}<br><span class="muted">${x.what === 'added' ? L('جلسة جديدة', 'New session') : x.what === 'cancelled' ? L('أُلغيت', 'Cancelled') : `${L('كان', 'Was')}: ${at(b)}${x.staff_before ? ' · ' + namesT(x.staff_before) : ''}`}</span></span></a>`; };
     el.innerHTML = `<div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">${L('تغيّر في جدولك', 'Changed in your schedule')}</h2><div class="needs">${l.slice(0, 4).map(row).join('')}</div>${l.length > 4 ? `<details><summary>${L(`و${l.length - 4} أخرى`, `${l.length - 4} more`)}</summary><div class="needs">${l.slice(4).map(row).join('')}</div></details>` : ''}</div>`;
   } catch (_) { el.innerHTML = ''; }
 }

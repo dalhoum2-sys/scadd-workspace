@@ -70,7 +70,7 @@ function viewCase(v, c, canEdit) {
   if (!c) { v.innerHTML = `<div class="card">${L('لا يمكنك رؤية هذا الطفل.', 'You cannot see this child.')}</div>`; return; }
   const clin = S.ctx.settings?.clinical_app_url;
   v.innerHTML = `<div class="page-head"><div><h1 style="text-align:start">${cname(c)}</h1><p class="muted" style="margin:2px 0 0">${trackName(c.track)}</p></div>
-      <div class="row">${canEdit ? `<button class="btn primary" id="ce">${LI('تعديل الفريق', 'Change the team')}</button>` : ''}<a class="btn" href="#/cases">${LI('رجوع', 'Back')}</a></div></div>
+      <div class="row">${has('GM', 'PD', 'OP') ? `<a class="btn primary" href="#/plan/${c.client_id}/${c.track}">${LI('خطة الطالب', 'Student plan')}</a>` : ''}${canEdit ? `<button class="btn" id="ce">${LI('تعديل الفريق', 'Change the team')}</button>` : ''}<a class="btn" href="#/cases">${LI('رجوع', 'Back')}</a></div></div>
     <div class="grid g2"><div class="card"><h2 style="margin-top:0">${L('المشرف', 'Supervisor')}</h2><p style="margin:0;font-size:17px">${c.supervisor ? nm(c.supervisor) : `<span class="bad">${L('لم يُحدَّد', 'Not set')}</span>`}</p></div>
       <div class="card"><h2 style="margin-top:0">${L('المعالجون والمعلمون', 'Therapists and teachers')}</h2>${c.therapists.length ? c.therapists.map((t) => `<p style="margin:0 0 6px">${nm(t)} <span class="muted">· ${roleName(t.role)}</span></p>`).join('') : `<p class="muted" style="margin:0">${L('لا أحد بعد.', 'Nobody yet.')}</p>`}</div></div>
     <div class="card" style="margin-top:14px"><h2 style="margin-top:0">${L('الأهداف والجلسات', 'Goals and sessions')}</h2>

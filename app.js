@@ -257,6 +257,7 @@ function pageKey(page, arg) {
   if (page === 'inc') return arg === 'bank' ? 'inc/bank' : 'inc';
   if (page === 'sub') return 'records';
   if (page === 'hours') return 'ops';
+  if (page === 'plan') return 'sched';
   if (page === 'role' || page === 'person') return page === 'role' ? 'roles' : 'team';
   if (page === 'me' || page === 'as' || page === 'file') return 'home';
   return page || 'home';
@@ -317,7 +318,7 @@ function navIsTop(P) {
 }
 function navParent(page, arg) {
   const m = { sub: '#/mine', forms: '#/forms', records: '#/records', person: '#/team', team: '#/team', file: '#/home', as: '#/as',
-    hours: '#/ops', cases: '#/cases', role: '#/roles', work: '#/work', hr: '#/hr', adm: '#/adm', inc: '#/inc', pay: '#/pay', admin: '#/admin', dash: '#/dash', issues: '#/issues', cal: '#/cal' };
+    hours: '#/ops', cases: '#/cases', plan: '#/sched', role: '#/roles', work: '#/work', hr: '#/hr', adm: '#/adm', inc: '#/inc', pay: '#/pay', admin: '#/admin', dash: '#/dash', issues: '#/issues', cal: '#/cal' };
   if (page === 'adm' && arg === 's') return '#/adm/students';
   if (page === 'adm' && ['c', 'clients', 'enrolments'].includes(arg)) return '#/adm/archive';
   if (page === 'as' && !arg) return '#/home';
@@ -360,6 +361,7 @@ async function route() {
       case 'cases': await viewCases(v, arg); break;
       case 'cal': await viewCal(v, arg); break;
       case 'sched': await viewSched(v, arg, arg2); break;
+      case 'plan': await viewPlan(v, arg, arg2); break;
       case 'ops': await viewOps(v); break;
       case 'hours': await viewHours(v, arg); break;
       case 'pd': await viewPD(v); break;
