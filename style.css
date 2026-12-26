@@ -377,3 +377,33 @@ h3.section{font-size:15px;color:var(--muted);font-weight:600;margin:20px 4px 10p
 }
 @media (max-width:900px){ .sd-g{grid-template-columns:96px repeat(var(--n),minmax(84px,1fr))} .sd-g.kid{grid-template-columns:52px repeat(var(--n),minmax(92px,1fr))} .sd-n{padding:6px 8px} #sdQ{width:100%} .sd-days{overflow-x:auto;flex-wrap:nowrap;max-width:100%} .sd-days button{flex:none;padding:5px 9px} }
 @media (prefers-reduced-motion:reduce){ .sd-cell,.sd-meter div,#sd.wait{transition:none} }
+/* v0.37: solve place and student plan */
+.sd-n1{background:var(--warn);color:#fff;border-radius:980px;font-size:11.5px;padding:1px 7px;margin-inline-start:4px}
+.sv h2{margin:0 0 6px} .sv-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px}
+.sv-stat{background:#fff;border-radius:18px;box-shadow:var(--shadow);padding:14px 18px;display:flex;flex-direction:column;gap:4px} .sv-stat span{color:var(--muted);font-size:13px} .sv-stat b{font-size:24px;font-weight:650}
+.sv-stat i{font-style:normal;color:var(--muted);font-weight:400;font-size:18px} .sv-stat em{font-style:normal;color:var(--ok)}
+.sv-main{margin-bottom:14px} .sv-items{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin:14px 0}
+.sv-item{border:1px solid var(--line);border-radius:14px;padding:10px 14px} .sv-item label{cursor:pointer;display:block} .sv-item input{width:auto;margin:0 0 0 0;vertical-align:-1px}
+.sv-item ul,.pl-check{list-style:none;margin:6px 0 0;padding:0} .sv-item li{font-size:13.5px;padding:2px 0} .sv-item li b{display:inline-block;width:16px;text-align:center} .sv-item li.add b{color:var(--ok)} .sv-item li.drop b{color:var(--bad)} .sv-item li.move b{color:var(--brand)}
+.sv-item details{margin-top:4px;font-size:13px} .sv-item summary{cursor:pointer;color:var(--brand)}
+.sv-go{display:flex;gap:12px;align-items:center;flex-wrap:wrap;position:sticky;bottom:0;background:linear-gradient(transparent,#fff 14px);padding:16px 0 2px} .sv-go .muted{font-size:13px;flex:1;min-width:220px}
+.sv-off{font-size:13.5px;color:var(--muted);margin-bottom:8px} .sv-off button,.pl-help button{border:1px solid var(--line-2);background:#fff;border-radius:980px;padding:4px 12px;cursor:pointer;color:var(--ink);font-size:13.5px;margin:2px}
+.sv-cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;align-items:start} .sv-sec{margin-bottom:14px} .sv-sec>p{margin:0 0 10px;font-size:13.5px}
+.sv-pick{padding:10px 0;border-top:1px solid #f0f0f3} .sv-pick:first-child{border-top:0} .sv-pick.row{flex-wrap:nowrap}
+.sv-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center} .sv-btns>button:not(.btn){border:1px solid var(--line-2);background:#fff;border-radius:12px;padding:7px 12px;text-align:start;cursor:pointer;color:var(--ink);display:flex;flex-direction:column;font-size:13.5px}
+.sv-btns>button:not(.btn) span{font-size:12px;color:var(--muted)} .sv-btns>button.best{border-color:var(--brand);background:var(--brand-2)} .sv-btns>button:not(.btn):hover{border-color:var(--brand)}
+.sv-free>div{padding:8px 0;border-top:1px solid #f0f0f3;font-size:14px} .sv-free>div:first-child{border-top:0} .sv-free .sd-meter{margin:5px 0} .sv-free .muted{font-size:12.5px}
+#sd.wait .sv{opacity:.5;pointer-events:none}
+.pl-body{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start} .pl-form>.card{margin-bottom:14px} .pl-form h2{margin:0 0 12px} .pl-form h3{font-size:13px;color:var(--muted);margin:12px 0 6px}
+.pl-side{position:sticky;top:14px} .pl-req{margin-bottom:14px;border:1.5px solid var(--warn)}
+.pl-check li{position:relative;padding:7px 0;padding-inline-start:26px;font-size:14px;line-height:1.5} .pl-check li::before{position:absolute;inset-inline-start:0;font-weight:700} .pl-check .ok::before{content:'✓';color:var(--ok)} .pl-check .bad::before{content:'✕';color:var(--bad)} .pl-check .soon::before{content:'!';color:var(--warn);inset-inline-start:5px}
+.pl-pills,.pl-team{display:flex;flex-wrap:wrap;gap:8px} .pl-pills button,.pl-team button{border:1px solid var(--line-2);background:#fff;border-radius:980px;padding:8px 16px;cursor:pointer;color:var(--ink);font-size:14px} .pl-team button{border-radius:14px;display:flex;flex-direction:column;text-align:start;padding:7px 14px} .pl-team b{font-weight:600} .pl-team span{font-size:12px;color:var(--muted)}
+.pl-pills .on,.pl-team .on{background:var(--brand-2);border-color:var(--brand)} .pl-link{border:0;background:none;color:var(--brand);cursor:pointer;padding:8px 0 0;font-size:14px;text-align:start} .row>.pl-link{padding:0}
+.pl-svc{display:grid;grid-template-columns:minmax(96px,1fr) 124px minmax(120px,1fr) minmax(130px,1.2fr);gap:12px;align-items:center;padding:8px 0} .pl-svc.hd{color:var(--muted);font-size:12.5px;padding:0} .pl-svc.zero b{color:var(--muted);font-weight:400} .pl-svc .dotc{width:9px;height:9px;display:inline-block;border-radius:50%}
+.pl-step{display:flex;align-items:center;border:1px solid var(--line-2);border-radius:12px;overflow:hidden} .pl-step button{border:0;background:#f5f5f7;width:36px;height:38px;cursor:pointer;font-size:17px;color:var(--ink);flex:none} .pl-step input{border:0;width:100%;min-width:0;text-align:center;padding:0;font-weight:600;-moz-appearance:textfield;appearance:textfield} .pl-step input::-webkit-inner-spin-button{display:none}
+.pl-max{display:flex;gap:10px;align-items:center;margin-top:10px;font-size:14px} .pl-max select{width:auto}
+.pl-day{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px solid #f0f0f3} .pl-day label{width:96px;font-weight:600;cursor:pointer} .pl-day input{width:auto} .pl-day:not(.on) label{color:var(--muted);font-weight:400} .pl-t{display:flex;gap:6px;align-items:center;font-size:14px} .pl-t select{width:auto;padding:6px 8px}
+@media (max-width:1100px){ .sv-cols,.pl-body{grid-template-columns:minmax(0,1fr)} .pl-side{position:sticky;bottom:0;top:auto;z-index:5;box-shadow:0 -6px 30px rgba(0,0,0,.12)} }
+@media (max-width:700px){ .sv-stats{grid-template-columns:minmax(0,1fr);gap:8px} .sv-stat{flex-direction:row;justify-content:space-between;align-items:center} .pl-svc{grid-template-columns:1fr 124px} .pl-svc.hd{display:none} .pl-side{padding:14px 18px} .pl-side h2,.pl-side .pl-check .ok,.pl-side .pl-check~*:not(.btn):not(.pl-link){display:none} .pl-check{margin:0} .sv-go{position:static} .sv-pick.row{flex-wrap:wrap} }
+.needs a[hidden]{display:none}
+.pl-side .btn{text-align:center;justify-content:center}

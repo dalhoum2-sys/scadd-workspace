@@ -121,8 +121,8 @@ function pdPlanHtml(pg) {
   const go = LANG === 'en' ? '›' : '‹'; const g = pg.gaps || [], ns = pg.no_supervisor || [];
   if (!g.length && !ns.length) return { ok: true, html: '', nGap: 0, nNoSup: 0 };
   const html = `<h3 class="section" id="plan">${L('عمل طارئ: الخطة الأسبوعية والمحجوز', 'Urgent: weekly plan against bookings')}</h3><div class="card">
-    ${ns.length ? `<h4 style="margin:0 0 6px">${L('بلا مشرف', 'No supervisor')}</h4><div class="needs">${ns.map((x) => `<a href="#/cases/${x.client_id}"><span class="dot act"></span><span><b>${pdName(x)}</b><br><span class="muted">${L('حدّدي المشرف من صفحة الطفل', 'Set the supervisor on the child\'s page')}</span></span><span class="go">${go}</span></a>`).join('')}</div>` : ''}
-    ${g.length ? `<h4 style="margin:${ns.length ? 14 : 0}px 0 6px">${L('المحجوز خلال 7 أيام مقابل الخطة', 'Booked in the next 7 days against the plan')}</h4><div class="needs">${g.map((x) => `<a href="#/cases/${x.client_id}"><span class="dot act"></span><span><b>${pdName(x)}</b><br><span class="muted">${esc(T(`الخطة ${x.planned} جلسة أسبوعيًا · المحجوز ${x.booked} · الفرق ${x.booked - x.planned > 0 ? '+' : ''}${x.booked - x.planned}`, `plan ${x.planned} a week · booked ${x.booked} · difference ${x.booked - x.planned > 0 ? '+' : ''}${x.booked - x.planned}`))}</span></span><span class="go">${go}</span></a>`).join('')}</div>` : ''}
+    ${ns.length ? `<h4 style="margin:0 0 6px">${L('بلا مشرف', 'No supervisor')}</h4><div class="needs">${ns.map((x) => `<a href="#/plan/${x.client_id}"><span class="dot act"></span><span><b>${pdName(x)}</b><br><span class="muted">${L('حدّدي المشرف من صفحة الطفل', 'Set the supervisor on the child\'s page')}</span></span><span class="go">${go}</span></a>`).join('')}</div>` : ''}
+    ${g.length ? `<h4 style="margin:${ns.length ? 14 : 0}px 0 6px">${L('المحجوز خلال 7 أيام مقابل الخطة', 'Booked in the next 7 days against the plan')}</h4><div class="needs">${g.map((x) => `<a href="#/plan/${x.client_id}"><span class="dot act"></span><span><b>${pdName(x)}</b><br><span class="muted">${esc(T(`الخطة ${x.planned} جلسة أسبوعيًا · المحجوز ${x.booked} · الفرق ${x.booked - x.planned > 0 ? '+' : ''}${x.booked - x.planned}`, `plan ${x.planned} a week · booked ${x.booked} · difference ${x.booked - x.planned > 0 ? '+' : ''}${x.booked - x.planned}`))}</span></span><span class="go">${go}</span></a>`).join('')}</div>` : ''}
     <p class="muted" style="margin:8px 0 0">${L('تختفي كل حالة من القائمة تلقائيًا عند تصحيح الحجز أو تحديد المشرف.', 'Each item leaves the list by itself once the booking or the supervisor is fixed.')}</p></div>`;
   return { ok: true, html, nGap: g.length, nNoSup: ns.length };
 }
@@ -136,7 +136,7 @@ async function handoverAlerts() {
 }
 
 async function viewPD(v) {
-  const [d, w, gaps, pg, hov, cc] = await Promise.all([rpc('pd_board'), rpc('pd_watch').catch(() => ({})), rpc('clinical_gaps', { p_days: 14 }).catch(() => null), rpc('pd_plan_gaps').catch(() => null), handoverAlerts().catch(() => []), rpc('child_clashes', { p_days: 14 }).catch(() => [])]);
+  const [d, w, gaps, pg, hov, cc, plw] = await Promise.all([rpc('pd_board'), rpc('pd_watch').catch(() => ({})), rpc('clinical_gaps', { p_days: 14 }).catch(() => null), rpc('pd_plan_gaps').catch(() => null), handoverAlerts().catch(() => []), rpc('child_clashes', { p_days: 14 }).catch(() => []), planWaitCount()]);
   if (w) w.gaps = gaps;
   const W = pdWatchHtml(w || {});
   const st = d.students || {}; const up = d.upcoming || {}; const wk = d.week || {}; const rq = d.requests || {};
@@ -146,6 +146,7 @@ async function viewPD(v) {
   const add = (lvl, n, ar, en, href) => +n && need.push(`<a href="${href}"><span class="dot ${lvl}"></span><span><b>${n}</b> ${esc(T(ar, en))}</span><span class="go">${go}</span></a>`);
   const PG = pdPlanHtml(pg);
   const CC = clashHtml(cc || []);
+  add('act', plw, 'خطط طلاب تنتظر اعتمادك', 'student plans wait for your approval', '#/plan');
   add('soon', CC.n, 'طفل محجوز في موعدين بالوقت نفسه (تنبيه فقط)', 'children booked twice at the same time (warning only)', '#/pd#clash');
   const dtc = await dataTaskCount();
   add('act', dtc.urgent, 'معلومة طالب ناقصة عاجلة مطلوبة منك', 'urgent pieces of student information needed from you', '#/tasks');
