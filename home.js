@@ -152,6 +152,7 @@ async function viewHome(v, sid) {
     <div class="page-head"><div><p class="hello">${esc(greet)}${LANG === 'en' ? ',' : '،'} ${esc(first)}</p>
       <p class="muted" style="margin:2px 0 0">${L(p.job_title_ar || '', p.job_title_en || p.job_title_ar || '') || roleName(p.role)}${p.supervisor ? ` · ${L('مشرفك', 'Your supervisor')}: ${esc(T(p.supervisor.ar, p.supervisor.en || p.supervisor.ar))}` : ''}</p></div>
       <div class="row"><a class="btn primary" ${go('#/forms')}>${LI('طلب جديد', 'New request')}</a><a class="btn" ${go('#/mine')}>${LI('طلباتي', 'My requests')}</a><a class="btn" ${go('#/file')}>${LI('ملفي', 'My file')}</a></div></div>
+    ${job === 'ops' ? `<div id="hsched">${preview ? `<div class="card" style="margin-bottom:14px"><a class="btn primary" ${go('#/sched')}>${LI('افتح تنسيق الجداول', 'Open the schedule desk')}</a></div>` : ''}</div>` : ''}<div id="hnews"></div>
     ${homeDayHtml(myDay, go, cases, !preview)}${doors}
     <div class="card"><h2 style="margin-top:0">${L('ما يحتاجك الآن', 'What needs you now')}</h2>
       ${items.length ? `<div class="needs">${items.map((i) => `<a ${go(i.href)}><span class="dot ${i.lvl}"></span><span>${esc(T(i.ar, i.en))}</span><span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`).join('')}</div>`
@@ -164,6 +165,8 @@ async function viewHome(v, sid) {
     <div style="margin-top:14px">${reqs}</div>
     ${d.notices.map((a) => `<div class="card tight" style="margin-top:14px"><b>${esc(T(a.ar, a.en || a.ar))}</b><div class="muted">${esc(T(a.body_ar || '', a.body_en || a.body_ar || ''))}</div></div>`).join('')}`;
   if (!preview && ['lead', 'pd'].includes(job) && $('#hchg')) changesCard($('#hchg'));
+  if (!preview && job === 'ops' && $('#hsched')) schedHomeCard($('#hsched'));
+  if (!preview && J.sessions && $('#hnews')) schedNewsCard($('#hnews'));
   if (!preview && Array.isArray(myDay)) myDay.filter((a) => a.n === 1).forEach((a) => apMarkWire(a, () => route(), v));
   if (preview && $('#aaStart')) $('#aaStart').onclick = () => actAsConfirm(sid);
   if (preview) v.querySelectorAll('[aria-disabled]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); toast(L('هذه معاينة؛ لا يُرسل شيء.', 'This is a preview; nothing is sent.')); }));

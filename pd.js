@@ -12,30 +12,37 @@ const namesT = (arr) => (arr || []).map((x) => esc(T(x.ar, x.en || x.ar))).join(
 function changesHtml(list, showSup) {
   if (!list.length) return '';
   return `<div class="needs">${list.map((c) => {
-    const f = c.from || {}; const moved = f.start_at && f.start_at !== c.start_at;
+    const f = c.from || {}; const moved = f.start_at && +new Date(f.start_at) !== +new Date(c.start_at);
+    /* v0.36: outside what the Program Director approved (team, service, weekly plan) only she decides */
+    const why = { team: ['المعالج ليس في الفريق المعتمد', 'The therapist is not in the approved team'], service: ['خدمة مختلفة', 'A different service'], plan: ['جلسة تزيد على الخطة الأسبوعية', 'More than the weekly plan'] }[c.needs];
     const was = `${dayT(f.start_at || c.start_at)} ${hmT(f.start_at || c.start_at)}${c.staff_before ? ' · ' + namesT(c.staff_before) : ''}`;
     const now = `${dayT(c.start_at)} ${hmT(c.start_at)}${c.staff ? ' · ' + namesT(c.staff) : ''}`;
     return `<div class="chg" data-id="${c.id}" style="display:flex;gap:14px;align-items:center;padding:12px 16px">
       <span class="dot act" style="width:10px;height:10px;border-radius:50%;background:var(--bad);flex:none"></span>
-      <span style="flex:1"><b><bdi>${esc(c.client_name || '')}</bdi> <span class="muted ltr">${esc(c.client_no || '')}</span></b> · ${moved ? L('تغيّر الوقت', 'Time changed') : L('تغيّر المعالج', 'Therapist changed')}<br>
-        <span class="muted">${L('كان', 'Was')}: ${was}</span><br><span>${L('أصبح', 'Now')}: ${now}</span><br>
-        <span class="muted">${L('غيّره', 'Changed by')} ${esc(T(c.by_ar, c.by_en) || '')}${showSup ? ' · ' + L('يوافق عليه', 'Approves') + ' ' + (c.sup_ar ? esc(T(c.sup_ar, c.sup_en)) : L('مديرة البرامج', 'Program Director')) : ''}</span></span>
-      ${c.can_decide ? `<span class="row" style="gap:6px"><button class="btn ok" data-ok="${c.id}">${LI('موافق', 'Approve')}</button><button class="btn" data-no="${c.id}">${LI('رفض', 'Reject')}</button></span>` : ''}</div>`;
+      <span style="flex:1"><b><bdi>${esc(c.client_name || '')}</bdi> <span class="muted ltr">${esc(c.client_no || '')}</span></b> · ${why ? L(...why) : moved ? L('تغيّر الوقت', 'Time changed') : L('تغيّر المعالج', 'Therapist changed')}<br>
+        ${f.new ? '' : `<span class="muted">${L('كان', 'Was')}: ${was}</span><br>`}<span>${f.new ? L('جلسة جديدة', 'New session') : L('أصبح', 'Now')}: ${now}</span><br>
+        <span class="muted">${L('غيّره', 'Changed by')} ${esc(T(c.by_ar, c.by_en) || '')}${showSup ? ' · ' + L('يوافق عليه', 'Approves') + ' ' + (c.sup_ar && !why ? esc(T(c.sup_ar, c.sup_en)) : L('مديرة البرامج', 'Program Director')) : ''}</span></span>
+      ${c.can_decide ? `<span class="row" style="gap:6px"><button class="btn ok" data-ok="${c.id}">${c.needs === 'team' ? LI('موافق لهذه الجلسة', 'Approve this session') : LI('موافق', 'Approve')}</button>${c.needs === 'team' && has('GM', 'PD') ? `<button class="btn" data-team="${c.id}">${LI('أضفه لفريق الطفل', 'Add to the child\'s team')}</button>` : ''}<button class="btn" data-no="${c.id}">${LI('رفض', 'Reject')}</button></span>` : ''}</div>`;
   }).join('')}</div>`;
 }
 function changesWire(el, after) {
+  const bad = (e) => toast(/STAFF_DOUBLE_BOOKED|ROOM_DOUBLE_BOOKED/.test(e.message || '') ? L('الموعد الأصلي حُجز لجلسة أخرى. انقل الجلسة من «الجداول» أولًا.', 'The original time is now taken by another session. Move it from Schedule first.') : errMsg(e), true);
+  el.querySelectorAll('[data-team]').forEach((b) => b.onclick = async () => {
+    b.disabled = true;
+    try { const n = await rpc('sched_add_to_team', { p_id: b.dataset.team }); S.cases = null; toast(L(`أُضيف للفريق ووُوفق على ${n} من جلساته`, `Added to the team; ${n} of the waiting sessions approved`)); after(); } catch (e) { b.disabled = false; bad(e); }
+  });
   el.querySelectorAll('[data-ok]').forEach((b) => b.onclick = async () => {
     b.disabled = true;
-    try { await rpc('appointment_decide', { p_id: b.dataset.ok, p_ok: true }); toast(L('تمت الموافقة', 'Approved')); after(); } catch (e) { b.disabled = false; toast(e.message); }
+    try { await rpc('appointment_decide', { p_id: b.dataset.ok, p_ok: true }); toast(L('تمت الموافقة', 'Approved')); after(); } catch (e) { b.disabled = false; bad(e); }
   });
   el.querySelectorAll('[data-no]').forEach((b) => b.onclick = () => {
-    modal(`<h2>${L('رفض التغيير', 'Reject the change')}</h2><p class="muted">${L('يعود الموعد إلى وقته ومعالجه الأصليين.', 'The session goes back to its original time and therapist.')}</p>
+    modal(`<h2>${L('رفض التغيير', 'Reject the change')}</h2><p class="muted">${L('يعود الموعد إلى وقته ومعالجه الأصليين، وتُلغى الجلسة إن كانت جديدة.', 'The session goes back to its original time and therapist; a new session is cancelled.')}</p>
       <div class="field"><label class="lbl">${L('السبب', 'Reason')} *</label><textarea id="chgWhy" rows="3"></textarea></div>
       <div class="row" style="margin-top:12px"><button class="btn primary" id="chgGo">${LI('رفض', 'Reject')}</button><button class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div>`);
     $('#chgGo').onclick = async () => {
       const why = $('#chgWhy').value.trim(); if (!why) { toast(L('اكتب السبب', 'Write the reason')); return; }
       $('#chgGo').disabled = true;
-      try { await rpc('appointment_decide', { p_id: b.dataset.no, p_ok: false, p_note: why }); closeModal(); toast(L('رُفض وأُعيد الموعد', 'Rejected and restored')); after(); } catch (e) { $('#chgGo').disabled = false; toast(e.message); }
+      try { await rpc('appointment_decide', { p_id: b.dataset.no, p_ok: false, p_note: why }); closeModal(); toast(L('رُفض وأُعيد الموعد', 'Rejected and restored')); after(); } catch (e) { $('#chgGo').disabled = false; bad(e); }
     };
   });
 }
@@ -147,7 +154,7 @@ async function viewPD(v) {
   add('act', PG.nGap, `طفل يختلف المحجوز له عن خطته الأسبوعية بـ${(pg || {}).min || 5} جلسات أو أكثر`, `children whose bookings differ from their weekly plan by ${(pg || {}).min || 5} or more sessions`, '#/pd#plan');
   add('act', hov.length, 'استلام طفل فيه إصابة أو أعراض خلال يومين', 'child handovers with an injury or symptoms in two days', '#/records/CH-INT');
   add('act', W.nFlags, 'طالب عنده تراجع يحتاج انتباهك', 'students showing regression', '#/pd#prog');
-  add('act', changes.length, 'تغيير في الجدول ينتظر موافقة المشرف', 'schedule changes wait for the supervisor', '#/pd#chg');
+  add('act', changes.length, 'تغيير في الجدول ينتظر الموافقة', 'schedule changes wait for approval', '#/pd#chg');
   add('act', rq.grievances, 'تظلم مفتوح (تراه أنت والمدير العام فقط)', 'open grievance (only you and the GM see it)', '#/inbox');
   add('act', rq.incidents, 'بلاغ حادثة مفتوح', 'open incident report', '#/inbox');
   add('soon', rq.case_notes, 'طلب أو ملاحظة من معالج لمشرف طفل', 'request or note from a therapist to a child\'s supervisor', '#/records');

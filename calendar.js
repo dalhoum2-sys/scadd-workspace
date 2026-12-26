@@ -83,7 +83,7 @@ async function viewCal(v, arg) {
    session with several children: they show once, with the children listed inside. */
 /* v0.27: the guests column (outside emails, often a parent's) is not readable directly; appt_guests() serves it to
    GM, PD, Admissions and whoever created the appointment. Read only these columns. */
-const APPT_COLS = 'id,kind,title,client_id,track,staff_ids,supervisor_id,room,start_at,end_at,status,cancel_reason,note,created_by,change_status,change_from,change_by,change_note,invite_at,invite_by,source_ref';
+const APPT_COLS = 'id,kind,title,client_id,track,staff_ids,supervisor_id,room,start_at,end_at,status,cancel_reason,note,created_by,change_status,change_needs,change_from,change_by,change_note,invite_at,invite_by,source_ref';
 async function calGuests(a) {
   if (!a || !a.id || !(has('GM', 'PD', 'AD') || a.created_by === S.ctx.staff.id)) return a;
   try { a.guests = (await rpc('appt_guests', { p_id: a.id })) || null; } catch (_) { /* no guests */ }
@@ -204,7 +204,7 @@ async function calShow(a, cmap) {
     ${a.supervisor_id ? `<div class="kvr"><span>${L('المشرف', 'Supervisor')}</span><b>${names([a.supervisor_id])}</b></div>` : ''}
     ${a.room ? `<div class="kvr"><span>${L('الغرفة', 'Room')}</span><b>${esc(a.room)}</b></div>` : ''}
     <div class="kvr"><span>${L('الحالة', 'Status')}</span><b>${L(...CAL_ST[a.status])}${a.cancel_reason ? ' · ' + esc(a.cancel_reason) : ''}</b></div>
-    ${a.change_status === 'pending' ? `<p style="color:var(--bad);margin:8px 0 0">${L('تغيّر وقت هذه الجلسة أو معالجها، وهي بانتظار موافقة مشرف الطفل.', 'This session\'s time or therapist changed; it waits for the child\'s supervisor to approve.')}</p>` : a.change_status === 'rejected' && a.change_note ? `<p class="muted">${L('رُفض آخر تغيير', 'Last change rejected')}: ${esc(a.change_note)}</p>` : ''}
+    ${a.change_status === 'pending' ? `<p style="color:var(--bad);margin:8px 0 0">${['team', 'service', 'plan'].includes(a.change_needs) ? L('هذه الجلسة خارج ما اعتمدته مديرة البرامج للطفل، وهي بانتظار موافقتها.', 'This session is outside what the Program Director approved for the child; it waits for her approval.') : L('تغيّر وقت هذه الجلسة أو معالجها، وهي بانتظار موافقة مشرف الطفل.', 'This session\'s time or therapist changed; it waits for the child\'s supervisor to approve.')}</p>` : a.change_status === 'rejected' && a.change_note ? `<p class="muted">${L('رُفض آخر تغيير', 'Last change rejected')}: ${esc(a.change_note)}</p>` : ''}
     ${(a.guests || []).length ? `<div class="kvr"><span>${L('ضيوف', 'Guests')}</span><b dir="ltr">${esc(a.guests.join(', '))}</b></div>` : ''}
     ${a.invite_at ? `<div class="kvr"><span>${L('الدعوة', 'Invitation')}</span><b>${esc(new Date(a.invite_at).toLocaleString(LOC()))}</b></div>` : ''}
     ${a.note ? `<p class="muted">${esc(a.note)}</p>` : ''}
