@@ -434,3 +434,11 @@ h3.section{font-size:15px;color:var(--muted);font-weight:600;margin:20px 4px 10p
 .is-t{flex:1;min-width:0} .is-t em{display:block;font-style:normal;color:var(--muted);font-size:13.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .is[open] .is-t em{display:none}
 .is-w{flex:none;max-width:42%;text-align:end;font-size:13.5px;color:var(--muted)} .is-w b{color:var(--ink);font-weight:600} .is-w small{display:block;font-size:12.5px}
 .is-b{padding:0 21px 16px} .is-p{background:var(--bg);border-radius:12px;padding:9px 13px;margin:0 0 12px;font-size:14px} .is-b .kv{margin-bottom:12px} .is-c{margin-top:18px} .is-c>summary{cursor:pointer;color:var(--muted);margin:0 4px 10px}
+
+/* KPI entry: questions in plain words */
+.ke [hidden]{display:none!important} #kb{display:grid;gap:16px} #kb:empty{display:none} .ke .field{margin-bottom:0} .ke .grid{align-items:end}
+.ke .lbl{line-height:1.5} .ke-hint,.ke-def{margin:-6px 0 0;font-size:13.5px;color:var(--muted)} .ke-def{margin:0}
+.ke-res{background:var(--brand-2);color:var(--brand-ink);border-radius:var(--radius-s);padding:12px 14px;font-weight:600}
+.ke-msg{color:var(--bad);font-size:14px} .ke-more summary{cursor:pointer;font-size:13.5px;color:var(--muted)} .ke-more .grid{margin-top:12px} .ke-more p{margin:8px 0 0;font-size:13.5px}
+.ke-yes{display:flex;gap:22px} .ke-yes label{display:flex;gap:8px;align-items:center;min-height:36px}
+.ke-add{flex-wrap:nowrap} .ke-add input{max-width:160px} .ke .chips{margin-top:10px} .ke .chip button{border:0;background:none;cursor:pointer;font-size:16px;line-height:1;color:inherit}
