@@ -781,10 +781,11 @@ const CLIN_PG = { '': 'home', kids: 'student', goals: 'targets', consult: 'consu
 const clinDef = () => (has('PD') ? 'student' : 'home');
 function clinPages() {
   const all = has('PD') ? [['clinical', 'معلومات الأطفال', 'Child information', 'student'], ['clinical/goals', 'الأهداف', 'Goals', 'targets'], ['clinical/consult', 'الاستشارات', 'Consultations', 'consult'], ['clinical/records', 'السجلات', 'Records', 'sessions']]
-    : [['clinical', 'الجلسات', 'Sessions', 'home'], ...(has('BA', 'QS', 'SL', 'OT', 'IH') ? [['clinical/kids', 'أطفالي', 'My children', 'student']] : []), ['clinical/records', 'السجلات', 'Records', 'sessions']];
+    : [['clinical', 'الجلسات', 'Sessions', 'home'], ...(has('BA', 'QS', 'SL', 'OT', 'IH', 'IS') ? [['clinical/kids', 'أطفالي', 'My children', 'student'], ['clinical/records', 'السجلات', 'Records', 'sessions']] : [])];
   return all.filter((p) => p[0] === 'clinical' || !CLIN.views || CLIN.views.includes(p[3]));
 }
-const clinPage = (arg) => (arg && CLIN_PG[arg]) || clinDef();
+/* A page that is not in this person's list opens the first page instead. */
+const clinPage = (arg) => (clinPages().some((p) => p[3] === CLIN_PG[arg]) && CLIN_PG[arg]) || clinDef();
 const clinHash = (page) => '#/' + (clinPages().find((p) => p[3] === page) || ['clinical'])[0];
 function clinSay(m) { const f = $('#clinf'); if (f) f.contentWindow.postMessage(m, new URL(f.src).origin); }
 function clinNav() { const [, page, arg] = location.hash.split('/'); const P = places(); $('#nav').innerHTML = navHtml(P, curPlace(P, page, arg), page, arg); navWire(); }
