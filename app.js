@@ -82,6 +82,7 @@ const ERRORS = {
   SUBJECT_REQUIRED: ['اختر الموظف', 'Choose the staff member'],
   NOT_ALLOWED: ['غير مسموح', 'Not allowed'], GM_ONLY: ['للمدير العام فقط', 'GM only'],
   CANNOT_VERIFY_SELF: ['لا يمكنك التحقق من بندك بنفسك', 'You cannot verify your own item'],
+  DEVICE_NOT_REGISTERED: ['هذا الجهاز غير مسجّل لحسابك. حدّث الصفحة.', 'This device is not registered to your account. Refresh the page.'],
   NO_STAFF_PROFILE: ['حسابك غير مربوط بملف موظف', 'Your login is not linked to a staff profile'],
   OBS_SELF: ['لا يمكنك ملاحظة جلستك أنت', 'You cannot observe your own session'],
   OBS_SESSION: ['هذه الجلسة غير متاحة للملاحظة', 'This session cannot be observed'],
@@ -163,6 +164,7 @@ async function boot() {
   /* A normal tab whose sign-in came from a one-time link (act-as) is a leftover test session from before v0.23:
      show a clear way out instead of the employee's screens or their password page. Staff never sign in by link. */
   if (!AS_TAB && sessAmr(session).some((m) => m === 'otp' || m === 'magiclink')) S.leftover = true;
+  await deviceBoot(session);
   try {
     const [ctx, staff, depts, roles, forms] = await Promise.all([
       rpc('my_context'),
@@ -177,7 +179,8 @@ async function boot() {
     (depts.data || []).forEach((d) => (S.depts[d.code] = d));
     (roles.data || []).forEach((r) => (S.roles[r.code] = r));
     (forms.data || []).forEach((f) => (S.forms[f.code] = f));
-  } catch (e) { return renderFatal(e); }
+  } catch (e) { return /DEVICE_NOT_REGISTERED/.test(e?.message) ? renderDeviceBlocked(session) : renderFatal(e); }
+  sessionStorage.removeItem('scadd_dev_retry');
   window.addEventListener('hashchange', () => { closeModal(); route(); });
   route();
 }
@@ -881,12 +884,14 @@ async function viewRole(v, code) {
 async function viewAdmin(v, tab = 'staff', arg2) {
   if (!isGM()) throw new Error('GM_ONLY');
   tab = tab || 'staff';
-  const tabs = [['staff', 'الموظفون والحسابات', 'Staff and logins'], ['lists', 'القوائم', 'Lists'], ['access', 'صلاحيات اللوحات', 'Dashboard access'], ['settings', 'الإعدادات', 'Settings'], ['audit', 'سجل التدقيق', 'Audit log']];
+  const tabs = [['staff', 'الموظفون والحسابات', 'Staff and logins'], ['devices', 'الأجهزة', 'Devices'], ['lists', 'القوائم', 'Lists'], ['access', 'صلاحيات اللوحات', 'Dashboard access'], ['settings', 'الإعدادات', 'Settings'], ['audit', 'سجل التدقيق', 'Audit log']];
   v.innerHTML = `<div class="page-head"><div><h1>${L('الإدارة والصلاحيات', 'Admin and access')}</h1></div></div>
    <div class="row" style="margin-bottom:14px">${tabs.map(([k, a, e]) => `<a class="btn ${k === tab ? 'primary' : ''}" href="#/admin/${k}">${LI(a, e)}</a>`).join('')}</div><div id="ab"></div>`;
   const ab = $('#ab');
   if (tab === 'staff') {
     await adminStaff(ab);
+  } else if (tab === 'devices') {
+    await adminDevices(ab);
   } else if (tab === 'lists') {
     await adminLists(ab, arg2);
   } else if (tab === 'access') {

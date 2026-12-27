@@ -35,6 +35,7 @@ async function viewMyFile(v, sid) {
           <span class="go" style="font-size:13px">${x.file ? '📎 ' : ''}${L(...MF_STATUS[x.status])}</span></a>`).join('')}</div>`
         : `<p class="muted" style="margin:0">${L('لا وثائق بعد. ارفع رخصتك وشهاداتك وصورة هويتك.', 'No documents yet. Upload your licence, certificates and ID copy.')}</p>`}</div>`;
   $('#mfUp').onclick = () => mfUpload(p.id, d.self && !canAdmin);
+  if (d.self) { v.insertAdjacentHTML('beforeend', '<div id="mfDev"></div>'); myDevicesCard($('#mfDev', v)); }
   avLoad(d.avatar);
   if (canAv) $('#mfAv').onclick = () => avPick(p.id, d.self ? null : sid, () => viewMyFile(v, sid));
   v.querySelectorAll('[data-doc]').forEach((a) => a.onclick = () => mfOpen(d.docs.find((x) => x.id === a.dataset.doc)));
