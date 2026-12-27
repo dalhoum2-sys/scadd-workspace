@@ -1,7 +1,7 @@
-/* SCADD Workspace — registered devices (GM decision 27/12/2026): one phone and one laptop or tablet for each employee.
+/* SCADD Workspace — registered devices (GM decision 27/12/2026): any two devices for each employee.
    The browser makes a private key that cannot be read or copied out, and signs its own sign-in with it. The server ties
-   the sign-in to that browser. The first phone and the first laptop or tablet open by themselves; any device after that
-   waits for the GM, shown to staff as "System administration" (#/admin/devices). Removing a device does not free its place.
+   the sign-in to that browser. The first two devices of any kind open by themselves, without approval; any device after
+   that waits for the GM, shown to staff as "System administration" (#/admin/devices). Removing a device does not free its place.
    While blocking is off, devices are only recorded. The rule itself is enforced by the database on every request, not by this file. */
 'use strict';
 
@@ -62,7 +62,7 @@ async function renderDeviceBlocked(session, d) {
 async function myDevicesCard(el) {
   const l = await rpc('my_devices').catch(() => null); if (!l || !l.length || !el) return;
   el.innerHTML = `<div class="card" style="margin-top:14px"><h2 style="margin-top:0">${L('أجهزتي', 'My devices')}</h2>
-    <p class="muted" style="margin:0 0 8px">${L('لكل موظف جهازان: هاتف، ولابتوب أو آيباد. أي جهاز بعدهما يحتاج موافقة إدارة النظام، حتى لو أُزيل جهاز سابق. إن رأيت هنا جهازًا ليس لك فأبلغها فورًا.', 'Each employee has two devices: a phone, and a laptop or tablet. Any device after them needs approval from System administration, even if an earlier one was removed. If you see a device here that is not yours, report it at once.')}</p>
+    <p class="muted" style="margin:0 0 8px">${L('يفتح النظام على أول جهازين تستخدمهما، من أي نوع، دون موافقة. أي جهاز بعدهما يحتاج موافقة إدارة النظام، حتى لو أُزيل جهاز سابق. إن رأيت هنا جهازًا ليس لك فأبلغها فورًا.', 'The system opens on the first two devices you use, of any kind, without approval. Any device after them needs approval from System administration, even if an earlier one was removed. If you see a device here that is not yours, report it at once.')}</p>
     <div class="needs">${l.map((x) => `<a href="javascript:void 0"><span class="dot ${x.status === 'pending' ? 'soon' : ''}"></span><span><bdi>${esc(x.label)}</bdi> <span class="muted">· ${L(...DEV_SLOT[x.slot])}${x.app ? ` · ${L('التطبيق المثبّت', 'installed app')}` : ''}</span></span><span class="go" style="font-size:13px">${L(...DEV_ST[x.status])}${x.status === 'pending' ? ` · ${L('الرمز', 'code')} <b class="ltr">${esc(x.code)}</b>` : ''}</span></a>`).join('')}</div></div>`;
 }
 
@@ -79,8 +79,8 @@ async function adminDevices(ab) {
       <div class="sub">${L('الرمز', 'Code')} <b class="ltr">${esc(x.code)}</b> · ${L('سُجّل', 'registered')} ${fmtDT(x.first_seen)} · ${L('آخر استخدام', 'last used')} ${fmtDT(x.last_seen)}${x.ip ? ` · <span class="ltr">IP ${esc(x.ip)}</span>` : ''}</div>
       ${x.shared ? `<div style="font-size:13px;color:var(--bad)">${L('الجهاز نفسه يُستخدم أيضًا بحساب', 'The same device is also used with the account of')}: ${x.shared.map((o) => `<bdi>${esc(nm(o))}</bdi>`).join('، ')}</div>` : ''}`;
   ab.innerHTML = `<div class="card"><h2 style="margin-top:0">${d.enforce ? L('المنع يعمل', 'Blocking is on') : L('تسجيل فقط، لا يُمنع أحد الآن', 'Recording only, nobody is blocked now')}</h2>
-      <p style="margin:0 0 10px">${d.enforce ? L('يفتح النظام على أول هاتف وأول لابتوب أو آيباد لكل موظف. أي جهاز بعدهما لا يفتح إلا بموافقتك، حتى لو كان البريد وكلمة المرور صحيحين.', 'The system opens on each employee\'s first phone and first laptop or tablet. Any device after them opens only with your approval, even with the correct email and password.')
-        : L('تُسجَّل الأجهزة فقط. عند تشغيل المنع لا يفتح أي جهاز بعد أول هاتف وأول لابتوب أو آيباد إلا بموافقتك.', 'Devices are only recorded. Once blocking is on, any device after the first phone and first laptop or tablet opens only with your approval.')}
+      <p style="margin:0 0 10px">${d.enforce ? L('يفتح النظام على أول جهازين لكل موظف، من أي نوع، دون موافقتك. أي جهاز بعدهما لا يفتح إلا بموافقتك، حتى لو كان البريد وكلمة المرور صحيحين.', 'The system opens on each employee\'s first two devices, of any kind, without your approval. Any device after them opens only with your approval, even with the correct email and password.')
+        : L('تُسجَّل الأجهزة فقط. عند تشغيل المنع لا يفتح أي جهاز بعد أول جهازين للموظف إلا بموافقتك.', 'Devices are only recorded. Once blocking is on, any device after an employee\'s first two opens only with your approval.')}
         ${none.length ? `<br><span class="muted">${L(`موظفون لم يسجّلوا أي جهاز بعد: ${none.length} من ${staff.length}`, `Staff with no registered device yet: ${none.length} of ${staff.length}`)}</span>` : ''}</p>
       <button class="btn ${d.enforce ? '' : 'primary'}" id="dvSw">${d.enforce ? LI('أوقف المنع', 'Turn blocking off') : LI('شغّل المنع', 'Turn blocking on')}</button></div>
     ${wait.length ? `<h3 class="section">${L('تنتظر موافقتك', 'Waiting for you')}: ${wait.length}</h3><p class="muted" style="margin:0 4px 10px">${L('قارن الرمز بالرمز الظاهر على جهاز الموظف قبل الموافقة. يظهر له على الشاشة.', 'Before approving, compare the code with the one on the employee\'s device. It is on their screen.')}</p>
