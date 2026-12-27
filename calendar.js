@@ -83,7 +83,7 @@ async function viewCal(v, arg) {
    session with several children: they show once, with the children listed inside. */
 /* v0.27: the guests column (outside emails, often a parent's) is not readable directly; appt_guests() serves it to
    GM, PD, Admissions and whoever created the appointment. Read only these columns. */
-const APPT_COLS = 'id,kind,title,client_id,track,staff_ids,supervisor_id,room,start_at,end_at,status,cancel_reason,note,created_by,change_status,change_needs,change_from,change_by,change_note,invite_at,invite_by,source_ref';
+const APPT_COLS = 'id,kind,title,client_id,track,staff_ids,supervisor_id,room,start_at,end_at,status,cancel_reason,note,created_by,change_status,change_needs,change_from,change_by,change_note,invite_at,invite_by,source_ref,visitor_name';
 async function calGuests(a) {
   if (!a || !a.id || !(has('GM', 'PD', 'AD') || a.created_by === S.ctx.staff.id)) return a;
   try { a.guests = (await rpc('appt_guests', { p_id: a.id })) || null; } catch (_) { /* no guests */ }
@@ -115,7 +115,7 @@ function calGroup(list) {
   }
   return out;
 }
-const calKids = (a, cmap) => a.members ? L(`${a.members.length} أطفال`, `${a.members.length} children`) : (a.client_id ? cmap[a.client_id] || '' : '');
+const calKids = (a, cmap) => a.members ? L(`${a.members.length} أطفال`, `${a.members.length} children`) : (a.client_id ? cmap[a.client_id] || '' : a.visitor_name || '');
 
 /* Copies this week's sessions, supervision and internal items to the following weeks (RPC repeat_week).
    Skips anything already there and anything that would double-book a person or room. */
@@ -145,7 +145,7 @@ function calCard(a, cmap, top, h) {
   const k = CAL_KINDS[a.kind] || CAL_KINDS.other; const s = new Date(a.start_at), e = new Date(a.end_at);
   const who = (a.staff_ids || []).map((id) => { const x = (S.staff || []).find((y) => y.id === id); return x ? T(x.full_name_ar, x.full_name_en || x.full_name_ar).split(' ').slice(0, 2).join(' ') : ''; }).filter(Boolean).join('، ');
   return `<a href="javascript:void 0" class="ev ${a.status}" data-ap="${a.id}" style="--c:${k[2]};top:${top}px;height:${Math.max(h, 22)}px">
-    <b>${hm(s)} ${esc(a.title || T(k[0], k[1]))}</b>${a.client_id ? ` <bdi>${esc(calKids(a, cmap))}</bdi>` : ''}
+    <b>${hm(s)} ${esc(a.title || T(k[0], k[1]))}</b>${a.client_id || a.visitor_name ? ` <bdi>${esc(calKids(a, cmap))}</bdi>` : ''}
     ${h > 34 ? `<span>${esc(who)}${a.room ? ' · ' + esc(a.room) : ''}</span>` : ''}${a.status !== 'booked' && h > 50 ? `<i>${L(...CAL_ST[a.status])}</i>` : ''}</a>`;
 }
 
@@ -189,7 +189,7 @@ function calMonth(from, d, list, cmap) {
   return `<div class="month-cal">${[...Array(7)].map((_, i) => `<span class="mh">${esc(dAdd(from, i).toLocaleDateString(LOC(), { weekday: 'short' }))}</span>`).join('')}
     ${[...Array(42)].map((_, i) => { const x = dAdd(from, i); const k = dIso(x); const its = list.filter((a) => dIso(new Date(a.start_at)) === k);
       return `<div class="mc ${x.getMonth() !== d.getMonth() ? 'o' : ''}" data-day="${k}" data-go="1"><span class="n ${k === t ? 't' : ''}">${x.getDate()}</span>
-        ${its.slice(0, 3).map((a) => { const kk = CAL_KINDS[a.kind] || CAL_KINDS.other; return `<a href="javascript:void 0" class="pill ${a.status}" data-ap="${a.id}" style="--c:${kk[2]}">${hm(new Date(a.start_at))} ${esc(a.title || T(kk[0], kk[1]))}${a.client_id ? ' ' + esc(calKids(a, cmap)) : ''}</a>`; }).join('')}
+        ${its.slice(0, 3).map((a) => { const kk = CAL_KINDS[a.kind] || CAL_KINDS.other; return `<a href="javascript:void 0" class="pill ${a.status}" data-ap="${a.id}" style="--c:${kk[2]}">${hm(new Date(a.start_at))} ${esc(a.title || T(kk[0], kk[1]))}${a.client_id || a.visitor_name ? ' ' + esc(calKids(a, cmap)) : ''}</a>`; }).join('')}
         ${its.length > 3 ? `<span class="more">${L(`و${its.length - 3} أخرى`, `+${its.length - 3} more`)}</span>` : ''}</div>`; }).join('')}</div>`;
 }
 
@@ -199,7 +199,7 @@ async function calShow(a, cmap) {
   modal(`<h2 style="display:flex;gap:8px;align-items:center"><span class="dotc" style="background:${k[2]}"></span>${esc(a.title || T(k[0], k[1]))}</h2>
     <div class="kvr"><span>${L('الوقت', 'Time')}</span><b>${esc(s.toLocaleDateString(LOC(), { weekday: 'long', day: 'numeric', month: 'long' }))} · ${hm(s)}–${hm(e)}</b></div>
     ${a.members ? `<div class="kvr"><span>${L('جلسة جماعية', 'Group session')}</span><b>${a.members.map((m) => `<a href="javascript:void 0" data-mem="${m.id}" class="${m.status}"><bdi>${esc(cmap[m.client_id] || '—')}</bdi></a> <span class="muted">${L(...CAL_ST[m.status])}</span>`).join('<br>')}</b></div>`
-      : a.client_id ? `<div class="kvr"><span>${L('الطفل', 'Child')}</span><b><bdi>${esc(cmap[a.client_id] || '')}</bdi></b></div>` : ''}
+      : a.client_id ? `<div class="kvr"><span>${L('الطفل', 'Child')}</span><b><bdi>${esc(cmap[a.client_id] || '')}</bdi></b></div>` : a.visitor_name ? `<div class="kvr"><span>${L('الطفل (ليس من طلاب المركز)', 'Child (not a student here)')}</span><b><bdi>${esc(a.visitor_name)}</bdi></b></div>` : ''}
     <div class="kvr"><span>${L('مع', 'With')}</span><b>${names(a.staff_ids) || '—'}</b></div>
     ${a.supervisor_id ? `<div class="kvr"><span>${L('المشرف', 'Supervisor')}</span><b>${names([a.supervisor_id])}</b></div>` : ''}
     ${a.room ? `<div class="kvr"><span>${L('الغرفة', 'Room')}</span><b>${esc(a.room)}</b></div>` : ''}
@@ -214,7 +214,7 @@ async function calShow(a, cmap) {
   if (a.members && $('#apEd')) $('#apEd').remove();
   if (a.members && $('#apInv')) $('#apInv').remove();
   if ($('#apEd')) $('#apEd').onclick = () => calEdit(a);
-  if ($('#apInv')) $('#apInv').onclick = async () => { await calExtra(); calInvite(a); };
+  if ($('#apInv')) $('#apInv').onclick = () => calInvite(a);
   apMarkWire(a, () => { closeModal(); route(); });
 }
 
@@ -253,129 +253,263 @@ function apMarkWire(a, done, root = document) {
   if (go) go.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const r = (root === document ? $('#mkR') : root.querySelector(`[data-why="${a.id}"] select`)).value; if (!r) { toast(L('اختر سبب الإلغاء', 'Choose a cancellation reason'), true); return; } send('cancelled', r); };
 }
 
-/* v0.19 booking window. Each type has its own people, length and fields, so a booking takes a few taps.
-   Who appears per type: the list the Program Director keeps (table cal_pool) if any, otherwise the roles below.
-   Consultation shows only the Program Director's list (her plus whoever she adds); there is no "everyone" for it.
-   Invitation: after saving, the booker confirms and Google Calendar opens with every guest filled in; pressing
-   Save there sends the invitation emails from the booker's own SCADD mailbox. Child names never go in the email. */
+/* v0.38 booking window (GM 27 Dec): it asks only what the chosen type needs, in the order a booking is made: what, for whom, when, with whom, where.
+   - child: 'student' = a registered student, picked by typing; 'visitor' = not a student, so the name is typed in (consultation);
+     'either' = the booker chooses (a first assessment is usually a new child); 'opt' = a student if relevant; 'no' = no child.
+   - people: only those chosen, plus a few that fit (the child's own team). Everyone else is found by typing a name.
+   - clashes, closed days and approvals show before saving. The database still enforces double booking and approvals.
+   Consultation shows only the Program Director's list (her plus whoever she adds, table cal_pool).
+   Invitation: after saving, Google Calendar opens with every guest filled in. Child names never go in the email. */
 const CAL_CFG = {
-  session: { dur: 60, child: 'req', roles: ['BT', 'TE', 'SH', 'ST', 'SL', 'OT', 'BA', 'QS', 'IS'], inv: false },
-  consultation: { dur: 60, child: 'opt', roles: ['PD'], only: true, inv: true, guests: true },
-  assessment: { dur: 120, child: 'opt', roles: ['PD', 'BA', 'QS', 'ST', 'SL', 'OT'], inv: true, guests: true },
-  parent_meeting: { dur: 45, child: 'req', roles: ['PD', 'BA', 'QS', 'IS', 'IH', 'ST', 'SL', 'OT', 'TE'], inv: true, guests: true, sup: true },
-  supervision: { dur: 60, child: 'opt', roles: ['PD', 'BA', 'QS', 'IS', 'IH', 'BT', 'TE', 'SH', 'ST', 'SL', 'OT'], inv: true },
-  training: { dur: 120, child: 'no', roles: null, inv: true, groups: true },
-  internal: { dur: 60, child: 'no', roles: null, inv: true, groups: true },
-  other: { dur: 60, child: 'opt', roles: null, inv: true, groups: true, guests: true },
+  session: { dur: 60, child: 'student', roles: ['BT', 'TE', 'SH', 'ST', 'SL', 'OT', 'BA', 'QS', 'IS'], inv: false, hint: ['جلسة علاجية لطالب في المركز.', 'A therapy session for a registered student.'] },
+  consultation: { dur: 60, child: 'visitor', roles: ['PD'], only: true, inv: true, guests: true, hint: ['لطفل ليس من طلاب المركز. اكتب اسمه، ويُحفظ في الأرشيف.', 'For a child who is not a student here. Type the name; it is kept in the archive.'] },
+  assessment: { dur: 120, child: 'either', roles: ['PD', 'BA', 'QS', 'ST', 'SL', 'OT'], inv: true, guests: true, hint: ['تقييم لطفل جديد أو لطالب في المركز.', 'An assessment for a new child or a registered student.'] },
+  parent_meeting: { dur: 45, child: 'student', roles: ['PD', 'BA', 'QS', 'IS', 'IH', 'ST', 'SL', 'OT', 'TE'], inv: true, guests: true, sup: true, hint: ['لقاء مع أسرة طالب في المركز. يُضاف مشرفه تلقائيًا.', "A meeting with a registered student's family. The supervisor is added for you."] },
+  supervision: { dur: 60, child: 'opt', roles: ['PD', 'BA', 'QS', 'IS', 'IH', 'BT', 'TE', 'SH', 'ST', 'SL', 'OT'], inv: true, hint: ['إشراف مباشر على موظف، مع طالب أو دونه.', 'Direct supervision of a staff member, with or without a student.'] },
+  training: { dur: 120, child: 'no', roles: null, inv: true, groups: true, topic: true, hint: ['تدريب للموظفين.', 'Staff training.'] },
+  internal: { dur: 60, child: 'no', roles: null, inv: true, groups: true, topic: true, hint: ['اجتماع أو عمل داخلي.', 'An internal meeting or task.'] },
+  other: { dur: 60, child: 'opt', roles: null, inv: true, groups: true, guests: true, topic: true, hint: ['أي موعد لا يندرج تحت الأنواع الأخرى.', 'Anything the other types do not cover.'] },
 };
 const CAL_DUR = [30, 45, 60, 90, 120];
 const calT = (x) => esc(T(x.full_name_ar, x.full_name_en || x.full_name_ar));
-const calHM = (t, add) => { const [h, m] = t.split(':').map(Number); const z = h * 60 + m + add; return `${String(Math.floor(z / 60) % 24).padStart(2, '0')}:${String(z % 60).padStart(2, '0')}`; };
+const calHM = (t, add) => { const [h, m] = t.split(':').map(Number); const z = Math.min(h * 60 + m + add, 23 * 60 + 59); return `${String(Math.floor(z / 60)).padStart(2, '0')}:${String(z % 60).padStart(2, '0')}`; };
 const calMin = (a, b) => { const [h1, m1] = a.split(':').map(Number); const [h2, m2] = b.split(':').map(Number); return h2 * 60 + m2 - (h1 * 60 + m1); };
+const calNorm = (s) => String(s || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+const calLive = () => (S.staff || []).filter((y) => y.status !== 'left');
 async function calExtra() {
   if (!S.calPool) { const { data } = await sb.from('cal_pool').select('kind,staff_id'); S.calPool = data || []; }
-  if (!S.calMail) { const { data } = await sb.from('staff').select('id,email').neq('status', 'left'); S.calMail = Object.fromEntries((data || []).map((r) => [r.id, r.email])); }
+  /* rooms in use and each person's usual room, from recent sessions */
+  if (!S.calRooms) {
+    const { data } = await sb.from('appointment').select('room,staff_ids,kind').not('room', 'is', null).gte('start_at', dAdd(new Date(), -30).toISOString()).order('start_at', { ascending: false }).limit(1000);
+    const names = new Set(), by = {};
+    (data || []).forEach((r) => { names.add(r.room); if (r.kind === 'session') (r.staff_ids || []).forEach((id) => { const m = (by[id] ||= {}); m[r.room] = (m[r.room] || 0) + 1; }); });
+    S.calRooms = { names: [...names].sort(), usual: Object.fromEntries(Object.entries(by).map(([id, m]) => [id, Object.entries(m).sort((a, b) => b[1] - a[1])[0][0]])) };
+  }
 }
-function calPeople(kind, all) {
-  const c = CAL_CFG[kind] || CAL_CFG.other; const live = (S.staff || []).filter((y) => y.status !== 'left');
-  if (all && !c.only) return live;
+/* Work e-mails come only for the people on one booking, and only to roles that can book (RPC booking_emails). */
+async function calMails(ids) {
+  S.calMail ||= {}; const need = (ids || []).filter((id) => !(id in S.calMail)); if (!need.length) return S.calMail;
+  const m = await rpc('booking_emails', { p_ids: need }); need.forEach((id) => { S.calMail[id] = m[id] || null; }); return S.calMail;
+}
+function calPeople(kind) {
+  const c = CAL_CFG[kind] || CAL_CFG.other; const live = calLive();
   const pool = (S.calPool || []).filter((p) => p.kind === kind).map((p) => p.staff_id);
   if (pool.length) return live.filter((y) => pool.includes(y.id) || (c.only && y.role_code === 'PD'));
   if (!c.roles) return live;
   return live.filter((y) => c.roles.includes(y.role_code) || (y.extra_roles || []).some((r) => c.roles.includes(r)));
 }
-async function calEdit(a, day, time, person) {
+/* A search field that lists a few matches only while it is in use. items(q) returns [{ id, label, sub }]. */
+function calFind(box, placeholder, items, pick) {
+  box.innerHTML = `<input type="text" class="bk-q" autocomplete="off" role="combobox" aria-expanded="false" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}"><div class="bk-list" role="listbox" hidden></div>`;
+  const q = box.querySelector('input'), list = box.querySelector('.bk-list'); let rows = [], at = 0;
+  const draw = () => {
+    const all = items(calNorm(q.value)); rows = all.slice(0, 7); at = Math.min(at, Math.max(rows.length - 1, 0)); list.hidden = false; q.setAttribute('aria-expanded', 'true');
+    list.innerHTML = rows.map((r, i) => `<button type="button" role="option" tabindex="-1" data-i="${i}" class="${i === at ? 'at' : ''}"><b>${r.label}</b>${r.sub ? `<span>${r.sub}</span>` : ''}</button>`).join('')
+      + (all.length > rows.length ? `<p>${L(`و${all.length - rows.length} غيرهم. اكتب جزءًا من الاسم.`, `${all.length - rows.length} more. Type part of the name.`)}</p>` : '') + (rows.length ? '' : `<p>${L('لا نتائج.', 'No matches.')}</p>`);
+  };
+  const shut = () => { list.hidden = true; q.setAttribute('aria-expanded', 'false'); };
+  q.onfocus = () => { at = 0; draw(); }; q.oninput = () => { at = 0; draw(); }; q.onblur = shut;
+  q.onkeydown = (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1))); draw(); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (!list.hidden && rows[at]) pick(rows[at].id); }
+    else if (e.key === 'Escape') shut();
+  };
+  list.onmousedown = (e) => { e.preventDefault(); const b = e.target.closest('[data-i]'); if (b) pick(rows[+b.dataset.i].id); };
+}
+const calKey = (c) => `${c.client_id}|${c.track}`;
+/* a: appointment to edit, or null for a new one. draft: what was typed so far, when coming back from the people list. */
+async function calEdit(a, day, time, person, draft) {
   await calExtra(); if (a) await calGuests(a);
-  const x = a || { kind: 'session', status: 'booked', staff_ids: person ? [person] : [] };
+  const cases = S.calCases || []; const office = has('GM', 'PD', 'AD');
   const s = a ? new Date(a.start_at) : null, e = a ? new Date(a.end_at) : null;
-  const st0 = s ? hm(s) : (time || '09:00');
-  const st = { kind: x.kind, all: false, sel: new Set(x.staff_ids || []), q: '' };
-  const en0 = e ? hm(e) : calHM(st0, (CAL_CFG[x.kind] || CAL_CFG.other).dur);
-  const depts = [...new Set((S.staff || []).filter((y) => y.status !== 'left').map((y) => y.dept_code).filter(Boolean))];
-  modal(`<h2>${a ? L('تعديل الموعد', 'Edit appointment') : L('موعد جديد', 'New appointment')}</h2><form id="apf" class="form">
-    <div class="calkinds">${Object.entries(CAL_KINDS).filter(([k]) => calKindOk(k) || k === x.kind).map(([k, t]) => `<button type="button" data-kind="${k}" class="${x.kind === k ? 'on' : ''}" style="--c:${t[2]}"><span class="dotc" style="background:${t[2]}"></span>${esc(T(t[0], t[1]))}</button>`).join('')}</div>
-    <div class="grid g2">
-    <div class="field"><label class="lbl">${L('اليوم', 'Day')} *</label><input type="date" name="day" required value="${s ? dIso(s) : day || today()}"></div>
-    <div class="field"><div class="row" style="gap:8px"><div style="flex:1"><label class="lbl">${L('من', 'From')} *</label><input type="time" name="from" required value="${st0}" step="900"></div><div style="flex:1"><label class="lbl">${L('إلى', 'To')} *</label><input type="time" name="to" required value="${en0}" step="900"></div></div>
-      <div class="durs">${CAL_DUR.map((m) => `<button type="button" data-dur="${m}">${m < 60 ? m + T(' د', ' min') : (m / 60) + T(' س', ' h')}</button>`).join('')}</div></div>
-    <div class="field" id="fChild"><label class="lbl">${L('الطفل', 'Child')}<span id="chReq"></span></label><select name="client_id"><option value="">—</option>${(S.calCases || []).map((c) => `<option value="${c.client_id}" data-track="${c.track}" data-sup="${c.supervisor?.id || ''}" ${x.client_id === c.client_id && (x.track || c.track) === c.track ? 'selected' : ''}>${esc(cname(c, true))}${c.track === 'inclusion' ? ' · ' + T('دمج', 'Inclusion') : ''}</option>`).join('')}</select></div>
-    <div class="field"><label class="lbl">${L('الغرفة', 'Room')}</label><input type="text" name="room" value="${esc(x.room || '')}" placeholder="${esc(T('مثل: ABA 3', 'e.g. ABA 3'))}"></div>
-    <div class="field" style="grid-column:1/-1"><label class="lbl">${L('العنوان (دون اسم الطفل)', 'Title (no child name)')}</label><input type="text" name="title" value="${esc(x.title || '')}"></div>
-    <div class="field" style="grid-column:1/-1"><div class="row" style="justify-content:space-between;align-items:center"><label class="lbl" style="margin:0">${L('مع من', 'With whom')} <span class="muted" id="pCount"></span></label><span class="row" style="gap:6px"><input type="search" id="pQ" placeholder="${esc(T('بحث', 'Search'))}" style="width:140px;padding:5px 10px"><a href="javascript:void 0" id="pAll"></a>${has('GM', 'PD') ? `<a href="javascript:void 0" id="pPool">${LI('تعديل القائمة', 'Edit list')}</a>` : ''}</span></div>
-      <div class="durs" id="pGroups"></div><div class="choice" id="pList" style="max-height:200px;overflow:auto"></div></div>
-    <div class="field"><label class="lbl">${L('الحالة', 'Status')}</label><select name="status">${Object.entries(CAL_ST).map(([k, t]) => `<option value="${k}" ${x.status === k ? 'selected' : ''}>${esc(T(t[0], t[1]))}</option>`).join('')}</select></div>
-    <div class="field" id="cr" ${x.status === 'cancelled' ? '' : 'hidden'}><label class="lbl">${L('سبب الإلغاء', 'Cancellation reason')} *</label><select name="cancel_reason"><option value="">—</option>${CAL_CANCEL.map(([ar, en]) => `<option value="${esc(en)}" ${x.cancel_reason === en ? 'selected' : ''}>${esc(T(ar, en))}</option>`).join('')}</select></div>
-    <div class="field" style="grid-column:1/-1"><label class="lbl">${L('ملاحظة (دون اسم الطفل)', 'Note (no child name)')}</label><input type="text" name="note" value="${esc(x.note || '')}"></div>
-    <div class="field invbox" id="fInv" style="grid-column:1/-1"><label class="chk"><input type="checkbox" name="invite" ${a ? '' : 'checked'}> <b>${L('أرسل دعوة اجتماع بالبريد لكل المذكورين', 'Email a meeting invitation to everyone listed')}</b></label>
-      <div id="invMore"><div id="gWrap"><label class="lbl">${L('ضيوف من خارج الفريق (بريد إلكتروني، مثل ولي الأمر)', 'Guests outside the team (email, e.g. a parent)')}</label><input type="text" name="guests" value="${esc((x.guests || []).join(', '))}" placeholder="name@example.com, …" dir="ltr"></div>
-      <div class="sub" id="noMail"></div>${x.invite_at ? `<div class="sub">${L('أُرسلت دعوة سابقًا في', 'An invitation was sent on')} ${esc(new Date(x.invite_at).toLocaleString(LOC()))}</div>` : ''}</div></div>
-    </div>
-    <div class="row" style="margin-top:10px"><button class="btn primary">${LI('حفظ', 'Save')}</button><button type="button" class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div></form>`);
+  const now = new Date(); const d0 = s ? dIso(s) : day || dIso(now);
+  /* a new booking for today starts at the next half hour, not at 09:00 that has passed */
+  const next = () => { const m = Math.max(540, Math.min(Math.ceil((now.getHours() * 60 + now.getMinutes()) / 30) * 30, 960)); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${m % 60 ? '30' : '00'}`; };
+  const from0 = s ? hm(s) : time || (d0 === dIso(now) ? next() : '09:00');
+  const kind0 = a ? a.kind : 'session';
+  const cs0 = a && a.client_id ? cases.find((c) => c.client_id === a.client_id && c.track === a.track) || cases.find((c) => c.client_id === a.client_id) : null;
+  const st = draft || { kind: kind0, sel: new Set(a ? a.staff_ids || [] : person ? [person] : []), auto: new Set(), child: cs0 ? calKey(cs0) : '', who: a && a.client_id ? 'student' : 'visitor',
+    visitor: a ? a.visitor_name || '' : '', phone: '', day: d0, from: from0, to: e ? hm(e) : calHM(from0, CAL_CFG[kind0].dur), durSet: !!a, room: a ? a.room || '' : '', roomSet: !!a, roomOther: false,
+    title: a ? a.title || '' : '', note: a ? a.note || '' : '', guests: a ? (a.guests || []).join(', ') : '', invite: !a };
+  if (a && !draft && office && a.visitor_name) { const { data } = await sb.from('crm_contact').select('phone').eq('source_ref', `appt:${a.id}`).maybeSingle(); st.phone = data?.phone || ''; }
+  const cfg = () => CAL_CFG[st.kind] || CAL_CFG.other;
+  const mode = () => { const c = cfg().child; return c === 'either' ? st.who : c; };          // 'student' | 'visitor' | 'opt' | 'no'
+  const kid = () => (['student', 'opt'].includes(mode()) && st.child ? cases.find((c) => calKey(c) === st.child) : null);
+  const person1 = (id) => (S.staff || []).find((y) => y.id === id);
+  const future = !a || s > now; const legacy = a && !a.client_id && !a.visitor_name;             // imported without a child: do not block the edit
+  const stOpts = Object.entries(CAL_ST).filter(([k]) => !future || ['booked', 'confirmed', 'cancelled'].includes(k) || k === a?.status);
+  let busyDay = null, rows = [];
+
+  modal(`<h2>${a ? L('تعديل الموعد', 'Edit appointment') : L('موعد جديد', 'New appointment')}</h2><form id="apf" class="form bk" novalidate>
+    <div class="calkinds">${Object.entries(CAL_KINDS).filter(([k]) => calKindOk(k) || k === kind0).map(([k, t]) => `<button type="button" data-kind="${k}" style="--c:${t[2]}"><span class="dotc" style="background:${t[2]}"></span>${esc(T(t[0], t[1]))}</button>`).join('')}</div>
+    <p class="muted bk-hint" id="bkHint"></p>
+    <div class="field" id="bkTopic"><label class="lbl" for="bkTi">${L('الموضوع', 'Topic')} *</label><input type="text" id="bkTi"></div>
+    <div class="field" id="bkChild"><div class="row" style="justify-content:space-between;margin-bottom:6px"><label class="lbl" style="margin:0" id="bkCl"></label>
+      <nav class="seg bk-seg" id="bkWho">${[['visitor', 'طفل جديد', 'New child'], ['student', 'طالب في المركز', 'Registered student']].map(([k, x, y]) => `<a href="javascript:void 0" data-who="${k}">${L(x, y)}</a>`).join('')}</nav></div>
+      <div id="bkStu"></div>
+      <div class="grid g2" id="bkVis"><input type="text" id="bkVn" maxlength="120" autocomplete="off" aria-label="${esc(T('اسم الطفل', "Child's name"))}" placeholder="${esc(T('اكتب اسم الطفل الكامل', "Type the child's full name"))}">${office ? `<input type="tel" id="bkPh" maxlength="40" dir="auto" autocomplete="off" aria-label="${esc(T('هاتف ولي الأمر', "Parent's phone"))}" placeholder="${esc(T('هاتف ولي الأمر (اختياري)', "Parent's phone (optional)"))}">` : ''}</div></div>
+    <div class="bk-when"><div class="field"><label class="lbl" for="bkD">${L('اليوم', 'Day')}</label><input type="date" id="bkD"></div>
+      <div class="field"><label class="lbl" for="bkF">${L('من', 'From')}</label><input type="time" id="bkF" step="900"></div><div class="field"><label class="lbl" for="bkT">${L('إلى', 'To')}</label><input type="time" id="bkT" step="900"></div></div>
+    <div class="durs bk-durs">${CAL_DUR.map((m) => `<button type="button" data-dur="${m}">${esc(m < 60 ? T(`${m} دقيقة`, `${m} min`) : m === 60 ? T('ساعة', '1 hour') : m === 90 ? T('ساعة ونصف', '1.5 hours') : T('ساعتان', '2 hours'))}</button>`).join('')}</div>
+    <div class="field"><div class="row" style="justify-content:space-between"><label class="lbl">${L('مع من', 'With whom')} *</label>${has('GM', 'PD') ? `<a href="javascript:void 0" id="pPool" style="font-size:13px">${L('من يظهر هنا', 'Who appears here')}</a>` : ''}</div>
+      <div class="bk-chips" id="bkSel"></div><div class="bk-sug" id="bkSug"></div><div class="bk-find" id="bkAdd"></div><select id="bkDept" class="bk-dept"></select></div>
+    <div class="field"><label class="lbl" for="bkR">${L('الغرفة', 'Room')}</label><select id="bkR"></select><input type="text" id="bkRo" style="margin-top:6px" placeholder="${esc(T('اسم الغرفة أو المكان', 'Room or place'))}"></div>
+    ${a ? `<div class="grid g2"><div class="field"><label class="lbl" for="bkS">${L('الحالة', 'Status')}</label><select id="bkS">${stOpts.map(([k, t]) => `<option value="${k}" ${a.status === k ? 'selected' : ''}>${esc(T(t[0], t[1]))}</option>`).join('')}</select></div>
+      <div class="field" id="cr"><label class="lbl" for="bkC">${L('سبب الإلغاء', 'Cancellation reason')} *</label><select id="bkC"><option value="">—</option>${CAL_CANCEL.map(([ar, en]) => `<option value="${esc(en)}" ${a.cancel_reason === en ? 'selected' : ''}>${esc(T(ar, en))}</option>`).join('')}</select></div></div>` : ''}
+    <div class="invbox" id="fInv"><label class="chk"><input type="checkbox" id="bkI"> <b>${L('أرسل دعوة بالبريد للمذكورين', 'Email an invitation to everyone listed')}</b></label>
+      <div id="gWrap" style="margin-top:8px"><input type="text" id="bkG" dir="ltr" aria-label="${esc(T('بريد ولي الأمر أو ضيف', "Parent's or guest's email"))}" placeholder="${esc(T('بريد ولي الأمر أو ضيف (اختياري)', "Parent's or guest's email (optional)"))}"></div>
+      ${a?.invite_at ? `<div class="sub">${L('أُرسلت دعوة سابقًا في', 'An invitation was sent on')} ${esc(new Date(a.invite_at).toLocaleString(LOC()))}</div>` : ''}</div>
+    <details class="bk-more" ${st.note || (st.title && !cfg().topic) ? 'open' : ''}><summary>${L('عنوان أو ملاحظة', 'Title or note')}</summary>
+      <div class="field" id="bkTw"><input type="text" id="bkTi2" aria-label="${esc(T('عنوان', 'Title'))}" placeholder="${esc(T('عنوان قصير، دون اسم الطفل', "Short title, without the child's name"))}"></div><div class="field"><input type="text" id="bkN" aria-label="${esc(T('ملاحظة', 'Note'))}" placeholder="${esc(T('ملاحظة، دون اسم الطفل', "Note, without the child's name"))}"></div></details>
+    <div class="bk-msgs" id="bkMsg" aria-live="polite"></div>
+    <div class="row" style="margin-top:12px"><button class="btn primary" id="bkGo">${a ? LI('حفظ التغيير', 'Save changes') : LI('احجز الموعد', 'Book')}</button><button type="button" class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div></form>`);
   const F = $('#apf');
-  const paint = () => {
-    const c = CAL_CFG[st.kind] || CAL_CFG.other;
-    F.querySelectorAll('.calkinds button').forEach((b) => b.classList.toggle('on', b.dataset.kind === st.kind));
-    $('#fChild').hidden = c.child === 'no'; $('#chReq').textContent = c.child === 'req' ? ' *' : '';
-    let ppl = calPeople(st.kind, st.all);
-    const extra = (S.staff || []).filter((y) => st.sel.has(y.id) && !ppl.includes(y)); ppl = [...extra, ...ppl];
-    const q = st.q.trim().toLowerCase();
-    const shown = q ? ppl.filter((y) => `${y.full_name_ar} ${y.full_name_en || ''}`.toLowerCase().includes(q)) : ppl;
-    $('#pList').innerHTML = shown.map((y) => `<label class="${st.sel.has(y.id) ? 'on' : ''}"><input type="checkbox" value="${y.id}" ${st.sel.has(y.id) ? 'checked' : ''}> ${calT(y)}${S.calMail[y.id] ? '' : ' <span class="muted" title="' + esc(T('لا بريد', 'No email')) + '">✉︎̸</span>'}</label>`).join('') || `<span class="muted">${L('لا أحد في القائمة', 'Nobody on the list')}</span>`;
-    $('#pList').querySelectorAll('input').forEach((i) => i.onchange = () => { i.checked ? st.sel.add(i.value) : st.sel.delete(i.value); i.parentElement.classList.toggle('on', i.checked); count(); });
-    $('#pAll').hidden = !!c.only; $('#pAll').textContent = st.all ? T('المقترحون فقط', 'Suggested only') : T('كل الموظفين', 'All staff');
-    $('#pGroups').innerHTML = (c.groups || st.all) ? depts.map((d) => `<button type="button" data-dept="${d}">${deptName(d)}</button>`).join('') : '';
-    $('#pGroups').querySelectorAll('button').forEach((b) => b.onclick = () => { (S.staff || []).filter((y) => y.status !== 'left' && y.dept_code === b.dataset.dept).forEach((y) => st.sel.add(y.id)); st.all = true; paint(); });
-    $('#fInv').hidden = !c.inv; $('#gWrap').hidden = !c.guests; count();
+  const at = (t) => new Date(`${st.day}T${t}`);
+  const overlap = () => { const f = at(st.from), t = at(st.to); if (!(t > f)) return []; return rows.filter((r) => r.id !== a?.id && !(a?.source_ref && r.source_ref === a.source_ref) && !['cancelled', 'no_show'].includes(r.status) && new Date(r.start_at) < t && new Date(r.end_at) > f); };
+  const span = (r) => `<bdi>${hm(new Date(r.start_at))}–${hm(new Date(r.end_at))}</bdi>`;
+  const busyOf = (id) => overlap().find((r) => (r.staff_ids || []).includes(id));
+  const roomBusy = (n) => overlap().find((r) => r.room === n);
+  const team = () => { const k = kid(); return k ? [...(k.therapists || []).map((x) => x.id), k.supervisor?.id].filter(Boolean) : []; };
+  const add = (id, auto) => { if (!st.sel.has(id) && person1(id)) { st.sel.add(id); if (auto) st.auto.add(id); } };
+  /* people added for the user follow the child and the type; people they added themselves stay */
+  const autos = () => {
+    st.auto.forEach((id) => st.sel.delete(id)); st.auto.clear(); const c = cfg(), k = kid();
+    if (c.only) { const ok = calPeople(st.kind); [...st.sel].forEach((id) => { if (!ok.some((y) => y.id === id)) st.sel.delete(id); }); if (ok.length === 1) add(ok[0].id, true); }
+    if (k && c.sup && k.supervisor?.id) add(k.supervisor.id, true);
+    if (k && st.kind === 'session' && !st.sel.size && (k.therapists || []).length === 1) add(k.therapists[0].id, true);
   };
-  const count = () => {
-    $('#pCount').textContent = st.sel.size ? `(${st.sel.size})` : '';
-    const no = [...st.sel].filter((id) => !S.calMail[id]).map((id) => (S.staff || []).find((y) => y.id === id)).filter(Boolean);
-    $('#noMail').innerHTML = no.length ? `${L('لن تصلهم الدعوة لأن لا بريد لهم', 'No email, so no invitation for')}: ${no.map(calT).join('، ')}` : '';
-    $('#invMore').hidden = !F.invite.checked;
-  };
-  const kindSet = (k) => {
-    const old = CAL_CFG[st.kind] || CAL_CFG.other; st.kind = k; st.all = false; const c = CAL_CFG[k] || CAL_CFG.other;
-    if (!a && calMin(F.from.value, F.to.value) === old.dur) F.to.value = calHM(F.from.value, c.dur);
-    if (!a && !F.title.value) F.title.placeholder = T(CAL_KINDS[k][0], CAL_KINDS[k][1]);
-    if (c.child === 'no') F.client_id.value = '';
-    if (!a) F.invite.checked = !!c.inv;
-    paint();
-  };
-  F.querySelectorAll('.calkinds button').forEach((b) => b.onclick = () => kindSet(b.dataset.kind));
-  F.querySelectorAll('[data-dur]').forEach((b) => b.onclick = () => { F.to.value = calHM(F.from.value, Number(b.dataset.dur)); });
-  F.from.onchange = () => { F.to.value = calHM(F.from.value, (CAL_CFG[st.kind] || CAL_CFG.other).dur); };
-  F.client_id.onchange = () => { const sup = F.client_id.selectedOptions[0]?.dataset.sup; if (sup && (CAL_CFG[st.kind] || {}).sup) { st.sel.add(sup); paint(); } };
-  $('#pQ').oninput = (ev) => { st.q = ev.target.value; paint(); };
-  $('#pAll').onclick = () => { st.all = !st.all; paint(); };
-  if ($('#pPool')) $('#pPool').onclick = () => calPoolEdit(st.kind, () => calEdit(a ? { ...a, kind: st.kind, staff_ids: [...st.sel] } : { ...x, kind: st.kind, staff_ids: [...st.sel] }, F.day.value, F.from.value));
-  F.invite.onchange = count;
-  F.status.onchange = (ev) => { $('#cr').hidden = ev.target.value !== 'cancelled'; };
-  kindSet(x.kind); if (!a) F.invite.checked = !!(CAL_CFG[x.kind] || {}).inv; count();
-  F.onsubmit = async (ev) => {
-    ev.preventDefault(); const f = new FormData(ev.target); const opt = ev.target.client_id.selectedOptions[0]; const c = CAL_CFG[st.kind] || CAL_CFG.other;
-    if (c.child === 'req' && !f.get('client_id')) return toast(L('اختر الطفل.', 'Choose the child.'), true);
-    if (!st.sel.size) return toast(L('اختر شخصًا واحدًا على الأقل.', 'Choose at least one person.'), true);
-    const guests = String(f.get('guests') || '').split(/[\s,;،]+/).map((g) => g.trim()).filter(Boolean);
-    const bad = guests.filter((g) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(g)); if (bad.length) return toast(L('بريد غير صحيح', 'Invalid email') + ': ' + bad.join(', '), true);
-    const row = { kind: st.kind, title: f.get('title') || null, client_id: c.child === 'no' ? null : f.get('client_id') || null, track: c.child === 'no' ? null : opt?.dataset.track || null, supervisor_id: c.child === 'no' ? null : opt?.dataset.sup || null,
-      room: (f.get('room') || '').trim() || null, staff_ids: [...st.sel], status: f.get('status'), cancel_reason: f.get('status') === 'cancelled' ? f.get('cancel_reason') || null : null,
-      note: f.get('note') || null, guests: c.guests && guests.length ? guests : null, start_at: new Date(`${f.get('day')}T${f.get('from')}`).toISOString(), end_at: new Date(`${f.get('day')}T${f.get('to')}`).toISOString() };
-    if (new Date(row.end_at) <= new Date(row.start_at)) return toast(L('وقت النهاية قبل البداية.', 'The end is before the start.'), true);
-    const q = a ? sb.from('appointment').update(row).eq('id', a.id).select(APPT_COLS).single() : sb.from('appointment').insert(row).select(APPT_COLS).single();
-    const { data: saved, error } = await q;
-    if (error) {
-      const m = String(error.message || '');
-      return toast(m.includes('STAFF_DOUBLE_BOOKED') ? L('أحد الأشخاص لديه موعد آخر في هذا الوقت.', 'Someone already has another appointment at this time.')
-        : m.includes('ROOM_DOUBLE_BOOKED') ? L('الغرفة محجوزة في هذا الوقت.', 'The room is booked at this time.')
-        : m.includes('CANCEL_REASON_REQUIRED') ? L('اختر سبب الإلغاء.', 'Choose a cancellation reason.')
-        : /row-level security|permission/i.test(m) ? L('يحجز المشرف لأطفاله فقط، وللاجتماعات التي هو فيها. لغير ذلك اطلب من مديرة البرامج أو القبول.', 'A supervisor books only for the children they supervise and meetings they attend. For anything else, ask the Program Director or Admissions.') : errMsg(error), true);
+  const autoRoom = () => { if (st.roomSet) return; st.room = st.kind === 'session' ? [...st.sel].map((id) => S.calRooms.usual[id]).find((r) => r && !roomBusy(r)) || '' : ''; };
+  const problems = () => {
+    const c = cfg(), k = kid(), m = mode(), bad = [], warn = []; const f = at(st.from), t = at(st.to); const cancelled = a && $('#bkS').value === 'cancelled';
+    if (c.topic && !a && !st.title.trim()) bad.push(L('اكتب موضوع الموعد.', 'Write the topic.'));
+    if (!legacy && m === 'visitor' && st.visitor.trim().length < 3) bad.push(L('اكتب اسم الطفل.', "Type the child's name."));
+    if (!legacy && m === 'student' && !k && !(a?.client_id && !cs0)) bad.push(L('اختر الطالب.', 'Choose the student.'));
+    if (!st.day || !st.from || !st.to || isNaN(f) || isNaN(t)) bad.push(L('حدد اليوم والوقت.', 'Set the day and time.')); else if (t <= f) bad.push(L('وقت النهاية قبل البداية.', 'The end is before the start.'));
+    if (!st.sel.size) bad.push(L('أضف شخصًا واحدًا على الأقل.', 'Add at least one person.'));
+    if (cancelled) { if (!$('#bkC').value) bad.push(L('اختر سبب الإلغاء.', 'Choose a cancellation reason.')); return { bad, warn }; }
+    if (['no_show', 'done'].includes(a?.status) && $('#bkS').value === a.status) return { bad, warn };
+    [...st.sel].forEach((id) => { const b = busyOf(id); if (b) bad.push(`${calT(person1(id))}: ${L('لديه موعد آخر', 'has another appointment')} ${span(b)}`); });
+    if (st.room) { const b = roomBusy(st.room); if (b) bad.push(`${L('الغرفة محجوزة', 'The room is booked')} ${span(b)}`); }
+    if (t > f) {
+      const wd = f.getDay(), mins = (x) => x.getHours() * 60 + x.getMinutes(), end = wd === 6 ? 840 : 1020;
+      if (wd === 5) warn.push(L('الجمعة عطلة المركز.', 'The centre is closed on Friday.'));
+      else if (mins(f) < 540 || mins(t) > end) warn.push(L(`خارج دوام المركز (9:00–${end / 60}:00).`, `Outside working hours (9:00–${end / 60}:00).`));
+      if (!a && f < now) warn.push(L('هذا الوقت مضى.', 'This time has passed.'));
     }
-    toast(L('حُفظ الموعد.', 'Appointment saved.'));
-    if (c.inv && f.get('invite') && row.status !== 'cancelled') return calInvite({ ...x, ...(saved || {}), ...row, id: saved?.id || x.id });
+    if (k) { const b = overlap().find((r) => r.client_id === k.client_id); if (b) warn.push(`${L('للطالب موعد آخر', 'The student has another appointment')} ${span(b)}`); }
+    if (k && st.kind === 'session' && !has('GM', 'PD') && k.supervisor?.id !== S.ctx.staff.id) {
+      const out = [...st.sel].filter((id) => !team().includes(id) && !(a?.staff_ids || []).includes(id));
+      if (out.length) warn.push(`${out.map((id) => calT(person1(id))).join('، ')}: ${L('خارج فريق الطالب، فينتظر الموعد موافقة مديرة البرامج.', "not in the student's team, so the booking waits for the Program Director.")}`);
+      else if (a && !has('OP') && (at(st.from) - s || at(st.to) - e || String([...st.sel].sort()) !== String([...(a.staff_ids || [])].sort()))) warn.push(L('تغيير الوقت أو المعالج ينتظر موافقة مشرف الطالب.', "A change of time or therapist waits for the student's supervisor."));
+    }
+    if (m === 'visitor' && st.visitor.trim()) { const n = calNorm(st.visitor); if (cases.some((x) => [x.name_ar, x.name_en].some((y) => y && calNorm(y) === n))) warn.push(L('هذا الاسم لطالب مسجل في المركز. لقاء أسرته يُحجز من «لقاء أسرة».', 'This is a registered student. Book the family under "Family meeting".')); }
+    const names = [m === 'visitor' ? st.visitor : '', k?.name_ar, k?.name_en].map(calNorm).filter((x) => x.length > 2); const text = calNorm(`${st.title} ${st.note}`);
+    if (names.some((x) => text.includes(x) || (x.split(' ').length > 1 && text.includes(x.split(' ').slice(0, 2).join(' '))))) bad.push(L('احذف اسم الطفل من العنوان أو الملاحظة، لأنهما يظهران في الدعوة.', "Remove the child's name from the title or note: they appear in the invitation."));
+    return { bad, warn };
+  };
+  let tried = false;
+  const msgs = () => {
+    const p = problems(); /* missing fields are listed only after a first try; clashes show at once */
+    const live = tried ? p.bad : p.bad.filter((x) => x.includes('<bdi>') || x === L('وقت النهاية قبل البداية.', 'The end is before the start.'));
+    $('#bkMsg').innerHTML = live.map((x) => `<p class="bad">${x}</p>`).join('') + p.warn.map((x) => `<p class="warn">${x}</p>`).join('');
+    return p;
+  };
+  const rooms = () => {
+    const known = S.calRooms.names.includes(st.room); if (st.room && !known) st.roomOther = true;
+    $('#bkR').innerHTML = `<option value="">${L('دون غرفة', 'No room')}</option>${S.calRooms.names.map((n) => `<option value="${esc(n)}" ${!st.roomOther && st.room === n ? 'selected' : ''}>${esc(n)}${roomBusy(n) ? ' — ' + T('محجوزة', 'booked') : ''}</option>`).join('')}<option value="__" ${st.roomOther ? 'selected' : ''}>${L('مكان آخر…', 'Another place…')}</option>`;
+    $('#bkRo').hidden = !st.roomOther; if (st.roomOther && $('#bkRo').value !== st.room) $('#bkRo').value = st.room;
+  };
+  const people = () => {
+    const c = cfg(), pool = calPeople(st.kind); const chip = (id, on) => { const y = person1(id); if (!y) return ''; const b = busyOf(id); return `<button type="button" class="${on ? 'on' : ''} ${b ? 'busy' : ''}" data-${on ? 'del' : 'add'}="${id}" ${on ? `aria-label="${esc(T('إزالة', 'Remove'))} ${calT(y)}"` : ''}>${on ? '' : '＋ '}${calT(y)}${b ? ` <span>${L('مشغول', 'busy')} ${span(b)}</span>` : ''}${on ? ' <i>×</i>' : ''}</button>`; };
+    $('#bkSel').innerHTML = [...st.sel].map((id) => chip(id, true)).join('');
+    const sug = (kid() ? team() : c.only || pool.length <= 4 ? pool.map((y) => y.id) : []).filter((id, i, z) => !st.sel.has(id) && z.indexOf(id) === i).slice(0, 5);
+    $('#bkSug').innerHTML = sug.length ? `${kid() ? `<span class="muted">${L('فريق الطالب', "Student's team")}</span>` : ''}${sug.map((id) => chip(id)).join('')}` : '';
+    F.querySelectorAll('[data-add]').forEach((b) => b.onclick = () => { add(b.dataset.add); autoRoom(); paint(); });
+    F.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => { st.sel.delete(b.dataset.del); st.auto.delete(b.dataset.del); autoRoom(); paint(); });
+    $('#bkAdd').hidden = !!c.only; $('#bkDept').hidden = !c.groups;
+  };
+  const child = () => {
+    const c = cfg(), m = mode(), k = kid(); $('#bkChild').hidden = m === 'no'; $('#bkWho').hidden = c.child !== 'either';
+    F.querySelectorAll('[data-who]').forEach((x) => x.classList.toggle('on', x.dataset.who === st.who));
+    $('#bkCl').textContent = m === 'visitor' ? T('اسم الطفل *', "Child's name *") : m === 'opt' ? T('الطالب (إن وُجد)', 'Student (if any)') : T('الطالب *', 'Student *');
+    $('#bkVis').hidden = m !== 'visitor'; $('#bkStu').hidden = !['student', 'opt'].includes(m); if ($('#bkStu').hidden) return;
+    if (k) {
+      $('#bkStu').innerHTML = `<div class="bk-chips"><button type="button" class="on" id="bkKx"><bdi>${esc(cname(k, true))}</bdi>${k.track === 'inclusion' ? ' · ' + L('دمج', 'Inclusion') : ''} <i>×</i></button></div>`;
+      $('#bkKx').onclick = () => { st.child = ''; autos(); autoRoom(); paint(); F.querySelector('#bkStu input')?.focus(); };
+    } else if (!$('#bkStu .bk-q')) {
+      const box = $('#bkStu'); box.innerHTML = '<div class="bk-find"></div>';
+      calFind(box.firstChild, T('اكتب اسم الطالب أو رقمه', "Type the student's name or number"), (q) => cases.filter((x) => calNorm(`${x.name_ar || ''} ${x.name_en || ''} ${x.client_no}`).includes(q))
+        .map((x) => ({ id: calKey(x), label: `<bdi>${esc(T(x.name_ar || '', x.name_en || x.name_ar || '') || x.client_no)}</bdi>`, sub: `<bdi>${esc(x.client_no)}</bdi>${x.track === 'inclusion' ? ' · ' + L('دمج', 'Inclusion') : ''}` })),
+      (id) => { st.child = id; autos(); autoRoom(); paint(); });
+    }
+  };
+  const paint = () => {
+    const c = cfg(); F.querySelectorAll('.calkinds button').forEach((b) => b.classList.toggle('on', b.dataset.kind === st.kind));
+    $('#bkHint').textContent = T(...c.hint); $('#bkTopic').hidden = !c.topic; $('#bkTw').hidden = !!c.topic; F.querySelector('.bk-more summary').textContent = c.topic ? T('ملاحظة', 'Note') : T('عنوان أو ملاحظة', 'Title or note');
+    [['#bkD', st.day], ['#bkF', st.from], ['#bkT', st.to], ['#bkTi', st.title], ['#bkTi2', st.title], ['#bkVn', st.visitor], ['#bkPh', st.phone], ['#bkG', st.guests], ['#bkN', st.note]].forEach(([q, x]) => { const el = $(q); if (el && el.value !== x) el.value = x; });
+    F.querySelectorAll('[data-dur]').forEach((b) => b.classList.toggle('on', st.from && st.to && calMin(st.from, st.to) === +b.dataset.dur));
+    $('#fInv').hidden = !c.inv; $('#bkI').checked = st.invite; $('#gWrap').hidden = !c.guests || !st.invite; if (a) $('#cr').hidden = $('#bkS').value !== 'cancelled';
+    child(); people(); rooms(); msgs();
+  };
+  const load = async () => {
+    if (!st.day || busyDay === st.day) return; const want = st.day; busyDay = want; rows = [];
+    const f = new Date(want + 'T00:00'); const got = await calFetch(f, dAdd(f, 1)).catch(() => []);
+    if (st.day !== want || !F.isConnected) return; rows = got; autoRoom(); paint();
+  };
+  const bind = (q, k, f) => { const el = $(q); if (el) el.oninput = () => { st[k] = el.value; if (f) f(); else msgs(); }; };
+  F.querySelectorAll('.calkinds button').forEach((b) => b.onclick = () => { st.kind = b.dataset.kind; tried = false; if (!st.durSet) st.to = calHM(st.from, cfg().dur); autos(); autoRoom(); paint(); });
+  F.querySelectorAll('[data-who]').forEach((b) => b.onclick = () => { st.who = b.dataset.who; autos(); autoRoom(); paint(); });
+  F.querySelectorAll('[data-dur]').forEach((b) => b.onclick = () => { if (!st.from) return; st.durSet = true; st.to = calHM(st.from, +b.dataset.dur); autoRoom(); paint(); });
+  $('#bkD').onchange = (ev) => { st.day = ev.target.value; load(); paint(); };
+  /* moving the start keeps the length */
+  $('#bkF').onchange = (ev) => { const len = st.from && st.to ? calMin(st.from, st.to) : 0; st.from = ev.target.value; if (st.from) st.to = calHM(st.from, len > 0 ? len : cfg().dur); autoRoom(); paint(); };
+  $('#bkT').onchange = (ev) => { st.to = ev.target.value; st.durSet = true; autoRoom(); paint(); };
+  bind('#bkVn', 'visitor'); bind('#bkPh', 'phone'); bind('#bkTi', 'title'); bind('#bkTi2', 'title'); bind('#bkN', 'note'); bind('#bkG', 'guests');
+  bind('#bkRo', 'room', () => { st.roomSet = true; msgs(); });
+  $('#bkR').onchange = (ev) => { st.roomSet = true; st.roomOther = ev.target.value === '__'; st.room = st.roomOther ? '' : ev.target.value; paint(); if (st.roomOther) $('#bkRo').focus(); };
+  $('#bkI').onchange = (ev) => { st.invite = ev.target.checked; paint(); };
+  if (a) { $('#bkS').onchange = paint; $('#bkC').onchange = () => msgs(); }
+  const depts = [...new Set(calLive().map((y) => y.dept_code).filter(Boolean))];
+  $('#bkDept').innerHTML = `<option value="">${L('أضف قسمًا كاملًا…', 'Add a whole department…')}</option>${depts.map((d) => `<option value="${esc(d)}">${deptName(d)}</option>`).join('')}`;
+  $('#bkDept').onchange = (ev) => { calLive().filter((y) => y.dept_code === ev.target.value).forEach((y) => add(y.id)); ev.target.value = ''; paint(); };
+  calFind($('#bkAdd'), T('أضف شخصًا: اكتب اسمه', 'Add a person: type a name'), (q) => { const pool = calPeople(st.kind); const ok = (y) => !st.sel.has(y.id) && calNorm(`${y.full_name_ar} ${y.full_name_en || ''}`).includes(q);
+    return [...pool.filter(ok), ...(q ? calLive().filter((y) => !pool.includes(y) && ok(y)) : [])].map((y) => { const b = busyOf(y.id); return { id: y.id, label: calT(y), sub: b ? `<em>${L('مشغول', 'busy')} ${span(b)}</em>` : roleName(y.role_code) }; }); },
+  (id) => { add(id); const q = $('#bkAdd input'); q.value = ''; q.blur(); autoRoom(); paint(); });
+  if ($('#pPool')) $('#pPool').onclick = () => calPoolEdit(st.kind, () => calEdit(a, day, time, person, st));
+  if (!a && !draft) autos();
+  paint(); load();
+
+  F.onsubmit = async (ev) => {
+    ev.preventDefault(); tried = true; const c = cfg(), k = kid(), m = mode(); const p = msgs();
+    if (p.bad.length) { $('#bkMsg').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+    const guests = c.guests ? st.guests.split(/[\s,;،]+/).map((g) => g.trim()).filter(Boolean) : [];
+    const wrong = guests.filter((g) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(g)); if (wrong.length) return toast(L('بريد غير صحيح', 'Invalid email') + ': ' + esc(wrong.join(', ')), true);
+    const status = a ? $('#bkS').value : 'booked';
+    const row = { kind: st.kind, title: st.title.trim() || null, room: st.room.trim() || null, staff_ids: [...st.sel], status, cancel_reason: status === 'cancelled' ? $('#bkC').value || null : null, note: st.note.trim() || null,
+      guests: guests.length ? guests : null, start_at: at(st.from).toISOString(), end_at: at(st.to).toISOString(), visitor_name: m === 'visitor' ? st.visitor.trim().replace(/\s+/g, ' ') || null : null };
+    /* keep the child of an appointment whose child is not in this person's list */
+    if (!(a?.client_id && !cs0 && !k && m !== 'visitor' && m !== 'no')) Object.assign(row, { client_id: k ? k.client_id : null, track: k ? k.track : null, supervisor_id: k ? k.supervisor?.id || null : null });
+    const go = $('#bkGo'); go.disabled = true;
+    const { data: saved, error } = await (a ? sb.from('appointment').update(row).eq('id', a.id) : sb.from('appointment').insert(row)).select(APPT_COLS).single();
+    if (error) {
+      go.disabled = false; busyDay = null; load(); const x = String(error.message || '');
+      return toast(x.includes('STAFF_DOUBLE_BOOKED') ? L('أحد الأشخاص لديه موعد آخر في هذا الوقت.', 'Someone already has another appointment at this time.')
+        : x.includes('ROOM_DOUBLE_BOOKED') ? L('الغرفة محجوزة في هذا الوقت.', 'The room is booked at this time.')
+        : x.includes('CANCEL_REASON_REQUIRED') ? L('اختر سبب الإلغاء.', 'Choose a cancellation reason.')
+        : /row-level security|permission/i.test(x) ? L('يحجز المشرف لأطفاله فقط، وللاجتماعات التي هو فيها. لغير ذلك اطلب من مديرة البرامج أو القبول.', 'A supervisor books only for the children they supervise and meetings they attend. For anything else, ask the Program Director or Admissions.') : errMsg(error), true);
+    }
+    if (office && row.visitor_name && ['consultation', 'assessment'].includes(st.kind) && (a || st.phone.trim())) {
+      const r = await sb.from('crm_contact').update({ phone: st.phone.trim() || null }).eq('source_ref', `appt:${saved.id}`);
+      if (r.error) toast(L('حُفظ الموعد، لكن لم يُحفظ الهاتف.', 'The appointment was saved, but the phone was not.'), true);
+    }
+    S.calRooms = null;
+    toast(saved.change_status === 'pending' ? (saved.change_needs === 'supervisor' ? L('حُفظ، وهو بانتظار موافقة مشرف الطالب.', "Saved. It waits for the student's supervisor.") : L('حُفظ، وهو بانتظار موافقة مديرة البرامج.', 'Saved. It waits for the Program Director.')) : a ? L('حُفظ التغيير.', 'Changes saved.') : L('حُجز الموعد.', 'Booked.'));
+    if (c.inv && st.invite && status !== 'cancelled') return calInvite({ ...(a || {}), ...saved, guests: row.guests });
     closeModal(); route();
   };
 }
-function calInvite(ap) {
+async function calInvite(ap) {
+  await calMails(ap.staff_ids).catch(() => { S.calMail ||= {}; });
   const k = CAL_KINDS[ap.kind] || CAL_KINDS.other; const s = new Date(ap.start_at), e = new Date(ap.end_at);
   const ppl = (ap.staff_ids || []).map((id) => (S.staff || []).find((y) => y.id === id)).filter(Boolean);
   const to = [...new Set([...ppl.map((y) => S.calMail[y.id]).filter(Boolean), ...(ap.guests || [])])];
@@ -403,10 +537,10 @@ function calInvite(ap) {
 }
 async function calPoolEdit(kind, back) {
   const live = (S.staff || []).filter((y) => y.status !== 'left');
-  const cur = new Set(calPeople(kind, false).map((y) => y.id));
+  const cur = new Set(calPeople(kind).map((y) => y.id));
   const k = CAL_KINDS[kind] || CAL_KINDS.other;
   modal(`<h2>${L('من يظهر عند حجز', 'Who appears when booking')}: ${esc(T(k[0], k[1]))}</h2>
-    <p class="muted">${kind === 'consultation' ? L('في الاستشارات تظهر مديرة البرامج دائمًا، ومن تضيفه هنا فقط.', 'For consultations the Program Director always appears, plus only the people added here.') : L('هذه قائمة المقترحين؛ يمكن لمن يحجز إظهار كل الموظفين عند الحاجة.', 'These are the suggested people; the booker can still show all staff when needed.')}</p>
+    <p class="muted">${kind === 'consultation' ? L('في الاستشارات تظهر مديرة البرامج دائمًا، ومن تضيفه هنا فقط.', 'For consultations the Program Director always appears, plus only the people added here.') : L('هؤلاء يظهرون أولًا؛ ويمكن لمن يحجز إضافة أي موظف بكتابة اسمه.', 'These people come first; the booker can still add anyone by typing a name.')}</p>
     <input type="search" id="plQ" placeholder="${esc(T('بحث', 'Search'))}" style="margin-bottom:8px"><div class="choice" id="plL" style="max-height:320px;overflow:auto">${live.map((y) => `<label class="${cur.has(y.id) ? 'on' : ''}" data-n="${esc((y.full_name_ar + ' ' + (y.full_name_en || '')).toLowerCase())}"><input type="checkbox" value="${y.id}" ${cur.has(y.id) ? 'checked' : ''}> ${calT(y)}</label>`).join('')}</div>
     <div class="row" style="margin-top:12px"><button class="btn primary" id="plS">${LI('حفظ القائمة', 'Save list')}</button><button class="btn" id="plB">${LI('رجوع', 'Back')}</button></div>`);
   wireChoices($('#plL'));

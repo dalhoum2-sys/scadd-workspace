@@ -147,7 +147,7 @@ async function viewStudent(v, id) {
     },
     files: () => (files.length ? `<div class="tbl"><table><tr><th>${L('الملف', 'File')}</th><th>${L('النوع', 'Kind')}</th><th>${L('التاريخ', 'Date')}</th><th>${L('يراه الأهل', 'Family sees')}</th></tr>${files.map((f) => `<tr><td><a href="#" data-f="${f.id}">${esc(f.title)}</a></td><td>${LI(...(FILE_KIND[f.kind] || FILE_KIND.other))}</td><td>${fmtDate(f.doc_date || f.created_at)}</td><td>${f.family_visible ? LI('نعم', 'Yes') : LI('لا', 'No')}</td></tr>`).join('')}</table></div>` : empty('لا ملفات بعد.', 'No files yet.'))
       + (stuOffice() ? `<div class="row" style="margin-top:8px"><button class="btn small primary" id="fup">${LI('رفع ملف', 'Upload a file')}</button></div>` : ''),
-    family: () => gu.length ? `<div class="tbl"><table><tr><th>${L('الصلة', 'Relation')}</th><th>${L('الاسم', 'Name')}</th><th>${L('الهاتف', 'Phone')}</th><th>${L('البريد', 'Email')}</th><th>${L('بوابة الأهل', 'Parent portal')}</th></tr>${gu.map((g) => `<tr><td>${g.relation ? LI(...REL[g.relation]) : '—'}${g.is_primary ? ` <span class="badge b-approved">${LI('أساسي', 'Main')}</span>` : ''}</td><td>${esc(g.name || '')}</td><td class="ltr">${esc([g.phone, g.phone2].filter(Boolean).join(' · '))}</td><td class="ltr">${esc(g.email || '')}</td><td>${g.portal_user_id ? LI('مفعلة', 'Active') : LI('لاحقًا', 'Later')}</td></tr>`).join('')}</table></div>`
+    family: () => gu.length ? `<div class="tbl"><table><tr><th>${L('الصلة', 'Relation')}</th><th>${L('الاسم', 'Name')}</th><th>${L('الهاتف', 'Phone')}</th><th>${L('البريد', 'Email')}</th><th>${L('بوابة الأهل', 'Parent portal')}</th><th></th></tr>${gu.map((g) => `<tr><td>${g.relation ? LI(...REL[g.relation]) : '—'}${g.is_primary ? ` <span class="badge b-approved">${LI('أساسي', 'Main')}</span>` : ''}</td><td>${esc(g.name || '')}</td><td class="ltr">${esc([g.phone, g.phone2].filter(Boolean).join(' · '))}</td><td class="ltr">${esc(g.email || '')}</td><td>${g.portal_user_id ? LI('مفعلة', 'Active') : LI('لاحقًا', 'Later')}</td><td><button type="button" class="btn small" data-gu="${g.id}">${LI('تعديل', 'Edit')}</button></td></tr>`).join('')}</table></div>`
       : empty('لا بيانات للأسرة بعد. لم تكن في النظام القديم.', 'No family details yet. The old system did not hold them.'),
     history: () => hist.length ? `<div class="note">${L('من الجدولة القديمة: «مُعلَّمة منجزة» هي علامة الجدولة فقط، وليست حضورًا معتمدًا ولا أساسًا للرسوم.', 'From the old scheduler: "marked done" is only the scheduler\'s mark, not confirmed attendance and not a basis for fees.')}</div>
       <div class="tbl"><table><tr><th>${L('الشهر', 'Month')}</th><th>${L('الخدمة', 'Service')}</th><th>${L('محجوزة', 'Booked')}</th><th>${L('مُعلَّمة منجزة', 'Marked done')}</th><th>${L('غياب الطفل', 'Child absent')}</th><th>${L('غياب الموظف', 'Staff absent')}</th><th>${L('غير مُعلَّمة', 'Not marked')}</th></tr>
@@ -163,17 +163,62 @@ async function viewStudent(v, id) {
       + `<h4>${L('المتابعات', 'Review items')}</h4><div id="crv"></div><div class="row" style="margin-top:8px"><a class="btn small" href="#/adm/c/${c.id}">${LI('السجل الإداري الكامل', 'Full admin record')}</a></div>`,
   };
   const secs = STU_SECTIONS.filter((s) => (!s.fees || stuFees()) && (!s.office || stuOffice()) && !(has('FM') && !stuOffice() && !['basic', 'progs', 'fees'].includes(s.k)));
-  v.innerHTML = `<div class="page-head"><div><h1>${esc(name)}</h1><div class="sub ltr" style="text-align:start">${esc(c.client_no)}</div></div>
-    ${stuOffice() ? `<button class="btn" id="pe">${LI('تعديل البيانات', 'Edit details')}</button>` : ''}</div>
-    <div class="row" style="margin-bottom:12px;flex-wrap:wrap">${secs.map((s) => `<a class="btn small" href="#" data-go="${s.k}">${LI(s.ar, s.en)}</a>`).join('')}</div>
-    ${secs.map((s) => `<div class="card" id="sec-${s.k}" style="margin-bottom:12px"><h3 style="margin-top:0">${L(s.ar, s.en)}</h3>${body[s.k]()}</div>`).join('')}`;
-  v.querySelectorAll('[data-go]').forEach((b) => b.onclick = (e) => { e.preventDefault(); $('#sec-' + b.dataset.go).scrollIntoView({ behavior: 'smooth' }); });
-  if ($('#crv')) { $('#crv').innerHTML = admReviewTable(rv, { clients: [c] }, false); admWireReviews($('#crv'), rv); }
-  v.querySelectorAll('[data-f]').forEach((a) => a.onclick = async (e) => { e.preventDefault(); const f = files.find((x) => x.id === a.dataset.f);
-    if (f.url) return window.open(f.url, '_blank', 'noopener');
-    const { data, error } = await sb.storage.from('client-files').createSignedUrl(f.path, 300); if (error) return toast(errMsg(error), true); window.open(data.signedUrl, '_blank', 'noopener'); });
-  if ($('#fup')) $('#fup').onclick = () => stuUpload(c);
-  if ($('#pe')) $('#pe').onclick = () => stuEdit(c, n, p);
+  /* v0.38: one small box per section with what matters most; a box opens to its full content, and editing happens inside it (GM 27 Dec). */
+  const line = (t, cls) => (t ? `<p class="${cls || ''}">${t}</p>` : ''); const gap = (t) => line(t, 'gap');
+  const uniq = (z) => [...new Set(z.filter(Boolean))]; const joined = (z) => esc(z.slice(0, 3).join('، ')) + (z.length > 3 ? ` ${L(`و${z.length - 3} غيرهم`, `and ${z.length - 3} more`)}` : '');
+  const live = en.filter((e) => !['ended', 'cancelled'].includes(e.state)); const coming = ap.filter((a) => ['booked', 'confirmed'].includes(a.status) && new Date(a.end_at) > new Date());
+  const lack = [[p.birth_date, 'تاريخ الميلاد', 'birth date'], [p.gender, 'الجنس', 'gender'], [p.school, 'المدرسة', 'school'], [p.diagnosis, 'التشخيص', 'diagnosis']].filter((x) => !x[0]).map((x) => T(x[1], x[2]));
+  const g0 = gu[0]; const openRv = rv.filter((x) => !['closed', 'done', 'resolved'].includes(x.status));
+  const brief = {
+    basic: () => line(`${bdg(CL_ST, clEff(c))}${p.birth_date ? ` <span class="ltr">${fmtDate(p.birth_date)}</span>` : ''}`) + line(esc([p.school, p.grade].filter(Boolean).join(' · '))) + (lack.length && stuOffice() ? gap(`${L('ينقص', 'Missing')}: ${esc(lack.join('، '))}`) : ''),
+    progs: () => (live.length ? line(`<b>${esc(uniq(live.map(stuProg)).join('، '))}</b>`) : gap(L('لا برنامج مسجل', 'No programme recorded'))) + (plan.length ? line(L(`جلسات الأسبوع حسب الخطة: ${plan.reduce((a, x) => a + (+x.weekly_sessions || 0), 0)}`, `${plan.reduce((a, x) => a + (+x.weekly_sessions || 0), 0)} planned sessions a week`)) : ''),
+    team: () => { const sp = uniq(ct.filter((t) => t.role === 'supervisor').map((t) => sname(t.staff_id))), th = uniq(ct.filter((t) => t.role !== 'supervisor').map((t) => sname(t.staff_id)));
+      return (sp.length ? line(`${L('المشرف', 'Supervisor')}: <b>${esc(sp.join('، '))}</b>`) : gap(L('لا مشرف بعد', 'No supervisor yet'))) + (th.length ? line(`${L('المعالجون', 'Therapists')}: ${joined(th)}`) : ''); },
+    week: () => coming.length ? line(`${L('القادم', 'Next')}: <b>${new Date(coming[0].start_at).toLocaleDateString(LOC(), { weekday: 'long', day: 'numeric', month: 'long' })} · <bdi>${hm(new Date(coming[0].start_at))}</bdi></b>`) + line(L(`المواعيد في أسبوعين: ${coming.length}`, `Appointments in two weeks: ${coming.length}`)) : gap(L('لا مواعيد محجوزة', 'Nothing booked')),
+    files: () => files.length ? line(`<b>${L(`عدد الملفات: ${files.length}`, `${files.length} files`)}</b>`) + line(`${L('الأحدث', 'Latest')}: ${esc(files[0].title)}`) : line(L('لا ملفات بعد', 'No files yet'), 'muted'),
+    family: () => g0 ? line(`<b>${esc(g0.name || '')}</b>${g0.relation ? ` · ${L(...REL[g0.relation])}` : ''}`) + (g0.phone ? line(`<a class="ltr" href="tel:${esc(g0.phone.replace(/[^\d+]/g, ''))}">${esc(g0.phone)}</a>`) : gap(L('لا رقم هاتف', 'No phone number'))) : gap(L('لا بيانات للأسرة', 'No family details')),
+    history: () => hist.length ? line(`${L('آخر شهر مسجل', 'Last recorded month')}: <b class="ltr">${String(hist[0].month).slice(0, 7)}</b>`) : line(L('لا سجل سابق', 'No past record'), 'muted'),
+    fees: () => { const x = ch.find((q) => !q.cancelled); return x ? line(`<b class="ltr">${jd(x.net)}</b> · <span class="ltr">${String(x.service_month).slice(0, 7)}</span>`) : arc.length ? line(`<b class="ltr">${jd(arc[0].amount)}</b> · <span class="ltr">${String(arc[0].service_month).slice(0, 7)}</span>`) : line(L('لا رسوم مسجلة', 'No fees recorded'), 'muted'); },
+    admin: () => (c.file_check === 'incomplete' ? gap(L('الملف ناقص', 'File incomplete')) : line(L('الملف مكتمل أساسيًا', 'File basically complete'))) + (openRv.length ? line(L(`متابعات مفتوحة: ${openRv.length}`, `Open review items: ${openRv.length}`)) : ''),
+  };
+  const act = { basic: ['تعديل', 'Edit'], family: ['إضافة', 'Add'], files: ['رفع ملف', 'Upload'] };
+  v.innerHTML = `<div class="page-head"><div><h1>${esc(name)}</h1><div class="muted ltr" style="text-align:start"><bdi>${esc(c.client_no)}</bdi></div></div></div>
+    <div class="bx-grid">${secs.map((s) => `<section class="card bx" id="sec-${s.k}"><header><button type="button" class="bx-h" data-open="${s.k}" aria-expanded="false"><h3>${L(s.ar, s.en)}</h3></button>
+      ${act[s.k] && stuOffice() ? `<button type="button" class="btn small" data-edit="${s.k}">${LI(...act[s.k])}</button>` : ''}</header><div class="bx-s" data-open="${s.k}">${brief[s.k]()}</div><div class="bx-b" hidden></div></section>`).join('')}</div>`;
+  const wire = (box) => {
+    if (box.querySelector('#crv')) { $('#crv').innerHTML = admReviewTable(rv, { clients: [c] }, false); admWireReviews($('#crv'), rv); }
+    box.querySelectorAll('[data-f]').forEach((a) => a.onclick = async (e) => { e.preventDefault(); const f = files.find((x) => x.id === a.dataset.f);
+      if (f.url) return window.open(f.url, '_blank', 'noopener');
+      const { data, error } = await sb.storage.from('client-files').createSignedUrl(f.path, 300); if (error) return toast(errMsg(error), true); window.open(data.signedUrl, '_blank', 'noopener'); });
+    if (box.querySelector('#fup')) $('#fup').onclick = () => stuUpload(c);
+    box.querySelectorAll('[data-gu]').forEach((b) => b.onclick = () => edit('family', gu.find((x) => x.id === b.dataset.gu)));
+  };
+  /* one box is open at a time, so the page stays short */
+  const show = (k, fill) => {
+    v.querySelectorAll('.bx').forEach((s) => { const on = s.id === 'sec-' + k; s.classList.toggle('open', on); const b = s.querySelector('.bx-b'); b.hidden = !on; if (!on) b.innerHTML = ''; s.querySelector('.bx-s').hidden = on; s.querySelector('.bx-h').setAttribute('aria-expanded', on); });
+    if (!k) return; const s = $('#sec-' + k), b = s.querySelector('.bx-b'); if (fill) fill(b); else { b.innerHTML = body[k](); wire(b); } s.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+  const edit = (k, x) => (k === 'files' ? stuUpload(c) : show(k, (b) => (k === 'basic' ? stuEdit(b, c, n, p, () => show(null)) : stuGuardian(b, c, x, gu, () => show('family')))));
+  v.querySelectorAll('[data-open]').forEach((b) => b.onclick = (e) => { if (e.target.closest('a')) return; const k = b.dataset.open; show($('#sec-' + k).classList.contains('open') ? null : k); });
+  v.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => edit(b.dataset.edit));
+}
+
+const stuFormBtns = () => `<div class="row" style="margin-top:10px"><button class="btn primary">${LI('حفظ', 'Save')}</button><button type="button" class="btn" data-x>${LI('إلغاء', 'Cancel')}</button></div>`;
+/* Parent or guardian: GM, PD and AD (policy cg_rw). One main contact per child. */
+function stuGuardian(box, c, g, all, back) {
+  const x = g || { is_primary: !all.length };
+  box.innerHTML = `<form class="form"><div class="grid g3">
+    <div class="field"><label class="lbl">${L('الصلة', 'Relation')}</label><select name="relation">${Object.entries(REL).map(([k, t]) => `<option value="${k}" ${x.relation === k ? 'selected' : ''}>${L(...t)}</option>`).join('')}</select></div>
+    <div class="field"><label class="lbl">${L('الاسم', 'Name')} *</label><input type="text" name="name" required value="${esc(x.name || '')}"></div>
+    <div class="field"><label class="lbl">${L('الهاتف', 'Phone')}</label><input type="tel" name="phone" class="ltr" value="${esc(x.phone || '')}"></div>
+    <div class="field"><label class="lbl">${L('هاتف آخر', 'Second phone')}</label><input type="tel" name="phone2" class="ltr" value="${esc(x.phone2 || '')}"></div>
+    <div class="field"><label class="lbl">${L('البريد', 'Email')}</label><input type="email" name="email" class="ltr" value="${esc(x.email || '')}"></div></div>
+    <label class="chk"><input type="checkbox" id="gmain" ${x.is_primary ? 'checked' : ''}> ${L('جهة التواصل الأساسية', 'Main contact')}</label>${stuFormBtns()}</form>`;
+  box.querySelector('[data-x]').onclick = back;
+  box.querySelector('form').onsubmit = async (ev) => { ev.preventDefault(); const row = { ...formRow(ev.target), is_primary: $('#gmain').checked };
+    const q = await (g ? sb.from('client_guardian').update(row).eq('id', g.id) : sb.from('client_guardian').insert({ ...row, client_id: c.id })).select('id').single(); if (q.error) return toast(errMsg(q.error), true);
+    if (row.is_primary) { const o = await sb.from('client_guardian').update({ is_primary: false }).eq('client_id', c.id).eq('is_primary', true).neq('id', q.data.id); if (o.error) return toast(errMsg(o.error), true); }
+    toast(L('تم الحفظ', 'Saved')); route(); };
 }
 
 function stuUpload(c) {
@@ -192,8 +237,8 @@ function stuUpload(c) {
     saveRow('client_file', { client_id: c.id, title: fd.get('title'), kind: fd.get('kind'), doc_date: fd.get('doc_date') || null, path, family_visible: !!fd.get('family_visible') }); };
 }
 
-function stuEdit(c, n, p) {
-  modal(`<h2>${L('بيانات الطالب', 'Student details')} <span class="badge ltr">${esc(c.client_no)}</span></h2><form id="pf" class="form"><div class="grid g2">
+function stuEdit(box, c, n, p, back) {
+  box.innerHTML = `<form id="pf" class="form"><div class="grid g3">
     <div class="field"><label class="lbl">${L('الاسم بالعربية', 'Name in Arabic')}</label><input type="text" name="name_ar" value="${esc(n.name_ar || '')}"></div>
     <div class="field"><label class="lbl">${L('الاسم بالإنجليزية', 'Name in English')}</label><input type="text" name="name_en" class="ltr" value="${esc(n.name_en || '')}"></div>
     <div class="field"><label class="lbl">${L('تاريخ الميلاد', 'Birth date')}</label><input type="date" name="birth_date" value="${p.birth_date || ''}"></div>
@@ -202,12 +247,13 @@ function stuEdit(c, n, p) {
     <div class="field"><label class="lbl">${L('الصف', 'Grade')}</label><input type="text" name="grade" value="${esc(p.grade || '')}"></div>
     <div class="field"><label class="lbl">${L('التشخيص', 'Diagnosis')}</label><input type="text" name="diagnosis" value="${esc(p.diagnosis || '')}"></div>
     <div class="field"><label class="lbl">${L('تاريخ الالتحاق', 'Joined')}</label><input type="date" name="joined_on" value="${p.joined_on || ''}"></div></div>
-    <div class="field"><label class="lbl">${L('ملاحظات', 'Notes')}</label><input type="text" name="notes" value="${esc(p.notes || '')}"></div>${saveBtns()}</form>`);
+    <div class="field"><label class="lbl">${L('ملاحظات', 'Notes')}</label><input type="text" name="notes" value="${esc(p.notes || '')}"></div>${stuFormBtns()}</form>`;
+  box.querySelector('[data-x]').onclick = back;
   $('#pf').onsubmit = async (ev) => { ev.preventDefault(); const f = formRow(ev.target);
     const idr = { client_id: c.id, name_ar: f.name_ar, name_en: f.name_en }; delete f.name_ar; delete f.name_en;
     const a = await sb.from('client_identity').upsert(idr); if (a.error) return toast(errMsg(a.error), true);
     const b = await sb.from('client_profile').upsert({ client_id: c.id, ...f, updated_at: new Date().toISOString() }); if (b.error) return toast(errMsg(b.error), true);
-    closeModal(); toast(L('تم الحفظ', 'Saved')); route(); };
+    toast(L('تم الحفظ', 'Saved')); route(); };
 }
 
 /* Archive: everyone who is not a registered student. Kept in a CRM-ready shape (crm_contact) for the CRM to take over later. */
@@ -237,7 +283,7 @@ async function viewArchive(v) {
       $('#arb').querySelectorAll('[data-s]').forEach((r) => r.onclick = () => (location.hash = `#/adm/s/${r.dataset.s}`)); }
     else { const rows = crm.filter((x) => m(`${x.child_name || ''} ${x.guardian_name || ''} ${x.phone || ''} ${x.notes || ''}`));
       $('#arb').innerHTML = rows.length ? `<div class="tbl"><table><tr><th>${L('النوع', 'Kind')}</th><th>${L('الطفل', 'Child')}</th><th>${L('ولي الأمر', 'Guardian')}</th><th>${L('الهاتف', 'Phone')}</th><th>${L('آخر تواصل', 'Last contact')}</th><th>${L('النتيجة', 'Outcome')}</th></tr>
-        ${rows.map((x) => `<tr><td>${esc(x.kind)}</td><td>${esc(x.child_name || '')}</td><td>${esc(x.guardian_name || '')}</td><td class="ltr">${esc(x.phone || '')}</td><td>${fmtDate(x.last_contact || x.first_contact)}</td><td>${esc(x.outcome || '')}</td></tr>`).join('')}</table></div>`
+        ${rows.map((x) => `<tr><td>${L(...({ consultation: ['استشارة', 'Consultation'], assessment: ['تقييم', 'Assessment'], enquiry: ['استفسار', 'Enquiry'], waitlist: ['قائمة انتظار', 'Waiting list'], former: ['طالب سابق', 'Former student'] }[x.kind] || [x.kind, x.kind]))}</td><td>${esc(x.child_name || '')}</td><td>${esc(x.guardian_name || '')}</td><td class="ltr">${esc(x.phone || '')}</td><td>${fmtDate(x.last_contact || x.first_contact)}</td><td>${esc(x.outcome || '')}</td></tr>`).join('')}</table></div>`
         : `<div class="empty">${L('لا جهات اتصال محفوظة بعد. النظام القديم لا يحفظ بيانات الاستشارات بأسماء وأرقام.', 'No contacts saved yet. The old system did not keep consultation contacts.')}</div>`; }
   };
   $('#aq2').oninput = draw; draw();
