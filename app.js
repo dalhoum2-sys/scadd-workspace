@@ -81,13 +81,14 @@ const ERRORS = {
   NOT_ALLOWED: ['غير مسموح', 'Not allowed'], GM_ONLY: ['للمدير العام فقط', 'GM only'],
   CANNOT_VERIFY_SELF: ['لا يمكنك التحقق من بندك بنفسك', 'You cannot verify your own item'],
   NO_STAFF_PROFILE: ['حسابك غير مربوط بملف موظف', 'Your login is not linked to a staff profile'],
-  OBS_SELF: ['لا يمكنك تقييم نفسك', 'You cannot observe yourself'],
-  OBS_INCOMPLETE: ['أكمل الطفل والوقت والقائمتين', 'Complete the child, the times and both lists'],
-  OBS_TIME: ['راجع التاريخ والوقت: النهاية بعد البداية، والتاريخ ليس في المستقبل', 'Check the date and times: the end comes after the start, and the date is not in the future'],
-  OBS_NOTHING_SCORED: ['ضع ✓ أو ✗ على بند واحد على الأقل في كل جانب', 'Mark at least one item ✓ or ✗ on each side'],
-  OBS_EVIDENCE: ['اكتب ما شاهدته في كل بند عليه ✗', 'Write what you saw for each ✗'],
-  OBS_IOA: ['راجع عدد المحاولات: المتفق عليها لا تزيد على المسجلة، ويُكتب الرقمان معًا', 'Check the trial numbers: agreed cannot be more than recorded, and both are needed'],
-  OBS_FOLLOWUP: ['نتيجة أحد الجانبين أقل من 90%: اختر موعد ملاحظة خلال 14 يومًا', 'One side scored under 90%: choose a next observation within 14 days'],
+  OBS_SELF: ['لا يمكنك ملاحظة جلستك أنت', 'You cannot observe your own session'],
+  OBS_SESSION: ['هذه الجلسة غير متاحة للملاحظة', 'This session cannot be observed'],
+  OBS_DONE: ['سجّلت ملاحظة لهذه الجلسة من قبل', 'You already sent an observation of this session'],
+  OBS_TIME: ['وقت الملاحظة لا يطابق يوم الجلسة', 'The observation time does not match the session day'],
+  OBS_INCOMPLETE: ['الملاحظة غير مكتملة', 'The observation is not complete'],
+  OBS_EMPTY: ['سجّل ما شاهدته من أداء المعالج مرة واحدة على الأقل', 'Record what you saw the therapist do at least once'],
+  OBS_REASON: ['اختر سببًا لكل مهارة عليها ✗', 'Choose a reason for each skill marked ✗'],
+  OBS_FOLLOWUP: ['النتيجة أقل من 90%: اختر موعد ملاحظة خلال 14 يومًا', 'A result is under 90%: choose the next observation within 14 days'],
 };
 function errMsg(e) {
   const m = (e && (e.message || e.error || e)) + '';
@@ -254,7 +255,7 @@ function places() {
   if (has('GM', 'FM')) P.push({ k: 'money', ic: '◈', cl: 'amber', ar: 'المال', en: 'Money', pages: [['pay', 'الرواتب', 'Payroll'], ['inc', 'الرسوم', 'Fees'], ['inc/bank', 'البنك', 'Bank']] });
   P.push({ k: 'requests', ic: '✉', cl: 'blue', ar: 'الطلبات', en: 'Requests', count: c.inbox,
     pages: [['forms', 'طلب جديد', 'New request'], ['inbox', 'بانتظاري', 'Waiting for me'], ['mine', 'طلباتي', 'Mine'], ['work', 'المهام', 'Tasks'], ['records', 'السجلات', 'Records'], ...(has('GM', 'PD', 'AD') ? [['letters', 'الصادر والوارد', 'Correspondence']] : [])] });
-  if (has(...CLIN_ROLES)) P.push({ k: 'sessions', ic: '▶', cl: 'teal', ar: 'الجلسات', en: 'Sessions', pages: [['clinical', 'نظام الجلسات', 'Session system']] });
+  if (has(...CLIN_ROLES)) P.push({ k: 'sessions', ic: '▶', cl: 'teal', ar: 'الجلسات', en: 'Sessions', pages: [['clinical', 'نظام الجلسات', 'Session system'], ...(obsCan() ? [['observe', 'ملاحظة جلسة', 'Observe']] : [])] });
   return P;
 }
 /* Which page key a route belongs to, e.g. #/hr/month/2026-12 → hr/month, #/adm/c/<id> → adm/clients */
@@ -263,6 +264,7 @@ function pageKey(page, arg) {
   if (page === 'adm') return ['students', 's'].includes(arg) ? 'adm/students' : arg === 'archive' ? 'adm/archive' : ['clients', 'c', 'enrolments'].includes(arg) ? 'adm/archive' : 'adm';
   if (page === 'inc') return arg === 'bank' ? 'inc/bank' : 'inc';
   if (page === 'sub') return 'records';
+  if (page === 'forms' && arg === 'F11') return 'observe';
   if (page === 'hours') return 'ops';
   if (page === 'plan') return 'sched';
   if (page === 'role' || page === 'person') return page === 'role' ? 'roles' : 'team';
@@ -340,7 +342,8 @@ async function route() {
   const v = $('#view');
   try {
     switch (page) {
-      case 'forms': await (arg ? viewNewForm(v, arg) : viewForms(v)); break;
+      case 'forms': await (arg === 'F11' && arg2 !== 'other' ? viewObserve(v, arg2) : arg ? viewNewForm(v, arg) : viewForms(v)); break;
+      case 'observe': await viewObserve(v, arg); break;
       case 'mine': await viewList(v, 'mine'); break;
       case 'inbox': await viewList(v, 'inbox'); break;
       case 'records': await viewList(v, 'records', arg); break;
@@ -513,10 +516,6 @@ function viewForms(v) {
       <div class="sub">${f.route.length ? f.route.map((s) => esc(s.label_en.split(':')[0])).join(' → ') : L('يسجل مباشرة', 'Recorded directly')}</div></a>`).join('')}</div>`).join('')}`;
 }
 function fieldHtml(f, val) {
-  if (f.type === 'section') return `<div data-field="${f.key}"><h2 class="fsec">${L(f.label_ar, f.label_en)}</h2>${fieldHint(f)}</div>`;
-  return f.show_if || f.hint_ar ? `<div data-field="${f.key}">${fieldInput(f, val)}${fieldHint(f)}</div>` : fieldInput(f, val);
-}
-function fieldInput(f, val) {
   const id = 'f_' + f.key; const req = f.required ? ' required' : '';
   const lab = `<label class="lbl" for="${id}">${L(f.label_ar, f.label_en)}${f.required ? ' <span class="req">*</span>' : ''}</label>`;
   const vv = val ?? '';
@@ -543,7 +542,6 @@ function wireChoices(root) {
 function readForm(root, def) {
   const data = {}; const missing = [];
   for (const f of def.fields) {
-    if (f.type === 'section' || !fieldOn(f, data)) continue;
     let val;
     if (f.type === 'multiselect') val = [...root.querySelectorAll(`[data-multi="${f.key}"] input:checked`)].map((x) => x.value);
     else if (f.type === 'bool') { const c = root.querySelector(`[data-bool="${f.key}"] input:checked`); val = c ? c.value === 'true' : null; }
@@ -564,17 +562,14 @@ function routeSteps(def, step, status) {
 async function viewNewForm(v, code, existing) {
   const def = S.forms[code]; if (!def) { v.innerHTML = `<div class="card">${L('النموذج غير موجود', 'Form not found')}</div>`; return; }
   if (def.fields.some((f) => f.type === 'client')) await loadCases();
-  const keep = code === 'F11' && !existing; const draft = keep ? obsDraft() : null;
-  const init = existing?.data || draft || { ...(def.fields.some((f) => f.key === 'date') ? { date: today() } : {}), ...formDefaults(def) };
+  const init = existing?.data || (def.fields.some((f) => f.key === 'date') ? { date: today() } : {});
   v.innerHTML = `<div class="page-head"><div><div class="row"><span class="badge">${esc(def.code)}</span>${def.master_ref ? `<span class="sub">${esc(def.master_ref)}</span>` : ''}</div>
     <h1>${L(def.title_ar, def.title_en)}</h1></div><a class="btn" href="#/forms">${LI('رجوع', 'Back')}</a></div>
     ${def.desc_ar ? `<div class="note ${def.restricted ? 'warn' : ''}">${L(def.desc_ar, def.desc_en)}</div>` : ''}
     <div class="card"><h3>${L('مسار الاعتماد', 'Approval route')}</h3>${routeSteps(def, -1, '')}</div>
-    ${draft ? `<div class="note keep row">${L('استُعيد نموذج لم يُرسل.', 'An unsent form was restored.')} <button type="button" class="btn small" id="dropDraft">${LI('ابدأ من جديد', 'Start again')}</button></div>` : ''}
     <form class="card form" id="nf" style="margin-top:14px">${def.fields.map((f) => fieldHtml(f, init[f.key])).join('')}
       <div class="row"><button class="btn primary" type="submit">${existing ? LI('إعادة الرفع', 'Resubmit') : LI('رفع', 'Submit')}</button><a class="btn" href="#/forms">${LI('إلغاء', 'Cancel')}</a></div></form>`;
-  const root = $('#nf'); wireChoices(root); wireShowIf(root, def); if (keep) wireObsDraft(root, def);
-  if ($('#dropDraft')) $('#dropDraft').onclick = () => { obsDraftClear(); viewNewForm(v, code); };
+  const root = $('#nf'); wireChoices(root);
   root.onsubmit = async (ev) => {
     ev.preventDefault();
     const { data, missing } = readForm(root, def);
@@ -582,7 +577,6 @@ async function viewNewForm(v, code, existing) {
     const btn = root.querySelector('button[type=submit]'); btn.disabled = true;
     try {
       const s = existing ? await rpc('resubmit', { p_id: existing.id, p_data: data }) : await rpc('submit_form', { p_form: code, p_data: data });
-      if (keep) obsDraftClear();
       toast(`${L('تم الرفع', 'Submitted')} · ${esc(s.ref_no)}`); location.hash = '#/sub/' + s.id;
     } catch (e) { btn.disabled = false; toast(errMsg(e), true); }
   };
@@ -637,7 +631,7 @@ async function viewSubmission(v, id) {
   if (error) throw error;
   if (!s) { v.innerHTML = `<div class="card">${L('غير موجود أو لا تملك صلاحية الاطلاع', 'Not found or not visible to you')}</div>`; return; }
   const def = S.forms[s.form_code]; const st = def.route[s.step]; const mine = s.submitted_by === S.ctx.staff.id;
-  if (mine && s.status === 'returned' && location.hash.endsWith('/edit')) return viewNewForm(v, s.form_code, s);
+  if (mine && s.status === 'returned' && location.hash.endsWith('/edit')) return obsIs(s) ? viewObsReview(v, s) : viewNewForm(v, s.form_code, s);
   const canReject = st && ['approve', 'review'].includes(st.action);
   v.innerHTML = `<div class="page-head"><div><div class="row"><span class="badge ltr">${esc(s.ref_no)}</span>${badge(s.status)}</div>
     <h1>${L(def.title_ar, def.title_en)}</h1>
@@ -649,8 +643,7 @@ async function viewSubmission(v, id) {
       <div class="row" style="margin-top:8px"><button class="btn ok" data-act="${st.action}">${LI(...ACTION_BTN[st.action])}</button>
       ${canReject ? `<button class="btn" data-act="return">${LI('إعادة للتعديل', 'Return for changes')}</button><button class="btn bad" data-act="reject">${LI('رفض', 'Reject')}</button>` : ''}</div></div>` : ''}
     ${mine && s.status === 'returned' ? `<div class="note warn no-print">${L('أعيد الطلب للتعديل. راجع الملاحظة في السجل أدناه.', 'This request was returned. See the note in the history below.')} <a class="btn small" href="#/sub/${s.id}/edit">${LI('تعديل وإعادة الرفع', 'Edit and resubmit')}</a></div>` : ''}
-    ${obsResult(s)}
-    <div class="card" style="margin-top:14px"><div class="kv">${def.fields.filter((f) => fieldOn(f, s.data)).map((f) => f.type === 'section' ? `<h3 class="kv-sec">${L(f.label_ar, f.label_en)}</h3>` : `<div class="k">${L(f.label_ar, f.label_en)}</div><div>${showVal(f, s.data[f.key], s.data)}</div>`).join('')}</div></div>
+    ${obsIs(s) ? obsResult(s) : `<div class="card" style="margin-top:14px"><div class="kv">${def.fields.map((f) => `<div class="k">${L(f.label_ar, f.label_en)}</div><div>${showVal(f, s.data[f.key], s.data)}</div>`).join('')}</div></div>`}
     <div class="card" style="margin-top:14px"><h3>${L('السجل', 'History')}</h3><ul class="timeline">${(acts || []).map((a) => `<li><b>${LI(...(DECISION[a.decision] || [a.decision, '']))}</b> · ${esc(staffName(a.actor))} · <span class="sub">${fmtDT(a.created_at)}</span>${a.comment ? `<div>${esc(a.comment)}</div>` : ''}</li>`).join('')}</ul>
       <div class="row no-print" style="margin-top:10px"><input type="text" id="cmt" placeholder="تعليق · Comment"><button class="btn" id="addc">${LI('إضافة تعليق', 'Add comment')}</button>
       ${mine && ['submitted', 'returned'].includes(s.status) && s.step === 0 ? `<button class="btn bad" id="cancel">${LI('إلغاء الطلب', 'Cancel request')}</button>` : ''}
