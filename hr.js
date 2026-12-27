@@ -200,7 +200,7 @@ async function viewHRPerson(v, id) {
       ${ws && (S.staff || []).some((x) => x.supervisor_id === ws.id && x.status !== 'left') && has('GM', 'PD', 'AD') ? `<a class="btn" href="#/team/${ws.id}">${LI('فريقه', 'Their team')}</a>` : ''}
       ${ws && has('GM', 'PD') ? `<a class="btn" href="#/person/${ws.id}">${LI('لوحته', 'Their dashboard')}</a>` : ''}
       ${ws && isGM() ? `<a class="btn" href="#/as/${ws.id}">${LI('شاشته', 'Their screen')}</a>` : ''}
-      ${hrCanWrite() && (p.hr_status || p.proposed_status) !== 'ended' ? `<button class="btn" id="parc">${LI('إلى الأرشيف', 'Send to archive')}</button>` : ''}
+      ${isGM() && (p.hr_status || p.proposed_status) !== 'ended' ? `<button class="btn" id="parc">${LI('إلى الأرشيف', 'Send to archive')}</button>` : ''}
       ${isGM() && (p.hr_status || p.proposed_status) === 'ended' ? `<button class="btn" id="pres">${LI('إعادة من الأرشيف', 'Restore from archive')}</button>` : ''}
       ${isGM() ? `<button class="btn" id="pdel" style="color:var(--bad)">${LI('حذف نهائي', 'Delete for good')}</button>` : ''}</div></div>
   <div class="grid g2">
@@ -226,7 +226,7 @@ async function viewHRPerson(v, id) {
           <div class="k">${L('تحقق منه', 'Verified by')}</div><div>${esc(staffName(p.status_verified_by))}</div></div>`
           : `<div class="note warn">${L('لم تُعتمد الحالة بعد. ' + (p.proposed_status ? 'الحالة المقترحة من السجلات: ' + HR_STATUS[p.proposed_status][0] + '.' : ''), 'Status not confirmed yet. ' + (p.proposed_status ? 'Status suggested by the records: ' + HR_STATUS[p.proposed_status][1] + '.' : ''))}</div>`}
         ${hrCanWrite() ? `<form id="csf" class="form" style="margin-top:10px"><div class="grid g3">
-          <div class="field"><label class="lbl">${L('الحالة', 'Status')}</label><select name="hr_status">${Object.entries(HR_STATUS).map(([k, t]) => `<option value="${k}" ${(p.hr_status || p.proposed_status) === k ? 'selected' : ''}>${t[0]} · ${t[1]}</option>`).join('')}</select></div>
+          <div class="field"><label class="lbl">${L('الحالة', 'Status')}</label><select name="hr_status">${Object.entries(HR_STATUS).filter(([k]) => k !== 'ended' || isGM() || (p.hr_status || p.proposed_status) === 'ended').map(([k, t]) => `<option value="${k}" ${(p.hr_status || p.proposed_status) === k ? 'selected' : ''}>${t[0]} · ${t[1]}</option>`).join('')}</select></div>
           <div class="field"><label class="lbl">${L('تاريخ التحقق', 'Verified on')}</label><input type="date" name="status_verified_on" value="${today()}" required></div>
           <div class="field"><label class="lbl">${L('المرجع', 'Reference')} *</label><input type="text" name="status_verified_ref" required placeholder="عقد / كشف / كتاب"></div></div>
           <button class="btn primary">${LI(p.hr_status ? 'تحديث الحالة' : 'اعتماد الحالة', p.hr_status ? 'Update status' : 'Confirm status')}</button></form>` : ''}

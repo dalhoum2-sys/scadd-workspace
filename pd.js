@@ -92,7 +92,8 @@ function pdGapsHtml(g, done14) {
 function pdWatchHtml(w) {
   const go = LANG === 'en' ? '›' : '‹'; const flags = w.flags || []; const sup = w.supervision || []; const ab = w.absent || [];
   const dt = (x) => (x ? fmtDate(String(x).slice(0, 10)) : '—');
-  const prog = `<h3 class="section" id="prog">${L('تطور الطلاب', 'Student progress')}</h3><div class="card">
+  /* Regression flags are clinical: the database withholds them from the Operations Manager, so the box is not drawn at all. */
+  const prog = w.flags_hidden ? '' : `<h3 class="section" id="prog">${L('تطور الطلاب', 'Student progress')}</h3><div class="card">
     ${flags.length ? `<p class="muted" style="margin:0 0 8px">${L('طلاب يحتاجون انتباهك. اضغط على الطالب لترى المشكلة وتفتح ملفه.', 'Students who need you. Tap a student to see the problem and open their file.')}</p>
       <div class="needs">${flags.map((f) => `<a href="javascript:void 0" data-flag="${f.id}"><span class="dot ${['S-09', 'S-10', 'S-16', 'S-17', 'S-19'].includes(f.code) ? 'act' : 'soon'}"></span><span><b>${pdName(f)}</b> · ${L(...(PD_FLAG[f.code] || ['', '']))}<br><span class="muted">${L('منذ', 'since')} ${fmtDate(f.raised_on)}${f.status === 'in_review' ? ' · ' + L('قيد المتابعة', 'following up') : ''}</span></span><span class="go">${go}</span></a>`).join('')}</div>`
       : w.clinical_linked && !w.clinical_judged ? `<p style="margin:0"><b>${L('الربط يعمل، ولا توجد بيانات أهداف بعد.', 'The link works; there is no goal data yet.')}</b></p>
