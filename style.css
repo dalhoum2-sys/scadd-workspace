@@ -17,6 +17,7 @@ a{color:var(--brand-ink);text-decoration:none}
 a:hover{text-decoration:underline}
 button{font:inherit}
 .boot{padding:60px;text-align:center;color:var(--muted)}
+.boot .logo{margin:0 auto 12px}
 .en{display:block;font-size:.8em;color:var(--faint);direction:ltr;text-align:right;font-weight:400;letter-spacing:0}
 .inline .en,.btn .en,.tab .en,.badge .en{display:inline;margin-inline-start:6px}
 .ltr{direction:ltr;unicode-bidi:embed}
@@ -26,8 +27,8 @@ button{font:inherit}
 .side{background:rgba(255,255,255,.72);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
   border-inline-end:1px solid var(--line);padding:18px 12px;position:sticky;top:0;height:100vh;overflow:auto}
 .side .brand{font-weight:700;font-size:17px;padding:4px 10px 16px;margin-bottom:6px;display:flex;flex-direction:column}
-.side .brand::before{content:"";display:block;width:34px;height:34px;border-radius:10px;margin-bottom:10px;
-  background:linear-gradient(135deg,#0f8f7e,#0071e3);box-shadow:0 4px 12px rgba(0,113,227,.25)}
+.logo{display:block;width:64px;height:64px}
+.side .brand .logo{margin-bottom:8px}
 .side a.nav{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--ink);text-decoration:none;
   padding:8px 12px;border-radius:10px;margin:1px 0;font-weight:500;font-size:14.5px;transition:background .15s}
 .side a.nav .en{font-size:.78em}
@@ -152,7 +153,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--brand);b
 .login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;
   background:radial-gradient(1200px 600px at 80% -10%,#dcebfd 0,transparent 60%),radial-gradient(900px 500px at -10% 110%,#d9f1ec 0,transparent 55%),var(--bg)}
 .login .card{width:100%;max-width:420px;padding:32px;box-shadow:0 10px 40px rgba(0,0,0,.08)}
-.login h1{color:var(--ink)}
+.login .logo{width:104px;height:104px;margin:0 auto 14px}
+.login h1{color:var(--ink);text-align:center} .login h1+.sub{text-align:center}
 .login .btn.primary{width:100%;justify-content:center;padding:11px}
 .login .btn.google{width:100%;justify-content:center;gap:10px;padding:12px;margin-top:18px;font-weight:600;background:#fff;border:1px solid #dadce0;color:#1f1f1f}
 .login .hint{font-size:13px;color:var(--muted);text-align:center;margin:10px 0 0}
@@ -172,6 +174,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--brand);b
   .side.open{transform:none;box-shadow:-10px 0 40px rgba(0,0,0,.15)}
   .topbar{display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,.85);backdrop-filter:blur(20px);
     -webkit-backdrop-filter:blur(20px);border-bottom:1px solid var(--line);padding:10px 16px;position:sticky;top:0;z-index:30;font-weight:600}
+  .topbar b{display:flex;align-items:center;gap:8px} .topbar .logo{width:34px;height:34px}
   .topbar button{background:#fff;border:1px solid var(--line-2);color:var(--ink);border-radius:980px;padding:4px 12px}
   .main{padding:16px}
   h1,.hello{font-size:24px}
@@ -439,7 +442,7 @@ h3.section{font-size:15px;color:var(--muted);font-weight:600;margin:20px 4px 10p
 .ke-msg{color:var(--bad);font-size:14px} .ke-more summary{cursor:pointer;font-size:13.5px;color:var(--muted)} .ke-more .grid{margin-top:12px} .ke-more p{margin:8px 0 0;font-size:13.5px}
 .ke-yes{display:flex;gap:22px} .ke-yes label{display:flex;gap:8px;align-items:center;min-height:36px}
 .ke-add{flex-wrap:nowrap} .ke-add input{max-width:160px} .ke .chips{margin-top:10px} .ke .chip button{border:0;background:none;cursor:pointer;font-size:16px;line-height:1;color:inherit}
-/* v0.44 session observation: Workspace cards, rows, chips and buttons; only what a live screen needs is added here */
+/* v0.47 session observation: Workspace cards, rows, chips and buttons; only what a live screen needs is added here */
 .kvr b span{color:inherit}
 .ob-2 .opts label,.ob-2 .kvr .ltr{white-space:nowrap}
 .vital button{display:block;border:0;font:inherit;letter-spacing:inherit;cursor:pointer;background:#fff;border-radius:var(--radius,18px);padding:18px 20px;color:var(--ink);text-align:start;box-shadow:0 1px 2px rgba(0,0,0,.04)} .vital button:active{transform:scale(.98)}

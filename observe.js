@@ -1,4 +1,4 @@
-/* SCADD Workspace — live session observation (form F11, v0.44). GM decision 27 Dec 2026:
+/* SCADD Workspace — live session observation (form F11, v0.47). GM decision 27 Dec 2026:
    the supervisor opens a scheduled session, presses Observe, and records with single taps while the session runs.
    Child and therapist come from the calendar. Three screens: list → live → review and send.
 
@@ -128,6 +128,7 @@ function viewObsLive(v, o) {
     <div class="grid g2 ob-cols"><section class="card ob-pane"><h2 style="margin-top:0">${L('المعالج', 'Therapist')}</h2><div class="checklist">${OBS_SKILLS.map(([k, a, e]) => `<div class="item"><span>${L(a, e)}</span><span class="opts"><button class="btn no" data-k="${k}" data-v="0" aria-label="${esc(T(a + ': خطأ', e + ': error'))}">✗ <b></b></button><button class="btn ok" data-k="${k}" data-v="1" aria-label="${esc(T(a + ': صحيح', e + ': correct'))}">✓ <b></b></button></span></div>`).join('')}</div></section>
       <section class="ob-kid"><div class="vital">${OBS_CHILD.map(([k, a, e]) => `<button data-k="${k}"><b>0</b><span>${L(a, e)}</span></button>`).join('')}</div></section></div>
     <div class="card ob-foot"><div id="obW" class="bk-chips"></div><button class="btn" id="obU" disabled>${LI('تراجع', 'Undo')}</button></div></div>`;
+  $('.ob-live', v).style.setProperty('--ob-bar', ($('.topbar')?.offsetHeight || 0) + 'px'); // phone: what the page header takes
   const box = $('.ob-live', v); let part = {}, lock = null; const save = () => OBS.set(o);
   const paint = () => {
     box.querySelectorAll('[data-k]').forEach((b) => { const n = o.taps.filter((t) => t.k === b.dataset.k && (b.dataset.v === undefined || t.v === +b.dataset.v)).length; $('b', b).textContent = n || (b.dataset.v === undefined ? '0' : ''); b.classList.toggle('on', n > 0 && b.dataset.v !== undefined); });
