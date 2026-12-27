@@ -125,7 +125,7 @@ const ACTAS = {
     await sb.auth.signOut({ scope: 'local' }).catch(() => {});
     sessionStorage.removeItem('scadd_actas'); sessionStorage.removeItem('scadd_actas_tab');
     window.close();
-    $('#app').innerHTML = `<div class="login"><div class="card"><h2>${L('انتهت التجربة', 'Test ended')}</h2><p>${L('يمكنك إغلاق هذا التبويب والعودة لتبويب حسابك.', 'You can close this tab and go back to your own tab.')}</p></div></div>`;
+    $('#app').innerHTML = `<div class="login"><div class="card">${LOGO}<h2>${L('انتهت التجربة', 'Test ended')}</h2><p>${L('يمكنك إغلاق هذا التبويب والعودة لتبويب حسابك.', 'You can close this tab and go back to your own tab.')}</p></div></div>`;
   },
 };
 function actAsConfirm(id) {
@@ -148,7 +148,7 @@ async function boot() {
   if (legacy && !AS_TAB) { sessionStorage.removeItem('scadd_actas_back'); sessionStorage.removeItem('scadd_actas'); const { error } = await sb.auth.setSession(legacy); if (error) await sb.auth.signOut(); }
   const { data: { session } } = await sb.auth.getSession();
   if (!session) {
-    if (AS_TAB) { sessionStorage.removeItem('scadd_actas_tab'); $('#app').innerHTML = `<div class="login"><div class="card"><h2>${L('انتهت جلسة التجربة', 'The test session has ended')}</h2><p>${L('أغلق هذا التبويب وابدأ التجربة من جديد من شاشة الموظف.', 'Close this tab and start the test again from the employee\'s screen.')}</p></div></div>`; return; }
+    if (AS_TAB) { sessionStorage.removeItem('scadd_actas_tab'); $('#app').innerHTML = `<div class="login"><div class="card">${LOGO}<h2>${L('انتهت جلسة التجربة', 'The test session has ended')}</h2><p>${L('أغلق هذا التبويب وابدأ التجربة من جديد من شاشة الموظف.', 'Close this tab and start the test again from the employee\'s screen.')}</p></div></div>`; return; }
     return renderLogin();
   }
   S.user = session.user;
@@ -178,6 +178,7 @@ sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') location.reload(); 
 /* Sign-in is by Google work account only (GM decision 23 Dec 2026): no usernames or passwords for staff.
    ?gm=1 opens a password form as the GM's emergency way in if Google sign-in is ever misconfigured. */
 const WORK_DOMAIN = 'scadd.jo';
+const LOGO = '<img class="logo" src="logo.svg?v=0.45" alt="">';
 const GOOGLE_LOGO = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.9c-.6 3-2.2 5.5-4.8 7.2l7.7 6C44.4 38 47 31.9 47 24.6z"/><path fill="#FBBC05" d="M10.5 28.6a14.5 14.5 0 0 1 0-9.2l-8-6.2a24 24 0 0 0 0 21.6l8-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2C6.5 42.6 14.6 48 24 48z"/></svg>';
 function loginError() {
   const q = new URLSearchParams(location.search); const h = new URLSearchParams(location.hash.replace(/^#\/?/, ''));
@@ -192,7 +193,7 @@ function loginError() {
 function renderLogin() {
   const err = loginError(); const emergency = new URLSearchParams(location.search).get('gm') === '1';
   $('#app').innerHTML = `<div class="login"><div class="card">
-    <h1>${L('مساحة عمل سكاد', 'SCADD Workspace')}</h1>
+    ${LOGO}<h1>${L('مساحة عمل سكاد', 'SCADD Workspace')}</h1>
     <p class="sub">${L('سكاد للعلاج السلوكي', 'SCADD Behavioral Therapy')}</p>
     ${err ? `<div class="note" role="alert" style="color:var(--bad)">${esc(err)}</div>` : ''}
     <button class="btn google" id="gg" type="button">${GOOGLE_LOGO}${LI('الدخول بحساب Google', 'Sign in with Google')}</button>
@@ -215,7 +216,7 @@ function renderLogin() {
   };
 }
 function renderNoProfile() {
-  $('#app').innerHTML = `<div class="login"><div class="card"><h2>${L('هذا الحساب غير مسجل', 'This account is not registered')}</h2>
+  $('#app').innerHTML = `<div class="login"><div class="card">${LOGO}<h2>${L('هذا الحساب غير مسجل', 'This account is not registered')}</h2>
   <p class="ltr"><b>${esc(S.user?.email || '')}</b></p>
   <p>${L('اخرج ثم اختر بريد عملك في سكاد. إن كان هذا بريد عملك فتواصل مع المدير العام.', 'Sign out, then choose your SCADD work email. If this is your work email, contact the GM.')}</p><button class="btn" id="lo">${LI('خروج', 'Sign out')}</button></div></div>`;
   $('#lo').onclick = () => sb.auth.signOut();
@@ -269,9 +270,9 @@ function renderShell(page, arg) {
   const me = S.ctx.staff; const key = pageKey(page, arg); const P = places();
   const cur = P.find((p) => p.pages.some(([k]) => k === key)) || (page === 'pay' ? P.find((p) => p.k === 'money') : null);
   const other = LANG === 'en' ? ['ar', 'العربية'] : ['en', 'English'];
-  $('#app').innerHTML = `<div class="topbar"><b>${L('سكاد', 'SCADD')}</b><span class="row" style="gap:6px"><button id="lo2">${LI('خروج', 'Sign out')}</button><button id="mb">☰</button></span></div>
+  $('#app').innerHTML = `<div class="topbar"><b>${LOGO}${L('سكاد', 'SCADD')}</b><span class="row" style="gap:6px"><button id="lo2">${LI('خروج', 'Sign out')}</button><button id="mb">☰</button></span></div>
   <div class="shell"><aside class="side" id="side">
-    <div class="brand">${L('سكاد', 'SCADD')}</div>
+    <div class="brand">${LOGO}${L('سكاد', 'SCADD')}</div>
     ${P.map((p) => `<a class="nav place ${cur && cur.k === p.k ? 'active' : ''}" href="#/${p.pages[0][0]}"><span class="pic ${p.cl}">${p.ic}</span><span class="pname">${L(p.ar, p.en)}</span>${p.count ? `<span class="count">${p.count}</span>` : ''}</a>`).join('')}
     <div class="who"><button class="me" id="meb">${esc(T(me.name_ar, me.name_en))}<span>${roleName(me.role)}</span></button>
       <div class="menu" id="mem" hidden>
