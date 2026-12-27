@@ -13,7 +13,7 @@ const S = { ctx: null, staff: [], depts: {}, roles: {}, forms: {}, user: null };
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /* One language on screen at a time (GM decision 19 Dec 2026, Segall "Think Human"); printed forms and documents stay bilingual. */
-const LANG = localStorage.getItem('scadd_lang') === 'en' ? 'en' : 'ar';
+const LANG = localStorage.getItem('scadd_lang') === 'ar' ? 'ar' : 'en';
 document.documentElement.lang = LANG; document.documentElement.dir = LANG === 'en' ? 'ltr' : 'rtl';
 const T = (ar, en) => (LANG === 'en' && en ? en : ar);
 const L = (ar, en) => esc(T(ar, en));
@@ -201,7 +201,9 @@ function renderLogin() {
       <div class="field"><label class="lbl">${L('البريد الإلكتروني', 'Email')}</label><input type="email" id="le" required autocomplete="username" class="ltr"></div>
       <div class="field"><label class="lbl">${L('كلمة المرور', 'Password')}</label><input type="password" id="lp" required autocomplete="current-password" class="ltr"></div>
       <button class="btn" type="submit">${LI('دخول المدير العام للطوارئ', 'GM emergency sign-in')}</button></form>` : ''}
+    <p class="hint"><a href="#" id="lglang" lang="${LANG === 'en' ? 'ar' : 'en'}">${LANG === 'en' ? 'العربية' : 'English'}</a></p>
     </div></div>`;
+  $('#lglang').onclick = (e) => { e.preventDefault(); setLang(LANG === 'en' ? 'ar' : 'en'); };
   $('#gg').onclick = async () => {
     $('#gg').disabled = true;
     const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { hd: WORK_DOMAIN, prompt: 'select_account' } } });
