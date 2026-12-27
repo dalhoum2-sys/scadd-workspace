@@ -214,7 +214,7 @@ function docsTable(list, byId, withPerson) {
 function docModal(people, pid) {
   modal(`<h2>${L('إضافة وثيقة', 'Add document')}</h2><form id="dcf" class="form"><div class="grid g2">
     <div class="field"><label class="lbl">${L('الموظف', 'Staff')} *</label><select name="person_id" required><option value="">—</option>${personOpts(people, pid)}</select></div>
-    <div class="field"><label class="lbl">${L('النوع', 'Type')}</label><select name="doc_type">${Object.entries(DOC_TYPE).map(([k, t]) => `<option value="${k}">${t[0]} · ${t[1]}</option>`).join('')}</select></div>
+    <div class="field"><label class="lbl">${L('النوع', 'Type')}</label><select name="doc_type">${Object.entries(DOC_TYPE).filter(([k]) => isGM() || !/^contract/.test(k)).map(([k, t]) => `<option value="${k}">${t[0]} · ${t[1]}</option>`).join('')}</select></div>
     <div class="field"><label class="lbl">${L('العنوان', 'Title')}</label><input type="text" name="title"></div>
     <div class="field"><label class="lbl">${L('المرجع الداخلي (رقم الملف الورقي)', 'Internal reference (paper file no.)')}</label><input type="text" name="internal_ref"></div>
     <div class="field"><label class="lbl">${L('تاريخ الإصدار', 'Issue date')}</label><input type="date" name="issue_date"></div>
