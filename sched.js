@@ -132,12 +132,12 @@ function sdBest(what, { days, sameTime, absent, limit = 6, extra } = {}) {
 function sdIssues() {
   const D = SD.data; const t = sdToday(); const now = sdLocal(Date.now()).m;
   const cover = []; D.groups.forEach((g) => { if (g.kind !== 'session' || g.d < t || (g.d === t && g.m0 < now)) return; const who = (g.staff || []).find((id) => sdOff(id, g.d)?.ok); if (who) cover.push({ g, who }); });
-  const dbl = svDoubles(); const twice = dbl.real.map((p) => [p.a, p.b]); const solve = dbl.real.length + dbl.groups.length;
+  const dbl = svDoubles(); const twice = dbl.real.map((p) => [p.a, p.b]); 
   const short = [], over = [];
   D.cases.forEach((c) => { const p = sdPlan(c); if (!p) return; const n = sdBooked(c); if (n < p) short.push({ c, n, p }); else if (n > p) over.push({ c, n, p }); });
   short.sort((a, b) => (b.p - b.n) - (a.p - a.n));
   const wait = D.groups.filter((g) => g.pending && g.d >= t);
-  return { cover, twice, short, over, wait, solve: solve + short.length };
+  return { cover, twice, short, over, wait, solve: svProblems().total };
 }
 
 /* ---------- screen ---------- */
@@ -342,7 +342,7 @@ function sdWire(el, I) {
   const on = (q, ev, f) => el.querySelectorAll(q).forEach((x) => x.addEventListener(ev, (e) => f(x, e)));
   on('[data-v]', 'click', (x) => { SD.view = x.dataset.v; SD.warn = null; SD.sel = null; SD.draft = null; SD.panel = null; SD.cover = null; sdPaint(); });
   on('[data-day]', 'click', (x) => sdGo(x.dataset.day));
-  on('[data-wk]', 'click', (x) => { SV.skip.clear(); SV.scope = null; sdGo(sdPlus(SD.day, +x.dataset.wk)); });
+  on('[data-wk]', 'click', (x) => { SV.skip.clear(); SV.scope = null; SV.tab = 'dbl'; SV.sel = null; SV.idx = 0; SV.show = SV.review = false; sdGo(sdPlus(SD.day, +x.dataset.wk)); });
   on('[data-fix]', 'click', (x) => { SD.panel = SD.panel?.k === x.dataset.fix ? null : { k: x.dataset.fix }; SD.sel = null; SD.draft = null; SD.cover = null; sdPaint(); });
   on('[data-g]', 'click', (x) => { sdPick(x.dataset.g); sdPaint(); });
   on('[data-staff]', 'click', (x) => { SD.panel = { k: 'staff', id: x.dataset.staff }; SD.sel = null; SD.cover = null; SD.draft = null; sdPaint(); });

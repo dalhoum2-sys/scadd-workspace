@@ -145,8 +145,13 @@ async function viewPlans(v) {
   const l = PL.list = await rpc('student_plan', {}); const go = LANG === 'en' ? '›' : '‹';
   const row = (x) => { const g = plGaps(x.now); const n = x.now.services.reduce((a, s) => a + s.n, 0); return `<a href="#/plan/${x.client_id}/${x.track}" data-t="${esc(`${x.ar || ''} ${x.en || ''} ${x.client_no}`.toLowerCase())}"><span class="dot ${x.req ? 'act' : g.length ? 'soon' : ''}"></span><span><b><bdi>${plName(x)}</bdi></b> <span class="muted">· ${esc(plProg(x.now.program))}${n ? ` · ${sdSess(n)}` : ''}${g.length ? ` · ${L('ينقصه', 'missing')}: ${g.join('، ')}` : ''}</span></span><span class="go">${go}</span></a>`; };
   const wait = l.filter((x) => x.req), gap = l.filter((x) => !x.req && plGaps(x.now).length), ok = l.filter((x) => !x.req && !plGaps(x.now).length);
-  const box = (t, a) => (a.length ? `<div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">${t} <span class="muted">${a.length}</span></h2><div class="needs">${a.map(row).join('')}</div></div>` : '');
+  const tabs = [['wait', plBoss() ? L('تنتظر اعتمادك', 'Waiting for your approval') : L('بانتظار مديرة البرامج', 'With the Program Director'), wait], ['gap', L('غير مكتملة', 'Incomplete'), gap], ['ok', L('مكتملة', 'Complete'), ok]].filter((x) => x[2].length);
+  if (!tabs.some((x) => x[0] === PL.tab)) PL.tab = tabs[0]?.[0];
   v.innerHTML = `<div class="page-head"><div><h1>${L('خطط الطلاب', 'Student plans')}</h1></div><div class="row"><input type="search" id="plQ" placeholder="${esc(T('ابحث عن طالب', 'Find a student'))}"><a class="btn" href="#/sched">${LI('تنسيق الجداول', 'Schedule desk')}</a></div></div>
-    ${box(plBoss() ? L('تنتظر اعتمادك', 'Waiting for your approval') : L('بانتظار مديرة البرامج', 'With the Program Director'), wait)}${box(L('غير مكتملة', 'Incomplete'), gap)}${box(L('مكتملة', 'Complete'), ok)}`;
-  $('#plQ').oninput = (e) => { const q = e.target.value.trim().toLowerCase(); v.querySelectorAll('[data-t]').forEach((a) => { a.hidden = !!q && !a.dataset.t.includes(q); }); };
+    <nav class="sv-tabs" style="margin-bottom:12px">${tabs.map(([k, t, a]) => `<button type="button" data-pt="${k}">${t} <b>${a.length}</b></button>`).join('')}</nav>
+    <div class="card pl-l">${tabs.map(([k, , a]) => `<div class="needs" data-pb="${k}">${a.map(row).join('')}</div>`).join('')}</div>`;
+  /* searching looks in every group, not only the open one */
+  const show = () => { const q = $('#plQ').value.trim(); v.querySelectorAll('[data-pt]').forEach((x) => x.classList.toggle('on', !q && x.dataset.pt === PL.tab)); v.querySelectorAll('[data-pb]').forEach((x) => { x.style.display = q || x.dataset.pb === PL.tab ? '' : 'none'; }); };
+  v.querySelectorAll('[data-pt]').forEach((x) => { x.onclick = () => { PL.tab = x.dataset.pt; $('#plQ').value = ''; $('#plQ').oninput({ target: $('#plQ') }); }; }); show();
+  $('#plQ').oninput = (e) => { const q = e.target.value.trim().toLowerCase(); v.querySelectorAll('[data-t]').forEach((a) => { a.hidden = !!q && !a.dataset.t.includes(q); }); show(); };
 }
