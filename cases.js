@@ -10,7 +10,7 @@ const nm = (x) => x ? esc(T(x.ar, x.en || x.ar)) : '';
 
 async function loadCases(force) {
   if (S.cases && !force) return S.cases;
-  S.cases = await rpc('my_cases', has('GM', 'PD') ? { p_all: true } : {});
+  S.cases = await rpc('my_cases', has('GM', 'PD', 'AD', 'OP') ? { p_all: true } : {});
   return S.cases;
 }
 
