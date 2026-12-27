@@ -13,7 +13,8 @@ const S = { ctx: null, staff: [], depts: {}, roles: {}, forms: {}, user: null };
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /* One language on screen at a time (GM decision 19 Dec 2026, Segall "Think Human"); printed forms and documents stay bilingual. */
-const LANG = localStorage.getItem('scadd_lang') === 'en' ? 'en' : 'ar';
+/* English unless the person chose Arabic (GM, 27 Dec 2026). The choice is kept on their device; the switch is in the menu under their name. */
+const LANG = localStorage.getItem('scadd_lang') === 'ar' ? 'ar' : 'en';
 document.documentElement.lang = LANG; document.documentElement.dir = LANG === 'en' ? 'ltr' : 'rtl';
 const T = (ar, en) => (LANG === 'en' && en ? en : ar);
 const L = (ar, en) => esc(T(ar, en));
