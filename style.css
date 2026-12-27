@@ -17,6 +17,7 @@ a{color:var(--brand-ink);text-decoration:none}
 a:hover{text-decoration:underline}
 button{font:inherit}
 .boot{padding:60px;text-align:center;color:var(--muted)}
+.boot .logo{margin:0 auto 12px}
 .en{display:block;font-size:.8em;color:var(--faint);direction:ltr;text-align:right;font-weight:400;letter-spacing:0}
 .inline .en,.btn .en,.tab .en,.badge .en{display:inline;margin-inline-start:6px}
 .ltr{direction:ltr;unicode-bidi:embed}
@@ -26,8 +27,8 @@ button{font:inherit}
 .side{background:rgba(255,255,255,.72);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);
   border-inline-end:1px solid var(--line);padding:18px 12px;position:sticky;top:0;height:100vh;overflow:auto}
 .side .brand{font-weight:700;font-size:17px;padding:4px 10px 16px;margin-bottom:6px;display:flex;flex-direction:column}
-.side .brand::before{content:"";display:block;width:34px;height:34px;border-radius:10px;margin-bottom:10px;
-  background:linear-gradient(135deg,#0f8f7e,#0071e3);box-shadow:0 4px 12px rgba(0,113,227,.25)}
+.logo{display:block;width:64px;height:64px}
+.side .brand .logo{margin-bottom:8px}
 .side a.nav{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--ink);text-decoration:none;
   padding:8px 12px;border-radius:10px;margin:1px 0;font-weight:500;font-size:14.5px;transition:background .15s}
 .side a.nav .en{font-size:.78em}
@@ -152,7 +153,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--brand);b
 .login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;
   background:radial-gradient(1200px 600px at 80% -10%,#dcebfd 0,transparent 60%),radial-gradient(900px 500px at -10% 110%,#d9f1ec 0,transparent 55%),var(--bg)}
 .login .card{width:100%;max-width:420px;padding:32px;box-shadow:0 10px 40px rgba(0,0,0,.08)}
-.login h1{color:var(--ink)}
+.login .logo{width:104px;height:104px;margin:0 auto 14px}
+.login h1{color:var(--ink);text-align:center} .login h1+.sub{text-align:center}
 .login .btn.primary{width:100%;justify-content:center;padding:11px}
 .login .btn.google{width:100%;justify-content:center;gap:10px;padding:12px;margin-top:18px;font-weight:600;background:#fff;border:1px solid #dadce0;color:#1f1f1f}
 .login .hint{font-size:13px;color:var(--muted);text-align:center;margin:10px 0 0}
@@ -172,6 +174,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--brand);b
   .side.open{transform:none;box-shadow:-10px 0 40px rgba(0,0,0,.15)}
   .topbar{display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,.85);backdrop-filter:blur(20px);
     -webkit-backdrop-filter:blur(20px);border-bottom:1px solid var(--line);padding:10px 16px;position:sticky;top:0;z-index:30;font-weight:600}
+  .topbar b{display:flex;align-items:center;gap:8px} .topbar .logo{width:34px;height:34px}
   .topbar button{background:#fff;border:1px solid var(--line-2);color:var(--ink);border-radius:980px;padding:4px 12px}
   .main{padding:16px}
   h1,.hello{font-size:24px}
@@ -431,6 +434,15 @@ h3.section{font-size:15px;color:var(--muted);font-weight:600;margin:20px 4px 10p
 .is-t{flex:1;min-width:0} .is-t em{display:block;font-style:normal;color:var(--muted);font-size:13.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .is[open] .is-t em{display:none}
 .is-w{flex:none;max-width:42%;text-align:end;font-size:13.5px;color:var(--muted)} .is-w b{color:var(--ink);font-weight:600} .is-w small{display:block;font-size:12.5px}
 .is-b{padding:0 21px 16px} .is-p{background:var(--bg);border-radius:12px;padding:9px 13px;margin:0 0 12px;font-size:14px} .is-b .kv{margin-bottom:12px} .is-c{margin-top:18px} .is-c>summary{cursor:pointer;color:var(--muted);margin:0 4px 10px}
+
+/* KPI entry: questions in plain words */
+.ke [hidden]{display:none!important} #kb{display:grid;gap:16px} #kb:empty{display:none} .ke .field{margin-bottom:0} .ke .grid{align-items:end}
+.ke .lbl{line-height:1.5} .ke-hint,.ke-def{margin:-6px 0 0;font-size:13.5px;color:var(--muted)} .ke-def{margin:0}
+.ke-res{background:var(--brand-2);color:var(--brand-ink);border-radius:var(--radius-s);padding:12px 14px;font-weight:600}
+.ke-msg{color:var(--bad);font-size:14px} .ke-more summary{cursor:pointer;font-size:13.5px;color:var(--muted)} .ke-more .grid{margin-top:12px} .ke-more p{margin:8px 0 0;font-size:13.5px}
+.ke-yes{display:flex;gap:22px} .ke-yes label{display:flex;gap:8px;align-items:center;min-height:36px}
+.ke-add{flex-wrap:nowrap} .ke-add input{max-width:160px} .ke .chips{margin-top:10px} .ke .chip button{border:0;background:none;cursor:pointer;font-size:16px;line-height:1;color:inherit}
+
 /* v0.42 data entry window: the frame takes the whole working area */
 .main:has(.clinf){max-width:none;padding:28px 0 0;height:100vh;height:100dvh;display:flex;flex-direction:column} .main:has(.clinf)>#nav{padding:0 36px;flex:none} .main:has(.clinf)>.actas-bar{margin:0 36px 12px}
 .main:has(.clinf)>#view{flex:1;min-height:0} .clinf{display:block;width:100%;height:100%;border:0;background:var(--bg)}
