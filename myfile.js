@@ -25,7 +25,7 @@ async function viewMyFile(v, sid) {
         ${row('البريد الشخصي', 'Personal email', c.personal_email ? `<span class="ltr">${esc(c.personal_email)}</span>` : '')}</div>
     </div>
     <div class="card" style="margin-top:14px"><h2 style="margin-top:0">${L('حساب الراتب', 'Salary account')}</h2>
-      ${d.bank ? `${row('البنك', 'Bank', esc(d.bank.bank || ''))}${d.bank.iban || !d.bank.cliq ? row('رقم الآيبان', 'IBAN', `<span class="ltr">${esc(d.bank.iban || '')}</span>`) : ''}${d.bank.cliq ? row('اسم كليك (CliQ)', 'CliQ alias', `<span class="ltr">${esc(d.bank.cliq)}</span>`) : ''}${d.bank.name_on_account ? row('اسم صاحب الحساب', 'Name on account', esc(d.bank.name_on_account)) : ''}`
+      ${d.bank_hidden ? `<p class="muted" style="margin:0">${L('بيانات الحساب محجوبة هنا.', 'Account details are not shown here.')}</p>` : d.bank ? `${row('البنك', 'Bank', esc(d.bank.bank || ''))}${d.bank.iban || !d.bank.cliq ? row('رقم الآيبان', 'IBAN', `<span class="ltr">${esc(d.bank.iban || '')}</span>`) : ''}${d.bank.cliq ? row('اسم كليك (CliQ)', 'CliQ alias', `<span class="ltr">${esc(d.bank.cliq)}</span>`) : ''}${d.bank.name_on_account ? row('اسم صاحب الحساب', 'Name on account', esc(d.bank.name_on_account)) : ''}`
         : `<p class="muted" style="margin:0">${L('لا توجد بيانات بنك في ملفك بعد. أرسلها بطلب «تحديث البيانات الشخصية».', 'There are no bank details on your file yet. Send them with a "Personal details update" request.')}</p>`}
       <p class="muted" style="margin:10px 0 0;font-size:13px">${L('لا يرى هذه البيانات إلا أنت والمدير العام والمدير المالي.', 'Only you, the General Manager and the Financial Manager can see this.')}</p></div>
     <div class="card" style="margin-top:14px"><h2 style="margin-top:0">${L('وثائقي', 'My documents')}</h2>
@@ -49,7 +49,7 @@ async function mfOpen(x) {
 
 function mfUpload(personId, pending) {
   modal(`<h2>${L('رفع وثيقة', 'Upload a document')}</h2><form id="mff" class="form"><div class="grid g2">
-    <div class="field"><label class="lbl">${L('النوع', 'Type')}</label><select name="doc_type">${Object.entries(DOC_TYPE).map(([k, t]) => `<option value="${k}">${esc(T(t[0], t[1]))}</option>`).join('')}</select></div>
+    <div class="field"><label class="lbl">${L('النوع', 'Type')}</label><select name="doc_type">${Object.entries(DOC_TYPE).filter(([k]) => isGM() || pending || !/^contract/.test(k)).map(([k, t]) => `<option value="${k}">${esc(T(t[0], t[1]))}</option>`).join('')}</select></div>
     <div class="field"><label class="lbl">${L('العنوان', 'Title')}</label><input type="text" name="title" placeholder="${esc(T('مثل: رخصة مزاولة المهنة 2027', 'e.g. Practice licence 2027'))}"></div>
     <div class="field"><label class="lbl">${L('تاريخ الإصدار', 'Issue date')}</label><input type="date" name="issue_date"></div>
     <div class="field"><label class="lbl">${L('تاريخ الانتهاء', 'Expiry date')}</label><input type="date" name="expiry_date"></div>
