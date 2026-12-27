@@ -1,4 +1,4 @@
-/* SCADD Workspace — live session observation (form F11, v0.43). GM decision 27 Dec 2026:
+/* SCADD Workspace — live session observation (form F11, v0.44). GM decision 27 Dec 2026:
    the supervisor opens a scheduled session, presses Observe, and records with single taps while the session runs.
    Child and therapist come from the calendar. Three screens: list → live → review and send.
 

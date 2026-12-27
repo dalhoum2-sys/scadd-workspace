@@ -118,7 +118,7 @@ async function viewHome(v, sid) {
     ${job === 'ops' ? `<div id="hsched">${preview ? `<div class="card" style="margin-bottom:14px"><a class="btn primary" ${go('#/sched')}>${LI('افتح تنسيق الجداول', 'Open the schedule desk')}</a></div>` : ''}</div>` : ''}<div id="hnews"></div>
     ${homeDayHtml(myDay, go, cases, !preview)}${doors}
     ${items && !items.length && mine.length ? '' : alertCard(items, go)}
-    <div id="hchg" style="margin-top:14px"></div>
+    <div id="hchg" style="margin-top:14px"></div>${job === 'pd' ? '<div id="hdp"></div>' : ''}
     <div class="row" style="margin:20px 4px 10px"><h3 class="section" style="margin:0">${L('نماذج عملك', 'Forms for your job')}</h3><span class="spacer"></span><a class="btn small" ${go('#/forms')}>${LI('كل النماذج', 'All forms')}</a></div>
     <div class="overview">${quick}</div>
     ${work ? `<div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">${t && !J.sessions ? L('فريقي', 'My team') : L('عملي', 'My work')}</h2>${work}</div>` : ''}
@@ -126,6 +126,7 @@ async function viewHome(v, sid) {
     <div style="margin-top:14px">${reqs}</div>
     ${d.notices.filter((a) => Date.now() - new Date(a.date) < 14 * 864e5).map((a) => `<div class="card tight" style="margin-top:14px"><b>${esc(T(a.ar, a.en || a.ar))}</b><div class="muted">${esc(T(a.body_ar || '', a.body_en || a.body_ar || ''))}</div></div>`).join('')}`;
   if (!preview && ['lead', 'pd'].includes(job) && $('#hchg')) changesCard($('#hchg'));
+  if (!preview && job === 'pd' && $('#hdp')) dpCard($('#hdp'));
   if (!preview && job === 'ops' && $('#hsched')) schedHomeCard($('#hsched'));
   if (!preview && J.sessions && $('#hnews')) schedNewsCard($('#hnews'));
   if (!preview && Array.isArray(myDay)) myDay.filter((a) => a.n === 1).forEach((a) => apMarkWire(a, () => route(), v));
