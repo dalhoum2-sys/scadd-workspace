@@ -68,14 +68,14 @@ async function viewCases(v, clientId) {
 
 function viewCase(v, c, canEdit) {
   if (!c) { v.innerHTML = `<div class="card">${L('لا يمكنك رؤية هذا الطفل.', 'You cannot see this child.')}</div>`; return; }
-  const clin = S.ctx.settings?.clinical_app_url;
+  const fill = S.ctx.settings?.clinical_app_url && (c.my_role === 'supervisor' || has('GM', 'PD'));
   v.innerHTML = `<div class="page-head"><div><h1 style="text-align:start">${cname(c)}</h1><p class="muted" style="margin:2px 0 0">${trackName(c.track)}</p></div>
       <div class="row">${has('GM', 'PD', 'OP') ? `<a class="btn primary" href="#/plan/${c.client_id}/${c.track}">${LI('خطة الطالب', 'Student plan')}</a>` : ''}${canEdit ? `<button class="btn" id="ce">${LI('تعديل الفريق', 'Change the team')}</button>` : ''}<a class="btn" href="#/cases">${LI('رجوع', 'Back')}</a></div></div>
     <div class="grid g2"><div class="card"><h2 style="margin-top:0">${L('المشرف', 'Supervisor')}</h2><p style="margin:0;font-size:17px">${c.supervisor ? nm(c.supervisor) : `<span class="bad">${L('لم يُحدَّد', 'Not set')}</span>`}</p></div>
       <div class="card"><h2 style="margin-top:0">${L('المعالجون والمعلمون', 'Therapists and teachers')}</h2>${c.therapists.length ? c.therapists.map((t) => `<p style="margin:0 0 6px">${nm(t)} <span class="muted">· ${roleName(t.role)}</span></p>`).join('') : `<p class="muted" style="margin:0">${L('لا أحد بعد.', 'Nobody yet.')}</p>`}</div></div>
     <div class="card" style="margin-top:14px"><h2 style="margin-top:0">${L('الأهداف والجلسات', 'Goals and sessions')}</h2>
-      <p style="margin:0 0 10px">${L('الأهداف وبيانات الجلسات في نظام الجلسات. من هنا تطلب تعديل هدف أو ترسل فكرة أو تعليقًا إلى مشرف هذا الطفل.', 'Goals and session data are in the session system. From here you can ask to change a goal or send an idea or comment to this child\'s supervisor.')}</p>
-      <div class="row">${clin ? `<a class="btn" href="${esc(clin)}" target="_blank" rel="noopener">${LI('افتح نظام الجلسات', 'Open the session system')}</a>` : ''}<a class="btn" href="#/forms/CS-REQ" id="creq">${LI('طلب أو ملاحظة للمشرف', 'Request or note to the supervisor')}</a></div></div>
+      <p style="margin:0 0 10px">${fill ? L('أدخل معلومات الطفل وأهدافه وارفع وثائقه من هنا.', 'Enter this child\'s information and goals and upload the documents here.') : L('من هنا تطلب تعديل هدف أو ترسل فكرة أو تعليقًا إلى مشرف هذا الطفل.', 'From here you can ask to change a goal or send an idea or comment to this child\'s supervisor.')}</p>
+      <div class="row">${fill ? `<a class="btn primary" id="cinfo" href="#/clinical/${c.client_id}">${LI('معلومات الطفل', 'Child information')}</a>` : ''}<a class="btn" href="#/forms/CS-REQ" id="creq">${LI('طلب أو ملاحظة للمشرف', 'Request or note to the supervisor')}</a></div></div>
     ${canEdit || c.my_role === 'supervisor' ? `<div class="card" style="margin-top:14px" id="cmed"><h2 style="margin:0">${L('المعلومات الطبية', 'Medical information')}</h2></div>` : ''}
     <div class="card" style="margin-top:14px" id="cplan"><h2 style="margin-top:0">${L('الخطة الأسبوعية والمحجوز', 'Weekly plan and bookings')}</h2><p class="muted" style="margin:0">${L('جارٍ التحميل…', 'Loading…')}</p></div>`;
   if (canEdit) $('#ce').onclick = () => caseEdit(c);

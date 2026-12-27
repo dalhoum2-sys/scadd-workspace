@@ -25,7 +25,7 @@ async function viewToday(v) {
   const clin = S.ctx.settings?.clinical_app_url;
   v.innerHTML = `<div class="page-head"><div><p class="hello">${esc(greet)}${LANG === 'en' ? ',' : '،'} ${esc(T((me.name_ar || '').split(' ')[0], (me.name_en || '').split(' ')[0]))}</p>
       <p class="muted" style="margin:2px 0 0">${esc(new Date().toLocaleDateString(LANG === 'en' ? 'en-GB' : 'ar-JO-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }))}</p></div>
-      ${clin ? `<a class="btn" href="${esc(clin)}" target="_blank" rel="noopener">${LI('نظام الجلسات', 'Session system')}</a>` : ''}</div>
+      ${clin ? `<a class="btn" href="#/clinical">${LI('نظام الجلسات', 'Session system')}</a>` : ''}</div>
     ${alertCard(items)}
     <div id="teamc"></div>
     <div class="vital">

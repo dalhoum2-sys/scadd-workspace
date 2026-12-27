@@ -442,6 +442,13 @@ h3.section{font-size:15px;color:var(--muted);font-weight:600;margin:20px 4px 10p
 .ke-msg{color:var(--bad);font-size:14px} .ke-more summary{cursor:pointer;font-size:13.5px;color:var(--muted)} .ke-more .grid{margin-top:12px} .ke-more p{margin:8px 0 0;font-size:13.5px}
 .ke-yes{display:flex;gap:22px} .ke-yes label{display:flex;gap:8px;align-items:center;min-height:36px}
 .ke-add{flex-wrap:nowrap} .ke-add input{max-width:160px} .ke .chips{margin-top:10px} .ke .chip button{border:0;background:none;cursor:pointer;font-size:16px;line-height:1;color:inherit}
+
+/* v0.42 data entry window: the frame takes the whole working area */
+.main:has(.clinf){max-width:none;padding:28px 0 0;height:100vh;height:100dvh;display:flex;flex-direction:column} .main:has(.clinf)>#nav{padding:0 36px;flex:none} .main:has(.clinf)>.actas-bar{margin:0 36px 12px}
+.main:has(.clinf)>#view{flex:1;min-height:0} .clinf{display:block;width:100%;height:100%;border:0;background:var(--bg)}
+/* a dialog inside the window: Workspace shades the rest of the page */
+.clinmod::after{content:"";position:fixed;inset:0;background:rgba(0,0,0,.3);backdrop-filter:blur(4px);z-index:50} .clinmod .clinf{position:relative;z-index:51}
+@media (max-width:900px){.main:has(.clinf){height:calc(100vh - 54px);height:calc(100dvh - 54px);padding:16px 0 0} .main:has(.clinf)>#nav{padding:0 16px} .clinlive #nav .seg{display:none}}
 /* v0.47 session observation: Workspace cards, rows, chips and buttons; only what a live screen needs is added here */
 .kvr b span{color:inherit}
 .ob-2 .opts label,.ob-2 .kvr .ltr{white-space:nowrap}
