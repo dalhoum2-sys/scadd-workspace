@@ -76,8 +76,10 @@ function viewCase(v, c, canEdit) {
     <div class="card" style="margin-top:14px"><h2 style="margin-top:0">${L('الأهداف والجلسات', 'Goals and sessions')}</h2>
       <p style="margin:0 0 10px">${L('الأهداف وبيانات الجلسات في نظام الجلسات. من هنا تطلب تعديل هدف أو ترسل فكرة أو تعليقًا إلى مشرف هذا الطفل.', 'Goals and session data are in the session system. From here you can ask to change a goal or send an idea or comment to this child\'s supervisor.')}</p>
       <div class="row">${clin ? `<a class="btn" href="${esc(clin)}" target="_blank" rel="noopener">${LI('افتح نظام الجلسات', 'Open the session system')}</a>` : ''}<a class="btn" href="#/forms/CS-REQ" id="creq">${LI('طلب أو ملاحظة للمشرف', 'Request or note to the supervisor')}</a></div></div>
+    ${canEdit || c.my_role === 'supervisor' ? `<div class="card" style="margin-top:14px" id="cmed"><h2 style="margin:0">${L('المعلومات الطبية', 'Medical information')}</h2></div>` : ''}
     <div class="card" style="margin-top:14px" id="cplan"><h2 style="margin-top:0">${L('الخطة الأسبوعية والمحجوز', 'Weekly plan and bookings')}</h2><p class="muted" style="margin:0">${L('جارٍ التحميل…', 'Loading…')}</p></div>`;
   if (canEdit) $('#ce').onclick = () => caseEdit(c);
+  if ($('#cmed')) medCase($('#cmed'), c.client_id);
   casePlan(c).catch((e) => { $('#cplan').innerHTML += `<p class="bad">${esc(errMsg(e))}</p>`; });
 }
 

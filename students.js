@@ -13,6 +13,9 @@ const stuOffice = () => has('GM', 'PD', 'AD');
 const STU_REG = (c) => ['active', 'paused'].includes(clEff(c));
 const STU = { q: '', prog: '', track: '', sup: '', sort: 'no', month: '' };
 const FILE_KIND = { report: ['تقرير', 'Report'], assessment: ['تقييم', 'Assessment'], plan: ['خطة', 'Plan'], consent: ['موافقة', 'Consent'], id: ['هوية أو شهادة ميلاد', 'ID or birth certificate'], medical: ['طبي', 'Medical'], school: ['مدرسي', 'School'], other: ['أخرى', 'Other'] };
+/* v0.41 (GM 27 Dec): diagnosis, medical notes and medical or assessment files are for the GM, the PD and the child's own supervisor only. The server enforces it (client_med_ok). */
+const MED_KINDS = ['medical', 'assessment'];
+const stuMed = () => has('GM', 'PD');
 const REL = { father: ['الأب', 'Father'], mother: ['الأم', 'Mother'], guardian: ['ولي الأمر', 'Guardian'], other: ['آخر', 'Other'] };
 const SVC = { behaviour: ['سلوكي (ABA)', 'Behaviour (ABA)'], speech: ['نطق ولغة', 'Speech and language'], ot: ['علاج وظيفي', 'Occupational therapy'], school: ['مدرسي', 'School'] };
 const WD = [['الأحد', 'Sun'], ['الاثنين', 'Mon'], ['الثلاثاء', 'Tue'], ['الأربعاء', 'Wed'], ['الخميس', 'Thu'], ['الجمعة', 'Fri'], ['السبت', 'Sat']];
@@ -103,6 +106,7 @@ const STU_SECTIONS = [
   { k: 'team', ar: 'فريق العمل', en: 'Team', family: true },
   { k: 'week', ar: 'الجدول', en: 'Schedule', family: true },
   { k: 'files', ar: 'الملفات', en: 'Files', family: true },
+  { k: 'medical', ar: 'المعلومات الطبية', en: 'Medical information', family: false, med: true },
   { k: 'family', ar: 'الأسرة', en: 'Family', family: true, office: true },
   { k: 'history', ar: 'الجلسات السابقة', en: 'Past sessions', family: false },
   { k: 'fees', ar: 'الرسوم', en: 'Fees', family: true, fees: true },
@@ -112,7 +116,7 @@ const STU_SECTIONS = [
 async function viewStudent(v, id) {
   if (!stuCan()) throw new Error('NOT_ALLOWED');
   const from = new Date(); from.setHours(0, 0, 0, 0); const to = new Date(from); to.setDate(to.getDate() + 14);
-  const [cl, idn, prof, en, ct, plan, wk, ap, files, gu, hist, enq, rv, ch, arc] = await Promise.all([
+  const [cl, idn, prof, en, ct, plan, wk, ap, files, gu, hist, enq, rv, ch, arc, med] = await Promise.all([
     stuQ(sb.from('client').select('*').eq('id', id)), stuQ(sb.from('client_identity').select('*').eq('client_id', id)),
     stuQ(sb.from('client_profile').select('*').eq('client_id', id)), stuQ(sb.from('enrolment').select('*').eq('client_id', id).order('start_date')),
     stuQ(sb.from('case_team').select('*').eq('client_id', id).is('to_date', null)), stuQ(sb.from('client_service_plan').select('*').eq('client_id', id)),
@@ -123,7 +127,8 @@ async function viewStudent(v, id) {
     stuQ(sb.from('client_session_month').select('*').eq('client_id', id).order('month', { ascending: false })),
     stuOffice() ? stuQ(sb.from('adm_enquiry').select('*').eq('client_id', id)) : [], stuOffice() ? stuQ(sb.from('adm_review').select('*').eq('client_id', id)) : [],
     stuFees() ? stuQ(sb.from('fin_charge').select('*').eq('client_id', id).order('service_month', { ascending: false })) : [],
-    stuFees() ? stuQ(sb.from('fin_charge_archive').select('*').eq('client_id', id).order('service_month', { ascending: false })) : []]);
+    stuFees() ? stuQ(sb.from('fin_charge_archive').select('*').eq('client_id', id).order('service_month', { ascending: false })) : [],
+    stuMed() ? stuQ(sb.from('client_medical').select('*').eq('client_id', id)) : []]);
   const c = cl[0]; if (!c) throw new Error('NOT_FOUND');
   const n = idn[0] || {}, p = prof[0] || {};
   const name = T(n.name_ar || n.name_en || '', n.name_en || n.name_ar || '') || c.client_no;
@@ -133,7 +138,7 @@ async function viewStudent(v, id) {
   const body = {
     basic: () => kv([[L('رقم الطالب', 'Student number'), `<span class="ltr">${esc(c.client_no)}</span>`], [L('الاسم بالعربية', 'Name in Arabic'), esc(n.name_ar || '')], [L('الاسم بالإنجليزية', 'Name in English'), `<span class="ltr">${esc(n.name_en || '')}</span>`],
       [L('تاريخ الميلاد', 'Birth date'), p.birth_date ? fmtDate(p.birth_date) : (c.birth_year ? L('سنة ', 'Year ') + c.birth_year : '')], [L('الجنس', 'Gender'), p.gender ? L(...(p.gender === 'm' ? ['ذكر', 'Male'] : ['أنثى', 'Female'])) : ''],
-      [L('المدرسة', 'School'), esc([p.school, p.grade].filter(Boolean).join(' · '))], [L('التشخيص', 'Diagnosis'), esc(p.diagnosis || '')], [L('تاريخ الالتحاق', 'Joined'), fmtDate(p.joined_on || c.first_seen)],
+      [L('المدرسة', 'School'), esc([p.school, p.grade].filter(Boolean).join(' · '))], [L('تاريخ الالتحاق', 'Joined'), fmtDate(p.joined_on || c.first_seen)],
       [L('الحالة', 'Status'), bdg(CL_ST, clEff(c))], [L('ملاحظات', 'Notes'), esc(p.notes || c.notes || '')]]),
     progs: () => en.length ? `<div class="tbl"><table><tr><th>${L('البرنامج', 'Programme')}</th><th>${L('المسار', 'Track')}</th><th>${L('البداية', 'Start')}</th><th>${L('الوضع', 'State')}</th></tr>${en.map((e) => `<tr><td>${esc(stuProg(e))}</td><td>${LI(...(TRACK[e.track] || [e.track, e.track]))}</td><td>${fmtDate(e.start_date)}</td><td>${bdg(EN_STATE, e.state)}</td></tr>`).join('')}</table></div>`
       + (plan.length ? `<h4>${L('الخطة الأسبوعية المعتمدة', 'Weekly plan')}</h4><div class="tbl"><table><tr><th>${L('الخدمة', 'Service')}</th><th>${L('جلسات في الأسبوع', 'Sessions a week')}</th><th>${L('مدة الجلسة', 'Minutes')}</th><th>${L('المعالج الرئيسي', 'Main therapist')}</th></tr>${plan.map((x) => `<tr><td>${LI(...(SVC[x.service] || [x.service, x.service]))}</td><td>${x.weekly_sessions ?? '—'}</td><td>${x.minutes ?? '—'}</td><td>${x.main_staff_id ? esc(sname(x.main_staff_id)) : '—'}</td></tr>`).join('')}</table></div>` : '')
@@ -147,6 +152,7 @@ async function viewStudent(v, id) {
     },
     files: () => (files.length ? `<div class="tbl"><table><tr><th>${L('الملف', 'File')}</th><th>${L('النوع', 'Kind')}</th><th>${L('التاريخ', 'Date')}</th><th>${L('يراه الأهل', 'Family sees')}</th></tr>${files.map((f) => `<tr><td><a href="#" data-f="${f.id}">${esc(f.title)}</a></td><td>${LI(...(FILE_KIND[f.kind] || FILE_KIND.other))}</td><td>${fmtDate(f.doc_date || f.created_at)}</td><td>${f.family_visible ? LI('نعم', 'Yes') : LI('لا', 'No')}</td></tr>`).join('')}</table></div>` : empty('لا ملفات بعد.', 'No files yet.'))
       + (stuOffice() ? `<div class="row" style="margin-top:8px"><button class="btn small primary" id="fup">${LI('رفع ملف', 'Upload a file')}</button></div>` : ''),
+    medical: () => medView(med[0]),
     family: () => gu.length ? `<div class="tbl"><table><tr><th>${L('الصلة', 'Relation')}</th><th>${L('الاسم', 'Name')}</th><th>${L('الهاتف', 'Phone')}</th><th>${L('البريد', 'Email')}</th><th>${L('بوابة الأهل', 'Parent portal')}</th><th></th></tr>${gu.map((g) => `<tr><td>${g.relation ? LI(...REL[g.relation]) : '—'}${g.is_primary ? ` <span class="badge b-approved">${LI('أساسي', 'Main')}</span>` : ''}</td><td>${esc(g.name || '')}</td><td class="ltr">${esc([g.phone, g.phone2].filter(Boolean).join(' · '))}</td><td class="ltr">${esc(g.email || '')}</td><td>${g.portal_user_id ? LI('مفعلة', 'Active') : LI('لاحقًا', 'Later')}</td><td><button type="button" class="btn small" data-gu="${g.id}">${LI('تعديل', 'Edit')}</button></td></tr>`).join('')}</table></div>`
       : empty('لا بيانات للأسرة بعد. لم تكن في النظام القديم.', 'No family details yet. The old system did not hold them.'),
     history: () => hist.length ? `<div class="note">${L('من الجدولة القديمة: «مُعلَّمة منجزة» هي علامة الجدولة فقط، وليست حضورًا معتمدًا ولا أساسًا للرسوم.', 'From the old scheduler: "marked done" is only the scheduler\'s mark, not confirmed attendance and not a basis for fees.')}</div>
@@ -162,12 +168,12 @@ async function viewStudent(v, id) {
       + (enq.length ? `<h4>${L('طلبات القبول', 'Enquiries')}</h4><div class="tbl"><table>${enq.map((e) => `<tr><td class="ltr">${esc(e.legacy_ref || e.ref)}</td><td>${fmtDate(e.enquiry_date)}</td><td>${LI(...EQ_TYPE[e.enquiry_type])}</td><td>${bdg(EQ_STAGE, e.stage)}</td></tr>`).join('')}</table></div>` : '')
       + `<h4>${L('المتابعات', 'Review items')}</h4><div id="crv"></div><div class="row" style="margin-top:8px"><a class="btn small" href="#/adm/c/${c.id}">${LI('السجل الإداري الكامل', 'Full admin record')}</a></div>`,
   };
-  const secs = STU_SECTIONS.filter((s) => (!s.fees || stuFees()) && (!s.office || stuOffice()) && !(has('FM') && !stuOffice() && !['basic', 'progs', 'fees'].includes(s.k)));
+  const secs = STU_SECTIONS.filter((s) => (!s.fees || stuFees()) && (!s.office || stuOffice()) && (!s.med || stuMed()) && !(has('FM') && !stuOffice() && !['basic', 'progs', 'fees'].includes(s.k)));
   /* v0.38: one small box per section with what matters most; a box opens to its full content, and editing happens inside it (GM 27 Dec). */
   const line = (t, cls) => (t ? `<p class="${cls || ''}">${t}</p>` : ''); const gap = (t) => line(t, 'gap');
   const uniq = (z) => [...new Set(z.filter(Boolean))]; const joined = (z) => esc(z.slice(0, 3).join('، ')) + (z.length > 3 ? ` ${L(`و${z.length - 3} غيرهم`, `and ${z.length - 3} more`)}` : '');
   const live = en.filter((e) => !['ended', 'cancelled'].includes(e.state)); const coming = ap.filter((a) => ['booked', 'confirmed'].includes(a.status) && new Date(a.end_at) > new Date());
-  const lack = [[p.birth_date, 'تاريخ الميلاد', 'birth date'], [p.gender, 'الجنس', 'gender'], [p.school, 'المدرسة', 'school'], [p.diagnosis, 'التشخيص', 'diagnosis']].filter((x) => !x[0]).map((x) => T(x[1], x[2]));
+  const lack = [[p.birth_date, 'تاريخ الميلاد', 'birth date'], [p.gender, 'الجنس', 'gender'], [p.school, 'المدرسة', 'school']].filter((x) => !x[0]).map((x) => T(x[1], x[2]));
   const g0 = gu[0]; const openRv = rv.filter((x) => !['closed', 'done', 'resolved'].includes(x.status));
   const brief = {
     basic: () => line(`${bdg(CL_ST, clEff(c))}${p.birth_date ? ` <span class="ltr">${fmtDate(p.birth_date)}</span>` : ''}`) + line(esc([p.school, p.grade].filter(Boolean).join(' · '))) + (lack.length && stuOffice() ? gap(`${L('ينقص', 'Missing')}: ${esc(lack.join('، '))}`) : ''),
@@ -176,20 +182,19 @@ async function viewStudent(v, id) {
       return (sp.length ? line(`${L('المشرف', 'Supervisor')}: <b>${esc(sp.join('، '))}</b>`) : gap(L('لا مشرف بعد', 'No supervisor yet'))) + (th.length ? line(`${L('المعالجون', 'Therapists')}: ${joined(th)}`) : ''); },
     week: () => coming.length ? line(`${L('القادم', 'Next')}: <b>${new Date(coming[0].start_at).toLocaleDateString(LOC(), { weekday: 'long', day: 'numeric', month: 'long' })} · <bdi>${hm(new Date(coming[0].start_at))}</bdi></b>`) + line(L(`المواعيد في أسبوعين: ${coming.length}`, `Appointments in two weeks: ${coming.length}`)) : gap(L('لا مواعيد محجوزة', 'Nothing booked')),
     files: () => files.length ? line(`<b>${L(`عدد الملفات: ${files.length}`, `${files.length} files`)}</b>`) + line(`${L('الأحدث', 'Latest')}: ${esc(files[0].title)}`) : line(L('لا ملفات بعد', 'No files yet'), 'muted'),
+    medical: () => med[0]?.diagnosis ? line(esc(med[0].diagnosis)) : gap(L('التشخيص غير مسجل', 'Diagnosis not recorded')),
     family: () => g0 ? line(`<b>${esc(g0.name || '')}</b>${g0.relation ? ` · ${L(...REL[g0.relation])}` : ''}`) + (g0.phone ? line(`<a class="ltr" href="tel:${esc(g0.phone.replace(/[^\d+]/g, ''))}">${esc(g0.phone)}</a>`) : gap(L('لا رقم هاتف', 'No phone number'))) : gap(L('لا بيانات للأسرة', 'No family details')),
     history: () => hist.length ? line(`${L('آخر شهر مسجل', 'Last recorded month')}: <b class="ltr">${String(hist[0].month).slice(0, 7)}</b>`) : line(L('لا سجل سابق', 'No past record'), 'muted'),
     fees: () => { const x = ch.find((q) => !q.cancelled); return x ? line(`<b class="ltr">${jd(x.net)}</b> · <span class="ltr">${String(x.service_month).slice(0, 7)}</span>`) : arc.length ? line(`<b class="ltr">${jd(arc[0].amount)}</b> · <span class="ltr">${String(arc[0].service_month).slice(0, 7)}</span>`) : line(L('لا رسوم مسجلة', 'No fees recorded'), 'muted'); },
     admin: () => (c.file_check === 'incomplete' ? gap(L('الملف ناقص', 'File incomplete')) : line(L('الملف مكتمل أساسيًا', 'File basically complete'))) + (openRv.length ? line(L(`متابعات مفتوحة: ${openRv.length}`, `Open review items: ${openRv.length}`)) : ''),
   };
-  const act = { basic: ['تعديل', 'Edit'], family: ['إضافة', 'Add'], files: ['رفع ملف', 'Upload'] };
+  const act = { basic: ['تعديل', 'Edit'], medical: ['تعديل', 'Edit'], family: ['إضافة', 'Add'], files: ['رفع ملف', 'Upload'] };
   v.innerHTML = `<div class="page-head"><div><h1>${esc(name)}</h1><div class="muted ltr" style="text-align:start"><bdi>${esc(c.client_no)}</bdi></div></div></div>
     <div class="bx-grid">${secs.map((s) => `<section class="card bx" id="sec-${s.k}"><header><button type="button" class="bx-h" data-open="${s.k}" aria-expanded="false"><h3>${L(s.ar, s.en)}</h3></button>
       ${act[s.k] && stuOffice() ? `<button type="button" class="btn small" data-edit="${s.k}">${LI(...act[s.k])}</button>` : ''}</header><div class="bx-s" data-open="${s.k}">${brief[s.k]()}</div><div class="bx-b" hidden></div></section>`).join('')}</div>`;
   const wire = (box) => {
     if (box.querySelector('#crv')) { $('#crv').innerHTML = admReviewTable(rv, { clients: [c] }, false); admWireReviews($('#crv'), rv); }
-    box.querySelectorAll('[data-f]').forEach((a) => a.onclick = async (e) => { e.preventDefault(); const f = files.find((x) => x.id === a.dataset.f);
-      if (f.url) return window.open(f.url, '_blank', 'noopener');
-      const { data, error } = await sb.storage.from('client-files').createSignedUrl(f.path, 300); if (error) return toast(errMsg(error), true); window.open(data.signedUrl, '_blank', 'noopener'); });
+    box.querySelectorAll('[data-f]').forEach((a) => a.onclick = (e) => { e.preventDefault(); openClientFile(files.find((x) => x.id === a.dataset.f)); });
     if (box.querySelector('#fup')) $('#fup').onclick = () => stuUpload(c);
     box.querySelectorAll('[data-gu]').forEach((b) => b.onclick = () => edit('family', gu.find((x) => x.id === b.dataset.gu)));
   };
@@ -198,7 +203,7 @@ async function viewStudent(v, id) {
     v.querySelectorAll('.bx').forEach((s) => { const on = s.id === 'sec-' + k; s.classList.toggle('open', on); const b = s.querySelector('.bx-b'); b.hidden = !on; if (!on) b.innerHTML = ''; s.querySelector('.bx-s').hidden = on; s.querySelector('.bx-h').setAttribute('aria-expanded', on); });
     if (!k) return; const s = $('#sec-' + k), b = s.querySelector('.bx-b'); if (fill) fill(b); else { b.innerHTML = body[k](); wire(b); } s.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
-  const edit = (k, x) => (k === 'files' ? stuUpload(c) : show(k, (b) => (k === 'basic' ? stuEdit(b, c, n, p, () => show(null)) : stuGuardian(b, c, x, gu, () => show('family')))));
+  const edit = (k, x) => (k === 'files' ? stuUpload(c) : show(k, (b) => (k === 'basic' ? stuEdit(b, c, n, p, () => show(null)) : k === 'medical' ? medEdit(b, c.id, med[0], () => show('medical')) : stuGuardian(b, c, x, gu, () => show('family')))));
   v.querySelectorAll('[data-open]').forEach((b) => b.onclick = (e) => { if (e.target.closest('a')) return; const k = b.dataset.open; show($('#sec-' + k).classList.contains('open') ? null : k); });
   v.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => edit(b.dataset.edit));
 }
@@ -221,10 +226,45 @@ function stuGuardian(box, c, g, all, back) {
     toast(L('تم الحفظ', 'Saved')); route(); };
 }
 
-function stuUpload(c) {
+function medView(m) {
+  m = m || {}; const row = (ar, en, x) => `<div class="k">${L(ar, en)}</div><div>${x ? esc(x) : '—'}</div>`;
+  return `<div class="kv">${row('التشخيص', 'Diagnosis', m.diagnosis)}${row('مصدر التشخيص', 'Source of the diagnosis', m.diagnosis_source)}${row('ملاحظات طبية', 'Medical notes', m.medical_notes)}</div>
+    <p class="muted" style="margin:8px 0 0">${L('لا يراها إلا المدير العام ومديرة البرامج ومشرف الطفل.', 'Only the General Manager, the Program Director and the child\'s supervisor can see this.')}</p>`;
+}
+function medEdit(box, clientId, m, back) {
+  m = m || {};
+  box.innerHTML = `<form class="form"><div class="grid g2">
+    <div class="field"><label class="lbl">${L('التشخيص', 'Diagnosis')}</label><input type="text" name="diagnosis" value="${esc(m.diagnosis || '')}"></div>
+    <div class="field"><label class="lbl">${L('مصدر التشخيص (التقرير وتاريخه)', 'Source of the diagnosis (report and date)')}</label><input type="text" name="diagnosis_source" value="${esc(m.diagnosis_source || '')}"></div></div>
+    <div class="field"><label class="lbl">${L('ملاحظات طبية (أدوية، حساسية، تنبيهات)', 'Medical notes (medication, allergies, warnings)')}</label><textarea name="medical_notes" rows="3">${esc(m.medical_notes || '')}</textarea></div>${stuFormBtns()}</form>`;
+  box.querySelector('[data-x]').onclick = back;
+  box.querySelector('form').onsubmit = async (ev) => { ev.preventDefault();
+    const { error } = await sb.from('client_medical').upsert({ client_id: clientId, ...formRow(ev.target) }); if (error) return toast(errMsg(error), true);
+    toast(L('تم الحفظ', 'Saved')); route(); };
+}
+async function openClientFile(f) {
+  if (f.url) return window.open(f.url, '_blank', 'noopener');
+  const { data, error } = await sb.storage.from('client-files').createSignedUrl(f.path, 300); if (error) return toast(errMsg(error), true); window.open(data.signedUrl, '_blank', 'noopener');
+}
+/* The child's supervisor works from the case page, so the medical box lives there too. */
+async function medCase(box, clientId) {
+  const [med, files] = await Promise.all([stuQ(sb.from('client_medical').select('*').eq('client_id', clientId)), stuQ(sb.from('client_file').select('*').eq('client_id', clientId).in('kind', MED_KINDS).order('created_at', { ascending: false }))]);
+  if (!box.isConnected) return;
+  const draw = () => {
+    box.innerHTML = `<div class="row" style="justify-content:space-between"><h2 style="margin:0">${L('المعلومات الطبية', 'Medical information')}</h2><div class="row"><button type="button" class="btn small" id="cmf">${LI('رفع ملف', 'Upload a file')}</button><button type="button" class="btn small" id="cme">${LI('تعديل', 'Edit')}</button></div></div>
+      <div id="cmb" style="margin-top:10px">${medView(med[0])}</div>${files.length ? `<div class="needs" style="margin-top:10px">${files.map((f) => `<a href="#" data-f="${f.id}"><span class="dot"></span><span>${esc(f.title)} <span class="muted">· ${L(...FILE_KIND[f.kind])} · ${fmtDate(f.doc_date || f.created_at)}</span></span></a>`).join('')}</div>` : ''}`;
+    box.querySelector('#cme').onclick = () => medEdit(box.querySelector('#cmb'), clientId, med[0], draw);
+    box.querySelector('#cmf').onclick = () => stuUpload({ id: clientId }, MED_KINDS);
+    box.querySelectorAll('[data-f]').forEach((a) => a.onclick = (e) => { e.preventDefault(); openClientFile(files.find((x) => x.id === a.dataset.f)); });
+  };
+  draw();
+}
+
+function stuUpload(c, only) {
+  const kinds = only || Object.keys(FILE_KIND).filter((k) => stuMed() || !MED_KINDS.includes(k));
   modal(`<h2>${L('رفع ملف للطالب', 'Upload a file for the student')}</h2><form id="uf" class="form">
     <div class="field"><label class="lbl">${L('العنوان', 'Title')} *</label><input type="text" name="title" required></div>
-    <div class="grid g2"><div class="field"><label class="lbl">${L('النوع', 'Kind')}</label><select name="kind">${Object.entries(FILE_KIND).map(([k, t]) => `<option value="${k}">${L(...t)}</option>`).join('')}</select></div>
+    <div class="grid g2"><div class="field"><label class="lbl">${L('النوع', 'Kind')}</label><select name="kind">${kinds.map((k) => `<option value="${k}">${L(...FILE_KIND[k])}</option>`).join('')}</select>${stuMed() || only ? '' : `<p class="muted" style="margin:4px 0 0">${L('التقارير الطبية والتقييمات يرفعها مشرف الطفل أو مديرة البرامج.', 'Medical reports and assessments are uploaded by the child\'s supervisor or the Program Director.')}</p>`}</div>
     <div class="field"><label class="lbl">${L('تاريخ الوثيقة', 'Document date')}</label><input type="date" name="doc_date"></div></div>
     <div class="field"><label class="lbl">${L('الملف (PDF أو صورة أو Word، حتى 20 ميغابايت)', 'File (PDF, image or Word, up to 20 MB)')} *</label><input type="file" name="file" required accept=".pdf,image/*,.doc,.docx"></div>
     <label class="row" style="gap:6px"><input type="checkbox" name="family_visible"> ${L('يمكن أن تراه الأسرة في بوابة الأهل لاحقًا', 'The family may see it in the parent portal later')}</label>
@@ -245,7 +285,6 @@ function stuEdit(box, c, n, p, back) {
     <div class="field"><label class="lbl">${L('الجنس', 'Gender')}</label><select name="gender"><option value="">—</option><option value="m" ${p.gender === 'm' ? 'selected' : ''}>${L('ذكر', 'Male')}</option><option value="f" ${p.gender === 'f' ? 'selected' : ''}>${L('أنثى', 'Female')}</option></select></div>
     <div class="field"><label class="lbl">${L('المدرسة', 'School')}</label><input type="text" name="school" value="${esc(p.school || '')}"></div>
     <div class="field"><label class="lbl">${L('الصف', 'Grade')}</label><input type="text" name="grade" value="${esc(p.grade || '')}"></div>
-    <div class="field"><label class="lbl">${L('التشخيص', 'Diagnosis')}</label><input type="text" name="diagnosis" value="${esc(p.diagnosis || '')}"></div>
     <div class="field"><label class="lbl">${L('تاريخ الالتحاق', 'Joined')}</label><input type="date" name="joined_on" value="${p.joined_on || ''}"></div></div>
     <div class="field"><label class="lbl">${L('ملاحظات', 'Notes')}</label><input type="text" name="notes" value="${esc(p.notes || '')}"></div>${stuFormBtns()}</form>`;
   box.querySelector('[data-x]').onclick = back;
