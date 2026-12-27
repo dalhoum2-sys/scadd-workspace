@@ -432,8 +432,8 @@ h3.section{font-size:15px;color:var(--muted);font-weight:600;margin:20px 4px 10p
 .is-w{flex:none;max-width:42%;text-align:end;font-size:13.5px;color:var(--muted)} .is-w b{color:var(--ink);font-weight:600} .is-w small{display:block;font-size:12.5px}
 .is-b{padding:0 21px 16px} .is-p{background:var(--bg);border-radius:12px;padding:9px 13px;margin:0 0 12px;font-size:14px} .is-b .kv{margin-bottom:12px} .is-c{margin-top:18px} .is-c>summary{cursor:pointer;color:var(--muted);margin:0 4px 10px}
 /* v0.42 data entry window: the frame takes the whole working area */
-.main:has(.clinf){max-width:none;padding:12px 0 0;height:100vh;height:100dvh;display:flex;flex-direction:column}
-.main:has(.clinf)>.backbtn{align-self:flex-start;margin:16px 36px 0;flex:none}
-.main>*:has(>.clinf),.clinf{flex:1;min-height:0;display:flex}
-.clinf{display:block;width:100%;height:100%;border:0;background:var(--bg)}
-@media (max-width:900px){.main:has(.clinf){height:calc(100vh - 54px);height:calc(100dvh - 54px);padding:0}.main:has(.clinf)>.backbtn{margin:12px 16px 0}}
+.main:has(.clinf){max-width:none;padding:28px 0 0;height:100vh;height:100dvh;display:flex;flex-direction:column} .main:has(.clinf)>#nav{padding:0 36px;flex:none} .main:has(.clinf)>.actas-bar{margin:0 36px 12px}
+.main:has(.clinf)>#view{flex:1;min-height:0} .clinf{display:block;width:100%;height:100%;border:0;background:var(--bg)}
+/* a dialog inside the window: Workspace shades the rest of the page */
+.clinmod::after{content:"";position:fixed;inset:0;background:rgba(0,0,0,.3);backdrop-filter:blur(4px);z-index:50} .clinmod .clinf{position:relative;z-index:51}
+@media (max-width:900px){.main:has(.clinf){height:calc(100vh - 54px);height:calc(100dvh - 54px);padding:16px 0 0} .main:has(.clinf)>#nav{padding:0 16px} .clinlive #nav .seg{display:none}}

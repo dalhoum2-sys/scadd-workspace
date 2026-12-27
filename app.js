@@ -251,7 +251,7 @@ function places() {
   if (has('GM', 'FM')) P.push({ k: 'money', ic: '◈', cl: 'amber', ar: 'المال', en: 'Money', pages: [['pay', 'الرواتب', 'Payroll'], ['inc', 'الرسوم', 'Fees'], ['inc/bank', 'البنك', 'Bank']] });
   P.push({ k: 'requests', ic: '✉', cl: 'blue', ar: 'الطلبات', en: 'Requests', count: c.inbox,
     pages: [['forms', 'طلب جديد', 'New request'], ['inbox', 'بانتظاري', 'Waiting for me'], ['mine', 'طلباتي', 'Mine'], ['work', 'المهام', 'Tasks'], ['records', 'السجلات', 'Records'], ...(has('GM', 'PD', 'AD') ? [['letters', 'الصادر والوارد', 'Correspondence']] : [])] });
-  if (has(...CLIN_ROLES)) P.push({ k: 'sessions', ic: '▶', cl: 'teal', ar: 'الجلسات', en: 'Sessions', pages: [['clinical', 'نظام الجلسات', 'Session system']] });
+  if (has(...CLIN_ROLES)) P.push({ k: 'sessions', ic: '▶', cl: 'teal', ar: 'الجلسات', en: 'Sessions', pages: clinPages() });
   return P;
 }
 /* Which page key a route belongs to, e.g. #/hr/month/2026-12 → hr/month, #/adm/c/<id> → adm/clients */
@@ -259,6 +259,7 @@ function pageKey(page, arg) {
   if (page === 'hr') return ['month', 'attendance', 'leave'].includes(arg) ? 'hr/month' : 'hr';
   if (page === 'adm') return ['students', 's'].includes(arg) ? 'adm/students' : arg === 'archive' ? 'adm/archive' : ['clients', 'c', 'enrolments'].includes(arg) ? 'adm/archive' : 'adm';
   if (page === 'inc') return arg === 'bank' ? 'inc/bank' : 'inc';
+  if (page === 'clinical') return ['kids', 'goals', 'consult', 'records'].includes(arg) ? 'clinical/' + arg : arg && arg !== 'open' && !has('PD') ? 'clinical/kids' : 'clinical';
   if (page === 'sub') return 'records';
   if (page === 'hours') return 'ops';
   if (page === 'plan') return 'sched';
@@ -267,9 +268,15 @@ function pageKey(page, arg) {
   if (page === 'dp') return has('GM', 'PD', 'OP') ? 'absences' : 'home';
   return page || 'home';
 }
+const curPlace = (P, page, arg) => { const key = pageKey(page, arg); return P.find((p) => p.pages.some(([k]) => k === key)) || (page === 'pay' ? P.find((p) => p.k === 'money') : null); };
+/* Back and the page switch */
+function navHtml(P, cur, page, arg) {
+  const key = pageKey(page, arg);
+  return `${navIsTop(P) ? '' : `<a class="backbtn" id="bk" href="${esc(navParent(page, arg))}">${LANG === 'en' ? '‹' : '›'} ${L('رجوع', 'Back')}</a>`}${cur && cur.pages.length > 1 ? `<nav class="seg">${cur.pages.map(([k, ar, en]) => `<a class="${k === key ? 'on' : ''}" href="#/${k}">${L(ar, en)}${k === 'inbox' && S.ctx.inbox ? ` <span class="count">${S.ctx.inbox}</span>` : CLIN.n[k] ? ` <span class="count">${CLIN.n[k]}</span>` : ''}</a>`).join('')}</nav>` : ''}`;
+}
+function navWire() { const bk = $('#bk'); if (bk) bk.onclick = (e) => { if (CLIN.inner && $('#clinf')) { e.preventDefault(); clinSay({ scadd: 'back' }); } else if (NAV.length > 1) { e.preventDefault(); history.back(); } }; }
 function renderShell(page, arg) {
-  const me = S.ctx.staff; const key = pageKey(page, arg); const P = places();
-  const cur = P.find((p) => p.pages.some(([k]) => k === key)) || (page === 'pay' ? P.find((p) => p.k === 'money') : null);
+  const me = S.ctx.staff; const P = places(); const cur = curPlace(P, page, arg);
   const other = LANG === 'en' ? ['ar', 'العربية'] : ['en', 'English'];
   $('#app').innerHTML = `<div class="topbar"><b>${L('سكاد', 'SCADD')}</b><span class="row" style="gap:6px"><button id="lo2">${LI('خروج', 'Sign out')}</button><button id="mb">☰</button></span></div>
   <div class="shell"><aside class="side" id="side">
@@ -287,10 +294,10 @@ function renderShell(page, arg) {
         <a href="#" id="lo">${L('خروج', 'Sign out')}</a>
         <div class="sub">${esc(CFG.version)}</div></div>
       ${me.status === 'trial' ? `<div class="badge b-returned" style="margin-top:6px">${LI('فترة تجربة', 'Probation')}</div>` : ''}</div>
-  </aside><main class="main">${S.leftover ? `<div class="actas-bar"><span>${L(`هذا المتصفح ما زال داخل حساب ${T(me.name_ar, me.name_en || me.name_ar)} من تجربة سابقة، وليس حسابك.`, `This browser is still inside ${T(me.name_ar, me.name_en || me.name_ar)}'s account from an earlier test, not yours.`)}</span><button class="btn small" id="aaOut">${LI('خروج والعودة لحسابي', 'Sign out and back to my account')}</button></div>` : ''}${ACTAS.on() ? `<div class="actas-bar"><span>${L(`تجربة: أنت داخل حساب ${ACTAS.name()} في هذا التبويب فقط. ما ترسله يُسجَّل باسمه. حسابك في التبويبات الأخرى لم يتغير.`, `Test: you are inside ${ACTAS.name()}'s account in this tab only. What you send is recorded under their name. Your own account in other tabs is unchanged.`)}</span><button class="btn small" id="aaBack">${LI('إنهاء التجربة', 'End test')}</button></div>` : ''}${navIsTop(P) ? '' : `<a class="backbtn" id="bk" href="${esc(navParent(page, arg))}">${LANG === 'en' ? '‹' : '›'} ${L('رجوع', 'Back')}</a>`}${cur && cur.pages.length > 1 ? `<nav class="seg">${cur.pages.map(([k, ar, en]) => `<a class="${k === key ? 'on' : ''}" href="#/${k}">${L(ar, en)}${k === 'inbox' && S.ctx.inbox ? ` <span class="count">${S.ctx.inbox}</span>` : ''}</a>`).join('')}</nav>` : ''}<div id="view"><div class="boot">…</div></div></main></div>`;
+  </aside><main class="main">${S.leftover ? `<div class="actas-bar"><span>${L(`هذا المتصفح ما زال داخل حساب ${T(me.name_ar, me.name_en || me.name_ar)} من تجربة سابقة، وليس حسابك.`, `This browser is still inside ${T(me.name_ar, me.name_en || me.name_ar)}'s account from an earlier test, not yours.`)}</span><button class="btn small" id="aaOut">${LI('خروج والعودة لحسابي', 'Sign out and back to my account')}</button></div>` : ''}${ACTAS.on() ? `<div class="actas-bar"><span>${L(`تجربة: أنت داخل حساب ${ACTAS.name()} في هذا التبويب فقط. ما ترسله يُسجَّل باسمه. حسابك في التبويبات الأخرى لم يتغير.`, `Test: you are inside ${ACTAS.name()}'s account in this tab only. What you send is recorded under their name. Your own account in other tabs is unchanged.`)}</span><button class="btn small" id="aaBack">${LI('إنهاء التجربة', 'End test')}</button></div>` : ''}<div id="nav">${navHtml(P, cur, page, arg)}</div><div id="view"><div class="boot">…</div></div></main></div>`;
   const ab = $('#aaBack'); if (ab) ab.onclick = () => ACTAS.stop();
   const ao = $('#aaOut'); if (ao) ao.onclick = leaveLeftover;
-  const bk = $('#bk'); if (bk) bk.onclick = (e) => { if (NAV.length > 1) { e.preventDefault(); history.back(); } };
+  navWire();
   $('#lo').onclick = (e) => { e.preventDefault(); if (ACTAS.on()) ACTAS.stop(); else leaveLeftover(); };
   $('#lo2').onclick = () => { if (ACTAS.on()) ACTAS.stop(); else leaveLeftover(); };
   $('#lang').onclick = (e) => { e.preventDefault(); setLang(other[0]); };
@@ -324,7 +331,7 @@ function navIsTop(P) {
 }
 function navParent(page, arg) {
   const m = { sub: '#/mine', forms: '#/forms', records: '#/records', person: '#/team', team: '#/team', file: '#/home', as: '#/as',
-    hours: '#/ops', cases: '#/cases', plan: '#/sched', role: '#/roles', work: '#/work', hr: '#/hr', adm: '#/adm', inc: '#/inc', pay: '#/pay', admin: '#/admin', dash: '#/dash', issues: '#/issues', cal: '#/cal' };
+    hours: '#/ops', cases: '#/cases', plan: '#/sched', role: '#/roles', work: '#/work', hr: '#/hr', adm: '#/adm', inc: '#/inc', pay: '#/pay', admin: '#/admin', dash: '#/dash', issues: '#/issues', cal: '#/cal', clinical: '#/clinical' };
   if (page === 'adm' && arg === 's') return '#/adm/students';
   if (page === 'adm' && ['c', 'clients', 'enrolments'].includes(arg)) return '#/adm/archive';
   if (page === 'as' && !arg) return '#/home';
@@ -334,6 +341,8 @@ function navParent(page, arg) {
 async function route() {
   navTrack();
   const [, page, arg, arg2] = (location.hash || '#/home').split('/');
+  if (page === 'clinical' && clinKeep(arg)) return;
+  document.body.classList.remove('clinmod', 'clinlive');
   renderShell(page || 'home', arg);
   const v = $('#view');
   try {
@@ -805,22 +814,55 @@ async function viewLibrary(v) {
 
 /* ---------------- clinical link ---------------- */
 /* The data entry window: the clinical system framed inside this page. The person is already signed in here, so this page
-   asks the database for a one-time ticket and hands it to the frame, which signs in with it. Nothing else crosses the frame. */
-const CLIN = { child: null };
+   asks the database for a one-time ticket and hands it to the frame, which signs in with it. Workspace draws everything around
+   the entry fields itself (page switch, Back, messages, the shade behind a dialog), so the window looks like any other page.
+   To the frame: ticket, language, page to open, and the names and numbers of children and staff as Workspace shows them.
+   From the frame: which page is open, how many items wait, messages to show. */
+const CLIN = { child: null, ready: false, inner: false, views: null, n: {} };
+const CLIN_PG = { '': 'home', kids: 'student', goals: 'targets', consult: 'consult', records: 'sessions' };
+const clinDef = () => (has('PD') ? 'student' : 'home');
+function clinPages() {
+  const all = has('PD') ? [['clinical', 'معلومات الأطفال', 'Child information', 'student'], ['clinical/goals', 'الأهداف', 'Goals', 'targets'], ['clinical/consult', 'الاستشارات', 'Consultations', 'consult'], ['clinical/records', 'السجلات', 'Records', 'sessions']]
+    : [['clinical', 'الجلسات', 'Sessions', 'home'], ...(has('BA', 'QS', 'SL', 'OT', 'IH') ? [['clinical/kids', 'أطفالي', 'My children', 'student']] : []), ['clinical/records', 'السجلات', 'Records', 'sessions']];
+  return all.filter((p) => p[0] === 'clinical' || !CLIN.views || CLIN.views.includes(p[3]));
+}
+const clinPage = (arg) => (arg && CLIN_PG[arg]) || clinDef();
+const clinHash = (page) => '#/' + (clinPages().find((p) => p[3] === page) || ['clinical'])[0];
+function clinSay(m) { const f = $('#clinf'); if (f) f.contentWindow.postMessage(m, new URL(f.src).origin); }
+function clinNav() { const [, page, arg] = location.hash.split('/'); const P = places(); $('#nav').innerHTML = navHtml(P, curPlace(P, page, arg), page, arg); navWire(); }
+/* Moving between the pages of the window keeps it open: nothing is loaded again. */
+function clinKeep(arg) {
+  if (!CLIN.ready || !$('#clinf') || (arg && arg !== 'open' && !CLIN_PG[arg])) return false;
+  CLIN.inner = false; $('#side').classList.remove('open'); clinNav(); clinSay({ scadd: 'open', page: clinPage(arg) }); return true;
+}
 window.addEventListener('message', async (e) => {
   const f = $('#clinf'); if (!f || e.source !== f.contentWindow || e.origin !== new URL(f.src).origin) return;
   const m = e.data || {}; const to = e.origin;
   if (m.scadd === 'go' && m.to === '#/forms/F11') { location.hash = m.to + (/^[0-9a-f-]{36}$/i.test(m.appointment || '') ? '/' + m.appointment : ''); return; }
+  if (m.scadd === 'toast') { toast(esc(String(m.text || '').slice(0, 300)), !!m.bad); return; }
+  if (m.scadd === 'modal') { document.body.classList.toggle('clinmod', !!m.on); return; }
+  if (m.scadd === 'at') { clinAt(m); return; }
   if (m.scadd !== 'ready') return;
-  let ticket = null; let error = null;
-  try { ticket = await rpc('clinical_ticket_new'); } catch (x) { error = navigator.onLine ? 'FAILED' : 'NET'; }
-  if (f.isConnected) f.contentWindow.postMessage({ scadd: 'ticket', ticket, error, lang: LANG, child: CLIN.child }, to);
+  CLIN.ready = false; let ticket = null; let error = null;
+  try { ticket = await rpc('clinical_ticket_new'); await loadCases(); } catch (x) { error = navigator.onLine ? 'FAILED' : 'NET'; }
+  const names = Object.fromEntries([...(S.cases || []).map((c) => [c.client_no, c.name_ar || '', c.name_en || c.name_ar || '']), ...S.staff.map((s) => [s.code, s.full_name_ar || '', s.full_name_en || s.full_name_ar || ''])].filter((x) => x[0] && x[1]).map(([k, ar, en]) => [k, T(ar, en)]));
+  if (f.isConnected) f.contentWindow.postMessage({ scadd: 'ticket', ticket, error, lang: LANG, child: CLIN.child, page: clinPage(location.hash.split('/')[2]), names }, to);
 });
+/* A record opened inside the window is a step like any other: it gets an address and a Back button. */
+function clinAt(m) {
+  CLIN.ready = true; CLIN.inner = !!m.inner; CLIN.views = Array.isArray(m.views) ? m.views : null;
+  CLIN.n = Object.fromEntries(clinPages().filter((p) => Number(m.n?.[p[3]]) > 0).map((p) => [p[0], Number(m.n[p[3]])]));
+  const h = location.hash; const top = navIsTop(places());
+  if (m.deep && top) { history.pushState(null, '', h + '/open'); NAV.push(h + '/open'); }
+  else if (!m.deep && h !== clinHash(m.page)) { history.replaceState(null, '', clinHash(m.page)); NAV.length = 0; NAV.push(location.hash); }
+  document.body.classList.toggle('clinlive', !!m.live); clinNav();
+}
 async function viewClinical(v, id) {
   const url = S.ctx.settings?.clinical_app_url;
   if (ACTAS.on()) { v.innerHTML = `<div class="card">${L('لا يُفتح إدخال البيانات من داخل حساب موظف آخر، لأن السجلات تُحفظ باسمه.', 'Data entry does not open from inside another person\'s account, because records are saved in their name.')}</div>`; return; }
   if (!url) { v.innerHTML = `<div class="card">${L('إدخال البيانات غير متاح الآن.', 'Data entry is not available right now.')}</div>`; return; }
-  CLIN.child = id ? (await loadCases(), (S.cases || []).find((c) => c.client_id === id)?.client_no || null) : null;
+  CLIN.ready = false; CLIN.inner = false;
+  CLIN.child = id && id !== 'open' && !CLIN_PG[id] ? (await loadCases(), (S.cases || []).find((c) => c.client_id === id)?.client_no || null) : null;
   v.innerHTML = `<iframe id="clinf" class="clinf" title="${esc(T('إدخال البيانات', 'Data entry'))}" allow="screen-wake-lock; clipboard-write; fullscreen" src="${esc(url)}"></iframe>`;
 }
 
