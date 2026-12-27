@@ -77,7 +77,7 @@ async function adminDevices(ab) {
   const none = staff.filter((p) => !p.devices.some((x) => x.status === 'approved'));
   const info = (x) => `<b><bdi>${esc(x.label)}</bdi></b> <span class="muted">· ${L(...DEV_SLOT[x.slot])}${x.app ? ` · ${L('التطبيق المثبّت', 'installed app')}` : ''}</span>
       <div class="sub">${L('الرمز', 'Code')} <b class="ltr">${esc(x.code)}</b> · ${L('آخر استخدام', 'last used')} ${fmtDT(x.last_seen)}${x.ip ? ` · <span class="ltr">IP ${esc(x.ip)}</span>` : ''}</div>
-      ${x.shared ? `<div class="bad" style="font-size:13px">${L('الجهاز نفسه يُستخدم أيضًا بحساب', 'The same device is also used with the account of')}: ${x.shared.map((o) => `<bdi>${esc(nm(o))}</bdi>`).join('، ')}</div>` : ''}`;
+      ${x.shared ? `<div style="font-size:13px;color:var(--bad)">${L('الجهاز نفسه يُستخدم أيضًا بحساب', 'The same device is also used with the account of')}: ${x.shared.map((o) => `<bdi>${esc(nm(o))}</bdi>`).join('، ')}</div>` : ''}`;
   ab.innerHTML = `<div class="card"><h2 style="margin-top:0">${d.enforce ? L('المنع يعمل', 'Blocking is on') : L('تسجيل فقط، لا يُمنع أحد الآن', 'Recording only, nobody is blocked now')}</h2>
       <p style="margin:0 0 10px">${d.enforce ? L('لا يفتح النظام إلا على جهاز وافقت عليه، حتى لو كان البريد وكلمة المرور صحيحين.', 'The system opens only on a device you approved, even with the correct email and password.')
         : L('تُسجَّل الأجهزة وتنتظر موافقتك. عند تشغيل المنع لا يفتح النظام إلا على جهاز وافقت عليه.', 'Devices are recorded and wait for your approval. Once blocking is on, the system opens only on a device you approved.')}
@@ -102,7 +102,7 @@ async function adminDevices(ab) {
     modal(`<h2>${d.enforce ? L('إيقاف المنع', 'Turn blocking off') : L('تشغيل المنع', 'Turn blocking on')}</h2>
       <p>${d.enforce ? L('سيفتح النظام على أي جهاز ببريد سكاد صحيح. يستمر تسجيل الأجهزة.', 'The system will open on any device with a valid SCADD email. Devices are still recorded.')
         : L('يُمنع فورًا كل جهاز لم توافق عليه، ويرى صاحبه رمزًا يعطيك إياه.', 'Every device you have not approved is blocked at once, and its user sees a code to give you.')}</p>
-      ${!d.enforce && none.length ? `<p class="bad">${L('هؤلاء بلا جهاز موافق عليه وسيُمنعون الآن', 'These people have no approved device and will be blocked now')}: ${none.map((p) => `<bdi>${esc(nm(p))}</bdi>`).join('، ')}</p>` : ''}
+      ${!d.enforce && none.length ? `<p style="color:var(--bad)">${L('هؤلاء بلا جهاز موافق عليه وسيُمنعون الآن', 'These people have no approved device and will be blocked now')}: ${none.map((p) => `<bdi>${esc(nm(p))}</bdi>`).join('، ')}</p>` : ''}
       <div class="row"><button class="btn primary" id="dvGo">${d.enforce ? LI('أوقف المنع', 'Turn blocking off') : LI('شغّل المنع', 'Turn blocking on')}</button><button class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div>`);
     $('#dvGo').onclick = async () => { $('#dvGo').disabled = true; try { await rpc('device_enforce', { p_on: !d.enforce }); closeModal(); toast(L('تم الحفظ', 'Saved')); await adminDevices(ab); } catch (e) { toast(errMsg(e), true); } };
   };
