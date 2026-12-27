@@ -53,7 +53,7 @@ const STATUS = {
 const DECISION = {
   submit: ['رفع', 'Submitted'], approve: ['اعتماد', 'Approved'], review: ['مراجعة وتمرير', 'Reviewed'], record: ['تسجيل', 'Recorded'],
   acknowledge: ['اطلاع', 'Acknowledged'], complete: ['إنجاز', 'Completed'], reject: ['رفض', 'Rejected'], return: ['إعادة للتعديل', 'Returned'],
-  comment: ['تعليق', 'Comment'], resubmit: ['إعادة رفع', 'Resubmitted'], cancel: ['إلغاء', 'Cancelled'], close: ['إغلاق', 'Closed'],
+  comment: ['تعليق', 'Comment'], resubmit: ['إعادة رفع', 'Resubmitted'], cancel: ['إلغاء', 'Cancelled'], close: ['إغلاق', 'Closed'], stop: ['إيقاف', 'Stopped'],
 };
 const ACTION_BTN = {
   approve: ['اعتماد', 'Approve'], review: ['مراجعة وتمرير', 'Review and pass on'], record: ['تسجيل', 'Record'],
@@ -76,6 +76,8 @@ function toast(msg, err = false) {
 const ERRORS = {
   NOT_ALLOWED_TO_SUBMIT: ['لا تملك صلاحية رفع هذا النموذج', 'You cannot submit this form'],
   NOT_YOUR_STEP: ['هذه الخطوة ليست لك', 'This step is not yours'],
+  COVER_REQUIRED: ['اختر البديل أو «لا تحتاج إلى تغطية»', 'Choose the cover, or "No cover needed"'], COVER_AWAY: ['البديل غير موجود في هذا الوقت. اختر غيره.', 'The cover is away at this time. Choose someone else.'],
+  DP_TIME: ['راجع التاريخ والوقت: يجب أن تكون العودة بعد المغادرة', 'Check the date and times: the end must be after the start'], DP_OVER: ['انتهى وقت المغادرة أو أُغلق الطلب', 'The departure is over or the request is closed'],
   COMMENT_REQUIRED: ['اكتب سببًا عند الرفض أو الإعادة', 'Add a reason when rejecting or returning'],
   SUBJECT_REQUIRED: ['اختر الموظف', 'Choose the staff member'],
   NOT_ALLOWED: ['غير مسموح', 'Not allowed'], GM_ONLY: ['للمدير العام فقط', 'GM only'],
@@ -260,6 +262,7 @@ function pageKey(page, arg) {
   if (page === 'plan') return 'sched';
   if (page === 'role' || page === 'person') return page === 'role' ? 'roles' : 'team';
   if (page === 'me' || page === 'as' || page === 'file' || page === 'alerts' || page === 'onb') return 'home';
+  if (page === 'dp') return has('GM', 'PD', 'OP') ? 'absences' : 'home';
   return page || 'home';
 }
 function renderShell(page, arg) {
@@ -342,6 +345,7 @@ async function route() {
       case 'work': WK.show = ['all', 'given'].includes(arg) ? arg : 'mine'; await viewWork(v, arg); break;
       case 'alerts': await viewAlerts(v); break;
       case 'onb': await viewMyOnb(v); break;
+      case 'dp': await viewDp(v); break;
       case 'letters': await viewLetters(v); break;
       case 'sub': await viewSubmission(v, arg); break;
       case 'team': await viewTeam(v, arg); break;
@@ -588,9 +592,9 @@ async function viewList(v, mode, formFilter) {
     <div class="sub">${mode === 'records' ? L('سجلات الآخرين التي يسمح دورك بالاطلاع عليها.', 'Other people\'s records your role is allowed to see.') : mode === 'inbox' ? L('الطلبات التي تنتظر قرارك أو إجراءك الآن.', 'Requests waiting for your decision or action now.') : ''}</div></div>
     ${mode === 'records' ? `<select id="ff" style="max-width:320px"><option value="">${esc('كل النماذج · All forms')}</option>${formsSeen.map((f) => `<option value="${f.code}" ${formFilter === f.code ? 'selected' : ''}>${esc(f.code)} · ${esc(f.title_ar)}</option>`).join('')}</select>` : ''}</div>
     ${rows.length ? `<div class="tbl"><table><tr><th>${L('المرجع', 'Ref')}</th><th>${L('النموذج', 'Form')}</th>${mode !== 'mine' ? `<th>${L('مقدم الطلب', 'From')}</th>` : ''}<th>${L('التاريخ', 'Date')}</th><th>${L('الحالة', 'Status')}</th><th>${L('الخطوة الحالية', 'Current step')}</th></tr>
-      ${rows.map((r) => { const f = S.forms[r.form_code] || { route: [], title_ar: r.form_code, title_en: '' }; const st = f.route[r.step];
+      ${rows.map((r) => { const f = dpRoute(S.forms[r.form_code] || { route: [], title_ar: r.form_code, title_en: '' }, r); const st = f.route[r.step];
         return `<tr class="click" data-id="${r.id}"><td class="ltr">${esc(r.ref_no)}</td><td>${L(f.title_ar, f.title_en)}</td>${mode !== 'mine' ? `<td>${L(staffName(r.submitted_by), staffNameEn(r.submitted_by))}</td>` : ''}
-        <td>${fmtDate(r.record_date)}</td><td>${badge(r.status)}</td><td>${st && ['submitted', 'in_review'].includes(r.status) ? L(st.label_ar, st.label_en) : '—'}</td></tr>`; }).join('')}</table></div>`
+        <td>${fmtDate(r.record_date)}</td><td>${badge(dpAuth(r))}</td><td>${st && ['submitted', 'in_review'].includes(r.status) ? L(st.label_ar, st.label_en) : '—'}</td></tr>`; }).join('')}</table></div>`
     : `<div class="empty">${L('لا يوجد شيء هنا.', 'Nothing here.')}</div>`}`;
   v.querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = () => (location.hash = '#/sub/' + tr.dataset.id));
   const ff = $('#ff'); if (ff) ff.onchange = () => (location.hash = '#/records/' + ff.value);
@@ -620,29 +624,35 @@ async function viewSubmission(v, id) {
   ]);
   if (error) throw error;
   if (!s) { v.innerHTML = `<div class="card">${L('غير موجود أو لا تملك صلاحية الاطلاع', 'Not found or not visible to you')}</div>`; return; }
-  const def = S.forms[s.form_code]; const st = def.route[s.step]; const mine = s.submitted_by === S.ctx.staff.id;
+  const def = dpRoute(S.forms[s.form_code], s); const st = def.route[s.step]; const dpOp = canAct && s.form_code === 'HR-DP' && st?.role === 'OP'; let dpGo = null; const mine = s.submitted_by === S.ctx.staff.id;
   if (mine && s.status === 'returned' && location.hash.endsWith('/edit')) return viewNewForm(v, s.form_code, s);
   const canReject = st && ['approve', 'review'].includes(st.action);
-  v.innerHTML = `<div class="page-head"><div><div class="row"><span class="badge ltr">${esc(s.ref_no)}</span>${badge(s.status)}</div>
+  v.innerHTML = `<div class="page-head"><div><div class="row"><span class="badge ltr">${esc(s.ref_no)}</span>${badge(dpAuth(s))}</div>
     <h1>${L(def.title_ar, def.title_en)}</h1>
     <div class="sub">${LI('مقدم الطلب', 'Submitted by')}: ${esc(staffName(s.submitted_by))} · ${fmtDT(s.created_at)}${s.subject_staff ? ` · ${LI('الموظف المعني', 'About')}: ${esc(staffName(s.subject_staff))}` : ''}</div></div>
     <div class="row no-print"><button class="btn" onclick="window.print()">${LI('طباعة', 'Print')}</button><a class="btn" href="javascript:history.back()">${LI('رجوع', 'Back')}</a></div></div>
     <div class="card"><h3>${L('مسار الاعتماد', 'Approval route')}</h3>${routeSteps(def, s.step, s.status)}</div>
     ${canAct ? `<div class="card no-print" style="margin-top:14px;border-color:#b9cdf2;background:#f6f9ff"><h3>${L('إجراؤك مطلوب', 'Your action is needed')}: ${L(st.label_ar, st.label_en)}</h3>
-      <textarea id="cm" placeholder="${esc(T('ملاحظة أو قرار', 'Note or decision') + (canReject ? T(' (مطلوبة عند الرفض أو الإعادة)', ' (required to reject or return)') : ''))}"></textarea>
-      <div class="row" style="margin-top:8px"><button class="btn ok" data-act="${st.action}">${LI(...ACTION_BTN[st.action])}</button>
+      ${dpOp ? '<div id="dpBox"></div>' : ''}<textarea id="cm" placeholder="${esc(T('ملاحظة أو قرار', 'Note or decision') + (canReject ? T(' (مطلوبة عند الرفض أو الإعادة)', ' (required to reject or return)') : ''))}"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn ok" data-act="${st.action}">${LI(...(s.form_code === 'HR-DP' && st.action === 'review' ? ['لا مانع', 'No objection'] : ACTION_BTN[st.action]))}</button>
       ${canReject ? `<button class="btn" data-act="return">${LI('إعادة للتعديل', 'Return for changes')}</button><button class="btn bad" data-act="reject">${LI('رفض', 'Reject')}</button>` : ''}</div></div>` : ''}
     ${mine && s.status === 'returned' ? `<div class="note warn no-print">${L('أعيد الطلب للتعديل. راجع الملاحظة في السجل أدناه.', 'This request was returned. See the note in the history below.')} <a class="btn small" href="#/sub/${s.id}/edit">${LI('تعديل وإعادة الرفع', 'Edit and resubmit')}</a></div>` : ''}
-    <div class="card" style="margin-top:14px"><div class="kv">${def.fields.map((f) => `<div class="k">${L(f.label_ar, f.label_en)}</div><div>${showVal(f, s.data[f.key], s.data)}</div>`).join('')}</div></div>
+    <div class="card" style="margin-top:14px"><div class="kv">${def.fields.map((f) => `<div class="k">${L(f.label_ar, f.label_en)}</div><div>${showVal(f, s.data[f.key], s.data)}</div>`).join('')}${dpCoverLine(s)}</div>
+      ${dpCanStop(s) ? `<div class="row no-print" style="margin-top:12px"><button class="btn bad" id="dpStopB">${LI('إيقاف المغادرة', 'Stop the departure')}</button></div>` : ''}</div>
     <div class="card" style="margin-top:14px"><h3>${L('السجل', 'History')}</h3><ul class="timeline">${(acts || []).map((a) => `<li><b>${LI(...(DECISION[a.decision] || [a.decision, '']))}</b> · ${esc(staffName(a.actor))} · <span class="sub">${fmtDT(a.created_at)}</span>${a.comment ? `<div>${esc(a.comment)}</div>` : ''}</li>`).join('')}</ul>
       <div class="row no-print" style="margin-top:10px"><input type="text" id="cmt" placeholder="تعليق · Comment"><button class="btn" id="addc">${LI('إضافة تعليق', 'Add comment')}</button>
-      ${mine && ['submitted', 'returned'].includes(s.status) && s.step === 0 ? `<button class="btn bad" id="cancel">${LI('إلغاء الطلب', 'Cancel request')}</button>` : ''}
+      ${mine && ['submitted', 'returned'].includes(s.status) && (s.step === 0 || (s.step === 1 && s.data?.sup_skip)) ? `<button class="btn bad" id="cancel">${LI('إلغاء الطلب', 'Cancel request')}</button>` : ''}
       ${typeof EVAL_FORMS !== 'undefined' && EVAL_FORMS.includes(s.form_code) && s.status !== 'returned' && S.forms['EV-RO'] && (S.forms['EV-RO'].submit_roles || []).some((r) => has(r)) ? `<button class="btn" id="reopen">${LI('طلب إعادة فتح', 'Ask to reopen')}</button>` : ''}</div></div>`;
   v.querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
     b.disabled = true;
-    try { await rpc('act_on', { p_id: id, p_decision: b.dataset.act, p_comment: $('#cm').value || null }); toast(L('تم', 'Done')); S.ctx = await rpc('my_context'); route(); }
+    try {
+      if (dpOp && b.dataset.act === 'approve') { if (!dpGo || !(await dpGo($('#cm').value))) { b.disabled = false; return; } }
+      else await rpc('act_on', { p_id: id, p_decision: b.dataset.act, p_comment: $('#cm').value || null });
+      toast(L('تم', 'Done')); S.ctx = await rpc('my_context'); route(); }
     catch (e) { b.disabled = false; toast(errMsg(e), true); }
   });
+  if (dpOp) dpGo = await dpDecideBox($('#dpBox'), s, () => {});
+  if ($('#dpStopB')) $('#dpStopB').onclick = () => dpStop(id, () => route());
   $('#addc').onclick = async () => { if (!$('#cmt').value.trim()) return; try { await rpc('act_on', { p_id: id, p_decision: 'comment', p_comment: $('#cmt').value }); route(); } catch (e) { toast(errMsg(e), true); } };
   if ($('#reopen')) $('#reopen').onclick = () => evalReopen(s);
   const c = $('#cancel'); if (c) c.onclick = async () => { try { await rpc('cancel_submission', { p_id: id }); route(); } catch (e) { toast(errMsg(e), true); } };
@@ -698,7 +708,7 @@ async function viewAbsences(v) {
   const rows = await rpc('ops_absences', { p_from: from, p_to: to });
   v.innerHTML = `<div class="page-head"><div><h1>${L('الغياب والتغطية', 'Absences and cover')}</h1>
     <div class="sub">${L('الإجازات المقدمة والمعتمدة للثلاثين يومًا القادمة: الأسماء والتواريخ فقط، دون نوع الإجازة أو سببها.', 'Leave requested or approved for the next 30 days: names and dates only, no leave type or reason.')}</div></div>
-    ${has('OP', 'PD', 'GM') ? `<a class="btn primary" href="#/forms/F07">${LI('إجراء تغطية F07', 'Coverage action F07')}</a>` : ''}</div>
+    ${has('OP', 'PD', 'GM') ? `<a class="btn primary" href="#/forms/F07">${LI('إجراء تغطية F07', 'Coverage action F07')}</a><a class="btn" href="#/dp">${LI('المغادرات', 'Departures')}</a>` : ''}</div>
     ${rows.length ? `<div class="tbl"><table><tr><th>${L('الموظف', 'Staff')}</th><th>${L('القسم', 'Dept')}</th><th>${L('من', 'From')}</th><th>${L('إلى', 'To')}</th><th>${L('الحالة', 'Status')}</th></tr>
       ${rows.map((r) => `<tr><td>${L(r.name_ar, r.name_en)}</td><td>${deptName(r.dept_code)}</td><td>${fmtDate(r.from_date)}</td><td>${fmtDate(r.to_date)}</td><td>${badge(r.status)}</td></tr>`).join('')}</table></div>`
     : `<div class="empty">${L('لا غياب مسجل.', 'No absences recorded.')}</div>`}`;
