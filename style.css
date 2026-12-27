@@ -431,3 +431,8 @@ h3.section{font-size:15px;color:var(--muted);font-weight:600;margin:20px 4px 10p
 .is-t{flex:1;min-width:0} .is-t em{display:block;font-style:normal;color:var(--muted);font-size:13.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .is[open] .is-t em{display:none}
 .is-w{flex:none;max-width:42%;text-align:end;font-size:13.5px;color:var(--muted)} .is-w b{color:var(--ink);font-weight:600} .is-w small{display:block;font-size:12.5px}
 .is-b{padding:0 21px 16px} .is-p{background:var(--bg);border-radius:12px;padding:9px 13px;margin:0 0 12px;font-size:14px} .is-b .kv{margin-bottom:12px} .is-c{margin-top:18px} .is-c>summary{cursor:pointer;color:var(--muted);margin:0 4px 10px}
+
+/* session observation (F11) */
+[data-field][hidden]{display:none}
+.fsec{margin:14px 0 2px;padding-top:14px;border-top:1px solid var(--line-2)} .fhint{margin:4px 0 8px}
+.kv-sec{grid-column:1/-1;margin:14px 0 0}
