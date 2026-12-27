@@ -350,7 +350,7 @@ async function route() {
       case 'absences': await viewAbsences(v); break;
       case 'dash': await viewDash(v, arg); break;
       case 'library': await viewLibrary(v); break;
-      case 'clinical': await viewClinical(v); break;
+      case 'clinical': await viewClinical(v, arg); break;
       case 'admin': await viewAdmin(v, arg, arg2); break;
       case 'hr': await viewHR(v, arg, arg2); break;
       case 'pay': await viewPay(v, arg, arg2); break;
@@ -755,7 +755,7 @@ const DASH = {
     ${tile('نماذج مفعلة', 'Active forms', d.system.forms)}${tile('سجلات في الفترة', 'Records in period', d.system.records_period)}
     ${tile('حوادث السلامة', 'Safety incidents', d.safety.incidents)}${tile('حوادث البيانات', 'Data incidents', d.safety.data_incidents)}</div>`,
   'DB-CLN': (d) => `<div class="note">${L('ملخص مستورد من المشروع العيادي (نظام بيانات ABA). لا تعدل المعايير هنا.', 'Summary imported from the clinical project (ABA data system). Standards are not edited here.')}
-    ${d.clinical_app_url ? ` <a href="${esc(d.clinical_app_url)}" target="_blank" rel="noopener">${LI('فتح النظام العيادي', 'Open clinical system')}</a>` : ''}</div>
+    ${d.clinical_app_url ? ` <a href="#/clinical">${LI('فتح إدخال البيانات', 'Open data entry')}</a>` : ''}</div>
     <div class="grid g3">${d.kpis.map((k) => tile(k.ar, k.en + ' · ' + k.code, k.v != null ? k.v + '%' : '—', `${k.target != null ? LI('المستهدف', 'Target') + ' ' + k.target + '% · ' : ''}${esc(k.target_note || '')}${k.p ? ' · ' + fmtDate(k.p) : ''}`)).join('')}</div>`,
 };
 
@@ -792,14 +792,24 @@ async function viewLibrary(v) {
 }
 
 /* ---------------- clinical link ---------------- */
-function viewClinical(v) {
-  const url = S.ctx.settings?.clinical_app_url; const sched = S.ctx.settings?.scheduling_url;
-  v.innerHTML = `<div class="page-head"><div><h1>${L('نظام بيانات الجلسات', 'Session data system')}</h1>
-    <div class="sub">${L('جمع بيانات الجلسات وسلامة التطبيق والاتفاق بين المراقبين يتم في نظام بيانات ABA الذي يملكه المشروع العيادي، بحسابك الخاص هناك.', 'Session data collection, treatment integrity and IOA are done in the ABA data system owned by the clinical project, with your own account there.')}</div></div></div>
-    <div class="grid g2"><div class="card"><h2>${L('نظام بيانات ABA', 'ABA data system')}</h2>
-      ${url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">${LI('فتح نظام الجلسات', 'Open session system')}</a>` : `<div class="note">${L('افتح تطبيق ABA المثبت على جهازك. يعمل دون إنترنت ويرفع البيانات عند عودة الاتصال، فافتحه متصلًا مرة على الأقل يوميًا.', 'Open the ABA app installed on your device. It works offline and uploads data when you are back online, so open it while connected at least once a day.')}</div>`}
-      <p class="sub">${L('مؤشراتك العيادية (مثل الإدخال الآني وسلامة التطبيق) تظهر في لوحتك بعد استيرادها شهريًا.', 'Your clinical indicators (such as real-time entry and integrity) appear on your dashboard once imported each month.')}</p></div>
-    ${sched ? `<div class="card"><h2>${L('نظام الجدولة', 'Scheduling system')}</h2><a class="btn" href="${esc(sched)}" target="_blank" rel="noopener">${LI('فتح الجدولة', 'Open scheduling')}</a></div>` : ''}</div>`;
+/* The data entry window: the clinical system framed inside this page. The person is already signed in here, so this page
+   asks the database for a one-time ticket and hands it to the frame, which signs in with it. Nothing else crosses the frame. */
+const CLIN = { child: null };
+window.addEventListener('message', async (e) => {
+  const f = $('#clinf'); if (!f || e.source !== f.contentWindow || e.origin !== new URL(f.src).origin) return;
+  const m = e.data || {}; const to = e.origin;
+  if (m.scadd === 'go' && m.to === '#/forms/F11') { location.hash = m.to; return; }
+  if (m.scadd !== 'ready') return;
+  let ticket = null; let error = null;
+  try { ticket = await rpc('clinical_ticket_new'); } catch (x) { error = navigator.onLine ? 'FAILED' : 'NET'; }
+  if (f.isConnected) f.contentWindow.postMessage({ scadd: 'ticket', ticket, error, lang: LANG, child: CLIN.child }, to);
+});
+async function viewClinical(v, id) {
+  const url = S.ctx.settings?.clinical_app_url;
+  if (ACTAS.on()) { v.innerHTML = `<div class="card">${L('لا يُفتح إدخال البيانات من داخل حساب موظف آخر، لأن السجلات تُحفظ باسمه.', 'Data entry does not open from inside another person\'s account, because records are saved in their name.')}</div>`; return; }
+  if (!url) { v.innerHTML = `<div class="card">${L('إدخال البيانات غير متاح الآن.', 'Data entry is not available right now.')}</div>`; return; }
+  CLIN.child = id ? (await loadCases(), (S.cases || []).find((c) => c.client_id === id)?.client_no || null) : null;
+  v.innerHTML = `<iframe id="clinf" class="clinf" title="${esc(T('إدخال البيانات', 'Data entry'))}" allow="screen-wake-lock; clipboard-write; fullscreen" src="${esc(url)}"></iframe>`;
 }
 
 

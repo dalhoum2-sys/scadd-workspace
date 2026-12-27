@@ -55,7 +55,7 @@ async function viewHome(v, sid) {
   const h = new Date().getHours();
   const greet = h < 12 ? T('صباح الخير', 'Good morning') : T('مساء الخير', h < 18 ? 'Good afternoon' : 'Good evening');
   const first = T((p.name_ar || '').split(' ')[0], (p.name_en || p.name_ar || '').split(' ')[0]);
-  const clin = S.ctx.settings?.clinical_app_url;
+  const clin = S.ctx.settings?.clinical_app_url; // the data entry window (#/clinical) is set up
   const fm = Object.fromEntries((forms || []).map((f) => [f.code, f]));
   const quick = J.forms.filter((c) => fm[c]).map((c) => `<a class="ov" ${go('#/forms/' + c)}><span class="ic violet">＋</span><span><b>${L(fm[c].title_ar, fm[c].title_en)}</b></span></a>`).join('');
   const std = ROLE_STD[p.role] || J.std;
@@ -63,11 +63,11 @@ async function viewHome(v, sid) {
   /* My work: one card that differs by job */
   let work = '';
   const doors = ['abat', 'therapist', 'teacher', 'shadow'].includes(job) ? `<div class="doors">
-      <a class="door teal" ${clin ? (preview ? go('') : `href="${esc(clin)}" target="_blank" rel="noopener"`) : go('#/clinical')}><span class="ic">▶</span><b>${L('جدولي وبدء الجلسة', 'My schedule and start a session')}</b><span>${L('يفتح نظام جمع البيانات', 'Opens the data collection system')}</span></a>
+      <a class="door teal" ${go('#/clinical')}><span class="ic">▶</span><b>${L('جدولي وبدء الجلسة', 'My schedule and start a session')}</b><span>${L('إدخال بيانات الجلسات', 'Session data entry')}</span></a>
       <a class="door violet" ${go('#/file')}><span class="ic">◉</span><b>${L('ملفي', 'My file')}</b><span>${L('بياناتي ووثائقي وطلباتي', 'My details, documents and requests')}</span></a></div>` : '';
   const caseHtml = Array.isArray(cases) && (J.sessions || job === 'shadow') ? casesCard(cases, p.id, go) : '';
-  if (J.sessions) work += `<p style="margin:0 0 10px">${L('جلساتك وبيانات الأطفال في نظام الجلسات، وليست هنا.', 'Your sessions and the children\'s data are in the session system, not here.')}</p>
-    ${clin ? `<a class="btn" ${preview ? go('') : `href="${esc(clin)}" target="_blank" rel="noopener"`}>${LI('افتح نظام الجلسات', 'Open the session system')}</a>` : `<span class="muted">${L('افتح تطبيق الجلسات المثبّت على جهازك.', 'Open the installed session app on your device.')}</span>`}`;
+  if (J.sessions) work += `<p style="margin:0 0 10px">${L('سجّل جلساتك وأكمل معلومات أطفالك في صفحة نظام الجلسات.', 'Record your sessions and complete your children\'s information on the Session system page.')}</p>
+    ${clin ? `<a class="btn" ${go('#/clinical')}>${LI('افتح نظام الجلسات', 'Open the session system')}</a>` : ''}`;
   if (std) work += `<p class="muted" style="margin:12px 0 0">${L(...std)}</p>`;
   if (caseHtml) work += `<div style="margin-top:${work ? 14 : 0}px">${caseHtml}</div>`;
   if (job === 'shadow') work += `<p style="margin:0">${L('ترافق الطفل في الصف وتنقل ملاحظاتك إلى مشرفك. أي حادث يُبلَّغ عنه في اليوم نفسه.', 'You support the child in class and pass your notes to your supervisor. Report any incident the same day.')}</p>`;
