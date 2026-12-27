@@ -80,6 +80,8 @@ const ERRORS = {
   DP_TIME: ['راجع التاريخ والوقت: يجب أن تكون العودة بعد المغادرة', 'Check the date and times: the end must be after the start'], DP_OVER: ['انتهى وقت المغادرة أو أُغلق الطلب', 'The departure is over or the request is closed'],
   COMMENT_REQUIRED: ['اكتب سببًا عند الرفض أو الإعادة', 'Add a reason when rejecting or returning'],
   SUBJECT_REQUIRED: ['اختر الموظف', 'Choose the staff member'],
+  MORNING_BLOCKED: ['التنبيهات ممنوعة لهذا الموقع. اسمح بها من إعدادات المتصفح ثم أعد المحاولة.', 'Notifications are blocked for this site. Allow them in the browser settings, then try again.'],
+  MORNING_NOT_READY: ['رسالة الصباح غير جاهزة بعد', 'The morning message is not ready yet'], NO_DEVICE: ['فعّل رسالة الصباح على جهازك أولًا', 'Switch the morning message on for your device first'],
   NOT_ALLOWED: ['غير مسموح', 'Not allowed'], GM_ONLY: ['للمدير العام فقط', 'GM only'],
   CANNOT_VERIFY_SELF: ['لا يمكنك التحقق من بندك بنفسك', 'You cannot verify your own item'],
   NO_STAFF_PROFILE: ['حسابك غير مربوط بملف موظف', 'Your login is not linked to a staff profile'],
@@ -140,7 +142,7 @@ function actAsConfirm(id) {
 function sessAmr(session) {
   try { const p = JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); return (p.amr || []).map((x) => x.method); } catch (_) { return []; }
 }
-async function leaveLeftover() { await sb.auth.signOut().catch(() => {}); localStorage.removeItem('scadd_actas_pending'); location.hash = '#/home'; location.reload(); }
+async function leaveLeftover() { await mornDisable(); await sb.auth.signOut().catch(() => {}); localStorage.removeItem('scadd_actas_pending'); location.hash = '#/home'; location.reload(); }
 async function boot() {
   if (AS_TAB && localStorage.getItem('scadd_actas_pending')) await ACTAS.claim();
   /* Old v0.18–v0.22 act-as left the employee's sign-in in the shared storage: restore the GM if his saved session is here. */
@@ -261,7 +263,7 @@ function pageKey(page, arg) {
   if (page === 'hours') return 'ops';
   if (page === 'plan') return 'sched';
   if (page === 'role' || page === 'person') return page === 'role' ? 'roles' : 'team';
-  if (page === 'me' || page === 'as' || page === 'file' || page === 'alerts' || page === 'onb') return 'home';
+  if (page === 'me' || page === 'as' || page === 'file' || page === 'alerts' || page === 'morning' || page === 'onb') return 'home';
   if (page === 'dp') return has('GM', 'PD', 'OP') ? 'absences' : 'home';
   return page || 'home';
 }
@@ -279,6 +281,7 @@ function renderShell(page, arg) {
         <a href="#/me">${L('تطويري الشخصي', 'My development')}</a>
         ${isGM() ? `<a href="#/as">${L('شاشة كل وظيفة', 'Each job\'s screen')}</a>` : ''}
         ${isGM() ? `<a href="#/alerts">${L('من يُنبَّه ولماذا', 'Who is told, and why')}</a>` : ''}
+        ${mornHere() ? `<a href="#/morning">${L('رسالة الصباح', 'Morning message')}</a>` : ''}
         <a href="#/library">${L('المكتبة والإعلانات', 'Library and notices')}</a>
         ${isGM() ? `<a href="#/admin">${L('الإدارة والصلاحيات', 'Admin and access')}</a>` : ''}
         <a href="#" id="lang">${esc(other[1])}</a>
@@ -321,7 +324,7 @@ function navIsTop(P) {
   return ['#/', '#/home', ''].includes(h) || /^#\/cal(\/|$)/.test(h) || P.some((p) => p.pages.some(([k]) => '#/' + k === h));
 }
 function navParent(page, arg) {
-  const m = { sub: '#/mine', forms: '#/forms', records: '#/records', person: '#/team', team: '#/team', file: '#/home', as: '#/as',
+  const m = { morning: '#/home', sub: '#/mine', forms: '#/forms', records: '#/records', person: '#/team', team: '#/team', file: '#/home', as: '#/as',
     hours: '#/ops', cases: '#/cases', plan: '#/sched', role: '#/roles', work: '#/work', hr: '#/hr', adm: '#/adm', inc: '#/inc', pay: '#/pay', admin: '#/admin', dash: '#/dash', issues: '#/issues', cal: '#/cal' };
   if (page === 'adm' && arg === 's') return '#/adm/students';
   if (page === 'adm' && ['c', 'clients', 'enrolments'].includes(arg)) return '#/adm/archive';
@@ -343,6 +346,7 @@ async function route() {
       case 'evals': await viewEvals(v); break;
       case 'tasks': DT.all = arg === 'all'; await viewTasks(v); break;
       case 'work': WK.show = ['all', 'given'].includes(arg) ? arg : 'mine'; await viewWork(v, arg); break;
+      case 'morning': await viewMorning(v, arg); break;
       case 'alerts': await viewAlerts(v); break;
       case 'onb': await viewMyOnb(v); break;
       case 'dp': await viewDp(v); break;
