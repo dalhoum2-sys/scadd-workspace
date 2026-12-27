@@ -1,6 +1,7 @@
 /* SCADD Workspace — Today (GM home) and To check.
    Segall, Insanely Simple: one page answers one question, "what needs me now?". Each line is a sentence with a link;
-   anything that is zero or empty is not shown. Red means act now, amber means soon, grey means housekeeping. */
+   anything that is zero or empty is not shown. Red means act now, amber means soon. The list comes from alerts.js: the GM's own
+   items, and what is late with someone else after it has gone up the line. */
 'use strict';
 
 async function latestMonth(table, col) {
@@ -14,46 +15,7 @@ const jod = (n) => (LANG === 'en' ? 'JOD ' : '') + jd(n) + (LANG === 'en' ? '' :
 
 async function viewToday(v) {
   const [payM, incM] = await Promise.all([latestMonth('pay_line', 'pay_month'), latestMonth('fin_charge', 'service_month')]);
-  const [ov, hr, units, adm, fin, docs, mv, dts, wlate] = await settle([rpc('gm_overview'), rpc('hr_summary'), rpc('money_by_unit', { p_pay_month: payM, p_fee_month: incM }), rpc('adm_summary'),
-    rpc('fin_summary', { p_month: incM }), rpc('hr_doc_alerts'), sb.from('hr_movement').select('id', { count: 'exact', head: true }).is('approved_last_day', null), rpc('my_data_tasks', { p_all: true }),
-    sb.from('work_task').select('id', { count: 'exact', head: true }).in('status', ['open', 'in_progress']).lt('due_on', today()).then((r) => r.count || 0)]);
-  const items = [];
-  /* add(level, n, [Arabic one, Arabic many], [English one, English many], link); {n} is replaced by the number */
-  const add = (lvl, n, ar, en, href) => { n = num(n); if (n > 0) items.push({ lvl, ar: ar[n === 1 ? 0 : 1].replace('{n}', n), en: en[n === 1 ? 0 : 1].replace('{n}', n), href }); };
-  const inbox = S.ctx.inbox || 0;
-  add('soon', wlate, ['مهمة مكلّفة تجاوزت موعدها', '{n} مهام مكلّفة تجاوزت موعدها'], ['1 assigned task is past its due date', '{n} assigned tasks are past their due date'], '#/work');
-  { const o = (dts || []).filter((t) => t.status === 'open'); add('soon', o.filter((t) => t.priority === 1).length, ['معلومة طالب عاجلة ما زالت ناقصة عند المسؤول عنها', '{n} معلومات طلاب عاجلة ما زالت ناقصة عند المسؤولين عنها'], ['1 urgent piece of student information is still missing with its owner', '{n} urgent pieces of student information are still missing with their owners'], '#/tasks'); }
-  add('act', inbox, ['طلب واحد بانتظار قرارك', '{n} طلبات بانتظار قرارك'], ['1 request is waiting for your decision', '{n} requests are waiting for your decision'], '#/inbox');
-  if (ov) {
-    add('act', ov.approvals?.over3, ['طلب مفتوح منذ أكثر من 3 أيام', '{n} طلبات مفتوحة منذ أكثر من 3 أيام'], ['1 request has been open for more than 3 days', '{n} requests have been open for more than 3 days'], '#/records');
-    const sen = num(ov.sensitive?.grievances) + num(ov.sensitive?.incidents) + num(ov.sensitive?.data_incidents);
-    add('act', sen, ['تظلم أو حادث مفتوح', '{n} تظلمات أو حوادث مفتوحة'], ['1 grievance or incident is open', '{n} grievances or incidents are open'], '#/records/HR-GRV');
-  }
-  /* SCADD centre and Inclusion have separate payroll and income: one line each, never added together. */
-  const UN = { centre: ['', ''], inclusion: ['الدمج: ', 'Inclusion: '] };
-  Object.entries(units || {}).forEach(([u, x]) => {
-    const [pa, pe] = UN[u] || ['', ''];
-    const p = x.pay || {}, f = x.fees || {};
-    add('act', p.open_lines, [`${pa}موظف واحد لم يُدفع له راتب ${monthName(payM)} كاملًا، والمتبقي ${jod(p.balance)}`, `${pa}{n} موظفين لم يُدفع لهم راتب ${monthName(payM)} كاملًا، والمتبقي ${jod(p.balance)}`],
-      [`${pe}1 person is not fully paid for ${monthName(payM)}, with ${jod(p.balance)} still due`, `${pe}{n} people are not fully paid for ${monthName(payM)}, with ${jod(p.balance)} still due`], '#/pay');
-    const oc = num(f.open_charges);
-    add('act', num(f.balance) > 0.0005 ? 1 : 0, [`${pa}${jod(f.balance)} من رسوم ${monthName(incM)} غير محصّلة في ${oc} مطالبة`, ''], [`${pe}${jod(f.balance)} of ${monthName(incM)} fees is unpaid across ${oc} ${oc === 1 ? 'charge' : 'charges'}`, ''], '#/inc');
-    add('soon', num(f.pending_cheque) > 0.0005 ? 1 : 0, [`${pa}${jod(f.pending_cheque)} في شيكات بانتظار تأكيد البنك`, ''], [`${pe}${jod(f.pending_cheque)} in cheques is waiting for bank confirmation`, ''], '#/inc');
-  });
-  if (adm) {
-    add('act', adm.enquiries_overdue, ['طلب قبول فات موعد متابعته', '{n} طلبات قبول فات موعد متابعتها'], ['1 enquiry is past its follow-up date', '{n} enquiries are past their follow-up date'], '#/adm');
-    add('soon', adm.enquiries_no_owner, ['طلب قبول لا يتابعه أحد', '{n} طلبات قبول لا يتابعها أحد'], ['1 enquiry has nobody following it up', '{n} enquiries have nobody following them up'], '#/adm');
-  }
-  const docsSoon = Array.isArray(docs) ? docs.filter((x) => x.days_left != null && x.days_left <= 30).length : 0;
-  add('soon', docsSoon, ['رخصة أو وثيقة تنتهي خلال 30 يومًا', '{n} رخص أو وثائق تنتهي خلال 30 يومًا'], ['1 licence or document expires within 30 days', '{n} licences or documents expire within 30 days'], '#/hr/docs');
-  ((ov && ov.probation) || []).filter((p) => p.days_left != null && p.days_left <= 30).forEach((p) =>
-    items.push({ lvl: 'soon', ar: `تنتهي فترة تجربة ${p.name_ar} بعد ${p.days_left} يومًا`, en: `${p.name_en || p.name_ar}'s probation ends in ${p.days_left} days`, href: `#/person/${p.id}` }));
-  const toCheck = num(hr?.open_reviews) + num(adm?.open_reviews) + num(mv?.count);
-  add('soon', toCheck, ['سجل واحد بانتظار التدقيق', '{n} سجلات بانتظار التدقيق'], ['1 record is waiting to be checked', '{n} records are waiting to be checked'], '#/check');
-  if (hr) add('', hr.unconfirmed, ['ملف موظف بلا حالة معتمدة بعد', '{n} ملفات موظفين بلا حالة معتمدة بعد'], ['1 staff file has no confirmed status yet', '{n} staff files have no confirmed status yet'], '#/hr');
-  if (fin) add('', fin.receipts_no_proof, ['سند قبض بلا إثبات كامل', '{n} سندات قبض بلا إثبات كامل'], ['1 receipt is missing proof', '{n} receipts are missing proof'], '#/inc/receipts');
-  if (ov) add('', (ov.leave_7d || []).length, ['موظف في إجازة خلال الأيام السبعة القادمة', '{n} موظفين في إجازة خلال الأيام السبعة القادمة'], ['1 person is on leave in the next 7 days', '{n} people are on leave in the next 7 days'], '#/absences');
-  const order = { act: 0, soon: 1, '': 2 }; items.sort((a, b) => order[a.lvl] - order[b.lvl]);
+  const [hr, units, adm, items] = await settle([rpc('hr_summary'), rpc('money_by_unit', { p_pay_month: payM, p_fee_month: incM }), rpc('adm_summary'), alertsLoad()]);
 
   const cf = units?.centre?.fees, cp = units?.centre?.pay;
   const cover = cf && num(cf.net) > 0 ? Math.round((num(cf.paid) / num(cf.net)) * 100) + '%' : '—';
@@ -64,9 +26,7 @@ async function viewToday(v) {
   v.innerHTML = `<div class="page-head"><div><p class="hello">${esc(greet)}${LANG === 'en' ? ',' : '،'} ${esc(T((me.name_ar || '').split(' ')[0], (me.name_en || '').split(' ')[0]))}</p>
       <p class="muted" style="margin:2px 0 0">${esc(new Date().toLocaleDateString(LANG === 'en' ? 'en-GB' : 'ar-JO-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }))}</p></div>
       ${clin ? `<a class="btn" href="${esc(clin)}" target="_blank" rel="noopener">${LI('نظام الجلسات', 'Session system')}</a>` : ''}</div>
-    <div class="card"><h2 style="margin-top:0">${L('ما يحتاجك الآن', 'What needs you now')}</h2>
-      ${items.length ? `<div class="needs">${items.map((i) => `<a href="${i.href}"><span class="dot ${i.lvl}"></span><span>${esc(T(i.ar, i.en))}</span><span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`).join('')}</div>`
-        : `<div class="allclear">${L('لا شيء ينتظرك. كل شيء على ما يرام.', 'Nothing needs you. All clear.')}</div>`}</div>
+    ${alertCard(items)}
     <div id="teamc"></div>
     <div class="vital">
       ${vital('#/hr', hr ? hr.proposed_active : '—', 'موظفون على رأس عملهم', 'people on staff')}

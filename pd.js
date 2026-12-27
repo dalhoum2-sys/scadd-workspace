@@ -49,7 +49,7 @@ function changesWire(el, after) {
 /* Card for a supervisor's home page. */
 async function changesCard(el) {
   try {
-    const list = await rpc('change_requests', {});
+    const list = (await rpc('change_requests', {})).filter((c) => c.can_decide); // only what waits for this person
     if (!list.length) { el.innerHTML = ''; return; }
     el.innerHTML = `<div class="card"><h2 style="margin-top:0">${esc(T(`${list.length === 1 ? 'تغيير في جلسة ينتظر موافقتك' : `${list.length} تغييرات في الجلسات تنتظر موافقتك`}`, `${list.length} session ${list.length === 1 ? 'change waits' : 'changes wait'} for your approval`))}</h2>${changesHtml(list, false)}</div>`;
     changesWire(el, () => changesCard(el));
@@ -111,7 +111,7 @@ function pdWatchHtml(w) {
         : `<div class="allclear">${L('لا غياب مسجل في التقويم.', 'No absence recorded in the calendar.')}</div>`}
       ${w.unrecorded_sessions ? `<p style="margin:10px 0 0;color:var(--bad)">${esc(T(`${w.unrecorded_sessions} جلسة مضى وقتها ولم يُسجَّل حضورها أو غيابها.`, `${w.unrecorded_sessions} past sessions have no attendance recorded.`))} <a href="#/cal">${L('التقويم', 'Calendar')}</a></p>` : ''}</div>
     <div class="card"><h2 style="margin-top:0">${L('حاضرون دون بيانات جلسة', 'Present but no session data')}</h2>${pdGapsHtml(w.gaps, w.done_sessions_14)}</div></div>`;
-  return { prog, supH, abH, nGaps: ((w.gaps || {}).rows || []).filter((x) => x.state !== 'DRAFT').length, nFlags: flags.filter((f) => f.status === 'open').length, nUnrec: sup.reduce((a, x) => a + (+x.unrecorded || 0), 0), nAbs: ab.filter((x) => x.n >= 3).length };
+  return { prog, supH, abH };
 }
 
 /* v0.25 urgent work (GM 22 Dec): children whose booked sessions in the next 7 days differ from their weekly plan
@@ -128,43 +128,18 @@ function pdPlanHtml(pg) {
   return { ok: true, html, nGap: g.length, nNoSup: ns.length };
 }
 
-/* v0.25: child handover checks (form CH-INT, from the old system) that need attention: an injury, symptoms,
-   a temperature of 37.5 or more, or a child who looked distressed or unwell. Last 48 hours, as far as the person may see. */
-async function handoverAlerts() {
-  const since = new Date(Date.now() - 48 * 3600e3).toISOString();
-  const { data } = await sb.from('submissions').select('id,data,created_at').eq('form_code', 'CH-INT').gte('created_at', since);
-  return (data || []).filter((x) => { const d = x.data || {}; return d.injuries === true || (d.symptoms || []).length || +d.temperature >= 37.5 || ['distressed', 'unwell'].includes(d.mood); });
-}
-
 async function viewPD(v) {
-  const [d, w, gaps, pg, hov, cc, plw] = await Promise.all([rpc('pd_board'), rpc('pd_watch').catch(() => ({})), rpc('clinical_gaps', { p_days: 14 }).catch(() => null), rpc('pd_plan_gaps').catch(() => null), handoverAlerts().catch(() => []), rpc('child_clashes', { p_days: 14 }).catch(() => []), planWaitCount()]);
+  const [d, w, gaps, pg, cc, mine] = await Promise.all([rpc('pd_board'), rpc('pd_watch').catch(() => ({})), rpc('clinical_gaps', { p_days: 14 }).catch(() => null), rpc('pd_plan_gaps').catch(() => null), rpc('child_clashes', { p_days: 14 }).catch(() => []), alertsLoad()]);
   if (w) w.gaps = gaps;
   const W = pdWatchHtml(w || {});
   const st = d.students || {}; const up = d.upcoming || {}; const wk = d.week || {}; const rq = d.requests || {};
   const go = LANG === 'en' ? '›' : '‹';
   const changes = d.changes || []; const todayL = d.today || [];
-  const need = [];
-  const add = (lvl, n, ar, en, href) => +n && need.push(`<a href="${href}"><span class="dot ${lvl}"></span><span><b>${n}</b> ${esc(T(ar, en))}</span><span class="go">${go}</span></a>`);
   const PG = pdPlanHtml(pg);
   const CC = clashHtml(cc || []);
-  add('act', plw, 'خطط طلاب تنتظر اعتمادك', 'student plans wait for your approval', '#/plan');
-  add('soon', CC.n, 'طفل محجوز في موعدين بالوقت نفسه (تنبيه فقط)', 'children booked twice at the same time (warning only)', '#/pd#clash');
-  const dtc = await dataTaskCount();
-  add('act', dtc.urgent, 'معلومة طالب ناقصة عاجلة مطلوبة منك', 'urgent pieces of student information needed from you', '#/tasks');
-  add('soon', dtc.other, 'معلومة طالب ناقصة مطلوبة منك', 'pieces of student information needed from you', '#/tasks');
-  add('act', PG.nNoSup, 'طفل له جلسات أو خطة وليس له مشرف', 'children with sessions or a plan but no supervisor', '#/pd#plan');
-  add('act', PG.nGap, `طفل يختلف المحجوز له عن خطته الأسبوعية بـ${(pg || {}).min || 5} جلسات أو أكثر`, `children whose bookings differ from their weekly plan by ${(pg || {}).min || 5} or more sessions`, '#/pd#plan');
-  add('act', hov.length, 'استلام طفل فيه إصابة أو أعراض خلال يومين', 'child handovers with an injury or symptoms in two days', '#/records/CH-INT');
-  add('act', W.nFlags, 'طالب عنده تراجع يحتاج انتباهك', 'students showing regression', '#/pd#prog');
-  add('act', changes.length, 'تغيير في الجدول ينتظر الموافقة', 'schedule changes wait for approval', '#/pd#chg');
-  add('act', rq.grievances, 'تظلم مفتوح (تراه أنت والمدير العام فقط)', 'open grievance (only you and the GM see it)', '#/inbox');
-  add('act', rq.incidents, 'بلاغ حادثة مفتوح', 'open incident report', '#/inbox');
-  add('soon', rq.case_notes, 'طلب أو ملاحظة من معالج لمشرف طفل', 'request or note from a therapist to a child\'s supervisor', '#/records');
-  add('act', W.nGaps, 'جلسة حضرها طالب ولم تُدخل بياناتها', 'attended sessions with no data entered', '#/pd#abs');
-  add('soon', W.nUnrec, 'جلسة إشراف مضت ولم تُسجّل نتيجتها', 'past supervision sessions with no outcome recorded', '#/pd#supv');
-  add('soon', W.nAbs, 'طالب غاب 3 مرات أو أكثر خلال أسبوعين', 'students absent 3 or more times in two weeks', '#/pd#abs');
-  if (!PG.ok) add('soon', st.no_supervisor, 'طفل دون مشرف', 'children without a supervisor', '#/cases');
-  add('soon', st.no_therapist, 'طفل دون معالج', 'children without a therapist', '#/cases');
+  /* only what this viewer has to act on; the sections below show the whole picture */
+  const PD_AT = { flag: 'prog', no_sup: 'plan', plan_high: 'plan', chg: 'chg', clash: 'clash', sup: 'supv' };
+  const need = mine && mine.filter((a) => ['children', 'schedule', 'sessions', 'requests'].includes(a.area)).map((a) => (PD_AT[a.code] && ['#/pd', '#/home'].includes(a.href) ? { ...a, href: '#/pd#' + PD_AT[a.code] } : a));
   const tr = st.by_track || {};
   const byPerson = {};
   todayL.forEach((a) => (a.staff || [{ ar: '—', en: '—' }]).forEach((p) => { const k = T(p.ar, p.en || p.ar); (byPerson[k] = byPerson[k] || []).push(a); }));
@@ -174,8 +149,7 @@ async function viewPD(v) {
       <div class="muted">${esc(T(`${st.total || 0} طفلًا · ${todayL.length} موعدًا اليوم`, `${st.total || 0} children · ${todayL.length} appointments today`))}</div>
       <div class="sub">${L('أي جلسة يتغير وقتها أو معالجها بعد جدولتها تنتظر موافقة مشرف الطفل بضغطة واحدة؛ إن لم يكن للطفل مشرف فالقرار لمديرة البرامج.', 'A session whose time or therapist changes after it was scheduled waits for one tap from the child\'s supervisor; if the child has no supervisor, the Program Director decides.')}</div></div>
       <div class="row"><a class="btn primary" href="#/cal">${L('التقويم', 'Calendar')}</a><a class="btn" href="#/cases">${L('الحالات', 'Cases')}</a><a class="btn" href="#/evals">${L('نتائج التقييمات', 'Evaluation results')}</a></div></div>
-    <div class="card"><h2 style="margin-top:0">${L('ما يحتاج قرارك', 'What needs you')}</h2>
-      ${need.length ? `<div class="needs">${need.join('')}</div>` : `<div class="allclear">${L('لا شيء ينتظرك الآن.', 'Nothing waits for you now.')}</div>`}</div>
+    ${alertCard(need)}
     <div class="vital">
       <a href="#/cases"><b>${st.total || 0}</b><span>${esc(T(`طفلًا · المركز ${tr.center || 0} · الدمج ${tr.inclusion || 0}`, `children · centre ${tr.center || 0} · inclusion ${tr.inclusion || 0}`))}</span></a>
       <a href="#/cal"><b>${+up.consultation || 0}</b><span>${L('استشارات خلال 14 يومًا', 'consultations in 14 days')}</span></a>
@@ -188,7 +162,7 @@ async function viewPD(v) {
     <div class="card">${Object.keys(byPerson).length ? `<div class="tbl"><table><tr><th>${L('الموظف', 'Person')}</th><th>${L('المواعيد', 'Appointments')}</th></tr>
       ${Object.entries(byPerson).sort().map(([n, list]) => `<tr><td><b>${esc(n)}</b></td><td>${list.map((a) => `<div style="margin:3px 0"><b><bdi>${hmT(a.start_at)}</bdi></b> ${kind(a.kind)}${a.client_no ? ` <bdi>${esc(a.client_name || a.client_no)}</bdi>` : ''}${a.sup ? ` <span class="muted">· ${L('المشرف', 'supervisor')}: <bdi>${esc(T(a.sup.ar, a.sup.en))}</bdi></span>` : ''}${a.change_status === 'pending' ? ` <b style="color:var(--bad)">· ${L('بانتظار الموافقة', 'awaiting approval')}</b>` : ''}</div>`).join('')}</td></tr>`).join('')}</table></div>`
       : `<div class="allclear">${L('لا مواعيد اليوم في التقويم.', 'No appointments in the calendar today.')}</div>`}</div>
-    <h3 class="section">${L('من يشرف على من', 'Who supervises whom')}</h3>
+    <h3 class="section">${L('من يشرف على من', 'Who supervises whom')}</h3>${+st.no_therapist ? `<p class="muted" style="margin:0 4px 8px">${L('أطفال دون معالج', 'Children without a therapist')}: <a href="#/cases">${st.no_therapist}</a></p>` : ''}
     <div class="card">${(d.supervision || []).length ? `<div class="tbl"><table><tr><th>${L('المشرف', 'Supervisor')}</th><th>${L('الأطفال', 'Children')}</th><th>${L('المعالجون تحت إشرافه', 'Therapists under them')}</th></tr>
       ${d.supervision.map((s) => `<tr><td><b>${esc(T(s.ar, s.en))}</b> <span class="muted">${roleName(s.role)}</span></td><td>${s.children}</td><td>${namesT(s.therapists) || '—'}</td></tr>`).join('')}</table></div>`
       : `<div class="allclear">${L('لم يُحدَّد مشرف لأي طفل بعد. ابدئي من صفحة الحالات.', 'No child has a supervisor yet. Start from the Cases page.')}</div>`}</div>

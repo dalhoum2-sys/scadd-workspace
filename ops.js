@@ -23,20 +23,17 @@ function opsAge(days) {
 }
 
 async function viewOps(v) {
-  const d = await rpc('ops_board');
+  const [d, mine] = await Promise.all([rpc('ops_board'), alertsLoad()]);
   const now = new Date(); const dow = now.getDay(); const hr = now.getHours() + now.getMinutes() / 60;
   const workday = dow !== 5; const sat = dow === 6;
   const go = LANG === 'en' ? '›' : '‹';
   const stuck = d.stuck || [];
-  const red = stuck.filter((s) => +s.days >= OPS_RED_DAYS);
-  const noHolder = stuck.filter((s) => !s.holder_id);
 
   // Daily operations forms
   const daily = OPS_DAILY.map(([c, ar, en, due, dueSat]) => {
     const n = +(d.daily || {})[c] || 0; const late = workday && !n && hr >= (sat ? dueSat : due);
     return { c, ar, en, n, late, due: sat ? dueSat : due };
   });
-  const lateForms = daily.filter((x) => x.late);
 
   // System use
   const weekAgo = Date.now() - 7 * 864e5;
@@ -45,16 +42,8 @@ async function viewOps(v) {
   const noLogin = usage.filter((u) => u.lvl === 'blue');
   const cal = d.calendar || {};
 
-  const need = [];
-  const add = (lvl, n, ar, en, href) => n && need.push(`<a href="${href}"><span class="dot ${lvl}"></span><span><b>${n}</b> ${esc(T(ar, en))}</span><span class="go">${go}</span></a>`);
-  add('act', red.length, `${red.length === 1 ? 'طلب واقف' : 'طلبات واقفة'} ${OPS_RED_DAYS} أيام أو أكثر`, `${red.length === 1 ? 'request' : 'requests'} stuck ${OPS_RED_DAYS} days or more`, '#/ops#stuck');
-  add('act', lateForms.length, `${lateForms.length === 1 ? 'نموذج يومي متأخر' : 'نماذج يومية متأخرة'} اليوم`, `daily ${lateForms.length === 1 ? 'form is' : 'forms are'} late today`, '#/ops#daily');
-  add('act', +cal.not_closed, `${+cal.not_closed === 1 ? 'موعد انتهى ولم يُغلق' : 'مواعيد انتهت ولم تُغلق'} (تم، لم يحضر، أُلغي)`, `${+cal.not_closed === 1 ? 'appointment ended and is' : 'appointments ended and are'} not closed (done, no-show, cancelled)`, '#/cal');
-  add('act', neverIn.length, `${neverIn.length === 1 ? 'موظف لديه حساب ولم يدخل أبدًا' : 'موظفون لديهم حسابات ولم يدخلوا أبدًا'}`, `${neverIn.length === 1 ? 'person has a login and never signed in' : 'people have a login and never signed in'}`, '#/ops#use');
-  add('soon', idle.length, `${idle.length === 1 ? 'موظف لم يدخل منذ أسبوع' : 'موظفون لم يدخلوا منذ أسبوع'}`, `${idle.length === 1 ? 'person has not signed in for a week' : 'people have not signed in for a week'}`, '#/ops#use');
-  add('soon', noHolder.length, `${noHolder.length === 1 ? 'طلب لا يعرف النظام من يحمله' : 'طلبات لا يعرف النظام من يحملها'}`, `${noHolder.length === 1 ? 'request has' : 'requests have'} no known holder`, '#/ops#stuck');
-  add('soon', +d.cases_no_supervisor, `${+d.cases_no_supervisor === 1 ? 'طفل دون مشرف محدد' : 'أطفال دون مشرف محدد'}`, `${+d.cases_no_supervisor === 1 ? 'child has' : 'children have'} no supervisor set`, '#/cases');
-  if (has('GM', 'AD', 'PD')) add('soon', +d.docs_pending, `${+d.docs_pending === 1 ? 'وثيقة رفعها موظف بانتظار التدقيق' : 'وثائق رفعها الموظفون بانتظار التدقيق'}`, `${+d.docs_pending === 1 ? 'document uploaded by staff waits' : 'documents uploaded by staff wait'} to be checked`, has('GM', 'AD') ? '#/check' : '#/ops');
+  /* only what this viewer has to act on; the sections below show the whole picture */
+  const need = mine && mine.filter((a) => ['operations', 'requests', 'schedule', 'tasks'].includes(a.area)).map((a) => ({ ...a, href: a.code.startsWith('daily') && a.href === '#/ops' ? '#/ops#daily' : a.up && a.code === 'req' ? '#/ops#stuck' : a.href }));
 
   const stuckRow = (s) => {
     const lvl = +s.days >= OPS_RED_DAYS ? 'act' : +s.days >= 2 ? 'soon' : '';
@@ -73,8 +62,7 @@ async function viewOps(v) {
       <div class="muted">${esc(T(`${stuck.length} طلبًا مفتوحًا · ${cal.today || 0} موعدًا اليوم`, `${stuck.length} open requests · ${cal.today || 0} appointments today`))}</div>
       <div class="sub">${L(`الأحمر يعني أن أحدًا يجب أن يتصرف الآن. الطلب الذي لم يتحرك ${OPS_RED_DAYS} أيام يصبح أحمر. التظلمات والاستقالات والحوادث لا تظهر هنا، وتراها مديرة البرامج والمدير العام فقط.`, `Red means someone must act now. A request that has not moved for ${OPS_RED_DAYS} days turns red. Grievances, resignations and incidents never show here; only the Program Director and the General Manager see them.`)}</div></div>
       <div class="row"><a class="btn primary" href="#/forms/F01">${L('جولة الصباح', 'Morning round')}</a><a class="btn" href="#/forms/F02">${L('مشكلة تشغيلية', 'Operational issue')}</a><a class="btn" href="#/hours">${L('الساعات والحضور', 'Hours and attendance')}</a><a class="btn" href="#/evals">${L('نتائج التقييمات', 'Evaluation results')}</a></div></div>
-    <div class="card"><h2 style="margin-top:0">${L('ما يحتاج تدخلًا', 'What needs action')}</h2>
-      ${need.length ? `<div class="needs">${need.join('')}</div>` : `<div class="allclear">${L('كل شيء يسير كما يجب.', 'Everything is moving as it should.')}</div>`}</div>
+    ${alertCard(need)}
     <h3 class="section" id="daily">${L('نماذج اليوم', 'Today\'s forms')}</h3>
     <div class="vital" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">${daily.map((x) => `<a href="#/forms/${x.c}" style="${x.late ? 'box-shadow:inset 0 0 0 2px var(--bad)' : ''}"><b style="${x.late ? 'color:var(--bad)' : x.n ? 'color:var(--ok)' : ''}">${x.n ? '✓' : x.late ? '!' : '–'}</b><span>${esc(T(x.ar, x.en))}${x.late ? ' · ' + esc(T(`كان مطلوبًا قبل ${x.due}:00`, `due by ${x.due}:00`)) : ''}</span></a>`).join('')}</div>
     <h3 class="section" id="stuck">${L('أين يقف كل طلب', 'Where each request stands')}</h3>

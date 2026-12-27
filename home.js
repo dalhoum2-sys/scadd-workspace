@@ -37,56 +37,19 @@ async function viewHome(v, sid) {
   const go = (href) => (preview ? 'href="javascript:void 0" aria-disabled="true"' : `href="${href}"`);
 
   /* role data the person can already see in the app; fetched only for the jobs that use it */
-  const [adm, units, absToday, forms, cases, hov, myDay, flags, dtc, clash, bankGap, wt] = await settle([
-    ['office', 'pd', 'gm'].includes(job) ? rpc('adm_summary') : null,
+  const [adm, units, forms, cases, myDay, mine] = await settle([
+    ['office', 'pd'].includes(job) ? rpc('adm_summary') : null,
     job === 'finance' ? rpc('money_by_unit', { p_pay_month: await latestMonth('pay_line', 'pay_month'), p_fee_month: await latestMonth('fin_charge', 'service_month') }) : null,
-    ['ops', 'pd', 'office'].includes(job) ? rpc('ops_absences', { p_from: today(), p_to: today() }) : null,
     sb.from('form_defs').select('code,title_ar,title_en').in('code', J.forms).then((r) => r.data || []),
     rpc('my_cases', preview ? { sid } : {}),
-    !preview && ['lead', 'therapist'].includes(job) ? handoverAlerts() : null,
     homeDay(p.id),
-    ['lead'].includes(job) && !preview ? sb.from('clinical_flag').select('id,client_id,flag_code').eq('status', 'open').then((r) => r.data || []) : null,
-    !preview ? dataTaskCount() : null,
-    !preview && job === 'lead' ? rpc('child_clashes', { p_days: 14 }) : null,
-    !preview && job === 'finance' ? rpc('pay_bank_gaps') : null,
-    !preview ? workTaskMine() : null,
+    alertsLoad(preview ? sid : null),
   ]);
 
-  /* What needs you now */
-  const items = [];
-  const add = (lvl, n, ar, en, href) => { n = num(n); if (n > 0) items.push({ lvl, ar: ar[n === 1 ? 0 : 1].replace('{n}', n), en: en[n === 1 ? 0 : 1].replace('{n}', n), href }); };
-  add('act', (flags || []).length, ['طفل من حالاتك عنده علامة تراجع', '{n} علامات تراجع لأطفال من حالاتك'], ['1 of your children shows regression', '{n} regression flags for your children'], '#/cases');
-  add('act', (hov || []).length, ['استلام طفل فيه إصابة أو أعراض', '{n} استلامات أطفال فيها إصابة أو أعراض'], ['1 child handover shows an injury or symptoms', '{n} child handovers show an injury or symptoms'], '#/records/CH-INT');
-  add('act', dtc?.urgent, ['معلومة طالب ناقصة عاجلة مطلوبة منك', '{n} معلومات طلاب ناقصة عاجلة مطلوبة منك'], ['1 urgent piece of student information is needed from you', '{n} urgent pieces of student information are needed from you'], '#/tasks');
-  add('soon', dtc?.other, ['معلومة طالب ناقصة مطلوبة منك', '{n} معلومات طلاب ناقصة مطلوبة منك'], ['1 piece of student information is needed from you', '{n} pieces of student information are needed from you'], '#/tasks');
-  if (!preview && Array.isArray(myDay)) add('act', myDay.filter((a) => a.n === 1 && a.kind !== 'supervision' && ['booked', 'confirmed'].includes(a.status) && new Date(a.end_at) < new Date() && (a.staff_ids || []).includes(S.ctx.staff.id)).length,
-    ['جلسة انتهت اليوم ولم تسجّل ما حدث فيها', '{n} جلسات انتهت اليوم ولم تسجّل ما حدث فيها'], ['1 session ended today and is not recorded yet', '{n} sessions ended today and are not recorded yet'], '#/home');
-  add('act', (bankGap || []).filter((x) => x.in_last_pay).length, ['موظف في آخر كشف رواتب بلا حساب بنكي', '{n} موظفين في آخر كشف رواتب بلا حساب بنكي'], ['1 person in the last payroll has no bank account on file', '{n} people in the last payroll have no bank account on file'], '#/pay');
-  add('act', wt?.late, ['مهمة مكلّف بها تجاوزت موعدها', '{n} مهام مكلّف بها تجاوزت موعدها'], ['1 assigned task is past its due date', '{n} assigned tasks are past their due date'], '#/work');
-  add('soon', wt?.open, ['مهمة مكلّف بها مفتوحة', '{n} مهام مكلّف بها مفتوحة'], ['1 assigned task is open', '{n} assigned tasks are open'], '#/work');
-  add('soon', new Set((clash || []).filter((x) => !x.co_led).map((x) => x.client_id)).size, ['طفل من أطفالك محجوز في موعدين بالوقت نفسه', '{n} من أطفالك محجوزون في موعدين بالوقت نفسه'], ['1 of your children is booked twice at the same time', '{n} of your children are booked twice at the same time'], '#/cal');
-  add('act', d.inbox, ['طلب واحد بانتظار قرارك', '{n} طلبات بانتظار قرارك'], ['1 request is waiting for your decision', '{n} requests are waiting for your decision'], '#/inbox');
-  add('act', d.requests.filter((r) => r.status === 'returned').length, ['أُعيد إليك طلب لتعديله', 'أُعيدت إليك {n} طلبات لتعديلها'], ['1 of your requests was returned for changes', '{n} of your requests were returned for changes'], '#/mine');
-  if (p.probation_days_left != null && p.probation_days_left <= 30) items.push({ lvl: 'soon', ar: `تنتهي فترة تجربتك بعد ${p.probation_days_left} يومًا`, en: `Your probation ends in ${p.probation_days_left} days`, href: '#/me' });
-  add('soon', d.onboarding_left, ['بند تهيئة واحد لم يُنجز', '{n} بنود تهيئة لم تُنجز'], ['1 onboarding item is not done', '{n} onboarding items are not done'], '#/me');
-  d.docs.forEach((x) => items.push({ lvl: x.days_left < 0 ? 'act' : 'soon', ar: x.days_left < 0 ? `انتهت ${x.title || 'وثيقتك'}` : `تنتهي ${x.title || 'وثيقتك'} بعد ${x.days_left} يومًا`,
-    en: x.days_left < 0 ? `Your ${x.title || 'document'} has expired` : `Your ${x.title || 'document'} expires in ${x.days_left} days`, href: '#/forms/HR-UPD' }));
+  /* What needs you now: one source for every job (alerts.js). The Operations Manager's schedule card above already lists these. */
+  const onCard = !preview && job === 'ops' ? ['clash', 'plan_low', 'cover'] : [];
+  const items = mine && mine.filter((a) => a.up || !onCard.includes(a.code));
   const t = d.team;
-  if (t) {
-    add('act', t.probation_soon, ['فترة تجربة في فريقك تنتهي خلال 30 يومًا', '{n} فترات تجربة في فريقك تنتهي خلال 30 يومًا'], ['1 probation in your team ends within 30 days', '{n} probations in your team end within 30 days'], '#/forms/HR-PRB');
-    add('', t.no_feedback_30d, ['شخص في فريقك لم يتلقَّ تغذية راجعة منذ 30 يومًا', '{n} من فريقك لم يتلقوا تغذية راجعة منذ 30 يومًا'], ['1 person in your team has had no feedback for 30 days', '{n} people in your team have had no feedback for 30 days'], '#/forms/F11');
-  }
-  if (adm && ['office', 'pd'].includes(job)) {
-    add('act', adm.enquiries_overdue, ['طلب قبول فات موعد متابعته', '{n} طلبات قبول فات موعد متابعتها'], ['1 enquiry is past its follow-up date', '{n} enquiries are past their follow-up date'], '#/adm');
-    if (job === 'office') add('soon', adm.enquiries_no_owner, ['طلب قبول لا يتابعه أحد', '{n} طلبات قبول لا يتابعها أحد'], ['1 enquiry has nobody following it up', '{n} enquiries have nobody following them up'], '#/adm');
-  }
-  if (Array.isArray(absToday)) add('soon', absToday.length, ['موظف غائب اليوم ويحتاج تغطية', '{n} موظفين غائبون اليوم ويحتاجون تغطية'], ['1 person is off today and needs cover', '{n} people are off today and need cover'], job === 'ops' ? '#/forms/F07' : '#/absences');
-  if (units) Object.entries(units).forEach(([u, x]) => {
-    const [pa, pe] = u === 'inclusion' ? ['الدمج: ', 'Inclusion: '] : ['', ''];
-    add('act', x.pay?.open_lines, [`${pa}موظف واحد لم يُدفع راتبه كاملًا`, `${pa}{n} موظفين لم تُدفع رواتبهم كاملة`], [`${pe}1 person is not fully paid`, `${pe}{n} people are not fully paid`], '#/pay');
-    add('act', num(x.fees?.balance) > 0.0005 ? 1 : 0, [`${pa}${jod(x.fees.balance)} رسوم غير محصّلة`, ''], [`${pe}${jod(x.fees?.balance)} in fees is unpaid`, ''], '#/inc');
-  });
-  const order = { act: 0, soon: 1, '': 2 }; items.sort((a, b) => order[a.lvl] - order[b.lvl]);
 
   /* Greeting and header */
   const h = new Date().getHours();
@@ -147,23 +110,21 @@ async function viewHome(v, sid) {
     ${d.requests.length ? `<div class="needs" style="margin-top:8px">${d.requests.map((r) => `<a ${go('#/sub/' + r.id)}><span class="dot ${r.status === 'returned' ? 'act' : ''}"></span><span>${L(r.ar, r.en)} <span class="muted">· ${fmtDate(r.date)}</span></span><span class="go" style="font-size:13px">${L(...(REQ_ST[r.status] || [r.status, r.status]))}</span></a>`).join('')}</div>`
       : `<p class="muted" style="margin:8px 0 0">${L('لا طلبات مفتوحة.', 'No open requests.')}</p>`}</div>`;
 
-  v.innerHTML = `${preview ? `<div class="preview-bar"><span>${L(`معاينة الشاشة الرئيسية: ${esc(p.name_ar)}. بعض التنبيهات لا تظهر هنا، ولا يُرسل شيء.`, `Home screen preview: ${esc(p.name_en || p.name_ar)}. Some alerts are not shown here, and nothing is sent.`)}</span>
+  v.innerHTML = `${preview ? `<div class="preview-bar"><span>${L(`معاينة الشاشة الرئيسية: ${esc(p.name_ar)}. التنبيهات هنا هي تنبيهاته الفعلية الآن، ولا يُرسل شيء.`, `Home screen preview: ${esc(p.name_en || p.name_ar)}. The alerts are the ones they really have now, and nothing is sent.`)}</span>
       <span class="spacer"></span>${p.has_login !== false ? `<button class="btn small primary" id="aaStart">${LI('ادخل بحسابه للتجربة', 'Use this account to test')}</button>` : ''}<a class="btn small" href="#/as">${LI('شاشة أخرى', 'Another screen')}</a><a class="btn small" href="#/home">${LI('رجوع لشاشتي', 'Back to mine')}</a></div>` : ''}
     <div class="page-head"><div><p class="hello">${esc(greet)}${LANG === 'en' ? ',' : '،'} ${esc(first)}</p>
       <p class="muted" style="margin:2px 0 0">${L(p.job_title_ar || '', p.job_title_en || p.job_title_ar || '') || roleName(p.role)}${p.supervisor ? ` · ${L('مشرفك', 'Your supervisor')}: ${esc(T(p.supervisor.ar, p.supervisor.en || p.supervisor.ar))}` : ''}</p></div>
       <div class="row"><a class="btn primary" ${go('#/forms')}>${LI('طلب جديد', 'New request')}</a><a class="btn" ${go('#/mine')}>${LI('طلباتي', 'My requests')}</a><a class="btn" ${go('#/file')}>${LI('ملفي', 'My file')}</a></div></div>
     ${job === 'ops' ? `<div id="hsched">${preview ? `<div class="card" style="margin-bottom:14px"><a class="btn primary" ${go('#/sched')}>${LI('افتح تنسيق الجداول', 'Open the schedule desk')}</a></div>` : ''}</div>` : ''}<div id="hnews"></div>
     ${homeDayHtml(myDay, go, cases, !preview)}${doors}
-    <div class="card"><h2 style="margin-top:0">${L('ما يحتاجك الآن', 'What needs you now')}</h2>
-      ${items.length ? `<div class="needs">${items.map((i) => `<a ${go(i.href)}><span class="dot ${i.lvl}"></span><span>${esc(T(i.ar, i.en))}</span><span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`).join('')}</div>`
-        : `<div class="allclear">${L('لا شيء ينتظرك. كل شيء على ما يرام.', 'Nothing needs you. All clear.')}</div>`}</div>
+    ${items && !items.length && mine.length ? '' : alertCard(items, go)}
     <div id="hchg" style="margin-top:14px"></div>
     <div class="row" style="margin:20px 4px 10px"><h3 class="section" style="margin:0">${L('نماذج عملك', 'Forms for your job')}</h3><span class="spacer"></span><a class="btn small" ${go('#/forms')}>${LI('كل النماذج', 'All forms')}</a></div>
     <div class="overview">${quick}</div>
     ${work ? `<div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">${t && !J.sessions ? L('فريقي', 'My team') : L('عملي', 'My work')}</h2>${work}</div>` : ''}
     <div class="grid g2">${time}${growth}</div>
     <div style="margin-top:14px">${reqs}</div>
-    ${d.notices.map((a) => `<div class="card tight" style="margin-top:14px"><b>${esc(T(a.ar, a.en || a.ar))}</b><div class="muted">${esc(T(a.body_ar || '', a.body_en || a.body_ar || ''))}</div></div>`).join('')}`;
+    ${d.notices.filter((a) => Date.now() - new Date(a.date) < 14 * 864e5).map((a) => `<div class="card tight" style="margin-top:14px"><b>${esc(T(a.ar, a.en || a.ar))}</b><div class="muted">${esc(T(a.body_ar || '', a.body_en || a.body_ar || ''))}</div></div>`).join('')}`;
   if (!preview && ['lead', 'pd'].includes(job) && $('#hchg')) changesCard($('#hchg'));
   if (!preview && job === 'ops' && $('#hsched')) schedHomeCard($('#hsched'));
   if (!preview && J.sessions && $('#hnews')) schedNewsCard($('#hnews'));

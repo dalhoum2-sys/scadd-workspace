@@ -259,7 +259,7 @@ function pageKey(page, arg) {
   if (page === 'hours') return 'ops';
   if (page === 'plan') return 'sched';
   if (page === 'role' || page === 'person') return page === 'role' ? 'roles' : 'team';
-  if (page === 'me' || page === 'as' || page === 'file') return 'home';
+  if (page === 'me' || page === 'as' || page === 'file' || page === 'alerts' || page === 'onb') return 'home';
   return page || 'home';
 }
 function renderShell(page, arg) {
@@ -275,6 +275,7 @@ function renderShell(page, arg) {
         <a href="#/file">${L('ملفي', 'My file')}</a>
         <a href="#/me">${L('تطويري الشخصي', 'My development')}</a>
         ${isGM() ? `<a href="#/as">${L('شاشة كل وظيفة', 'Each job\'s screen')}</a>` : ''}
+        ${isGM() ? `<a href="#/alerts">${L('من يُنبَّه ولماذا', 'Who is told, and why')}</a>` : ''}
         <a href="#/library">${L('المكتبة والإعلانات', 'Library and notices')}</a>
         ${isGM() ? `<a href="#/admin">${L('الإدارة والصلاحيات', 'Admin and access')}</a>` : ''}
         <a href="#" id="lang">${esc(other[1])}</a>
@@ -337,8 +338,10 @@ async function route() {
       case 'inbox': await viewList(v, 'inbox'); break;
       case 'records': await viewList(v, 'records', arg); break;
       case 'evals': await viewEvals(v); break;
-      case 'tasks': await viewTasks(v); break;
-      case 'work': await viewWork(v, arg); break;
+      case 'tasks': DT.all = arg === 'all'; await viewTasks(v); break;
+      case 'work': WK.show = ['all', 'given'].includes(arg) ? arg : 'mine'; await viewWork(v, arg); break;
+      case 'alerts': await viewAlerts(v); break;
+      case 'onb': await viewMyOnb(v); break;
       case 'letters': await viewLetters(v); break;
       case 'sub': await viewSubmission(v, arg); break;
       case 'team': await viewTeam(v, arg); break;
