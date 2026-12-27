@@ -82,7 +82,7 @@ const ERRORS = {
   SUBJECT_REQUIRED: ['اختر الموظف', 'Choose the staff member'],
   NOT_ALLOWED: ['غير مسموح', 'Not allowed'], GM_ONLY: ['للمدير العام فقط', 'GM only'],
   CANNOT_VERIFY_SELF: ['لا يمكنك التحقق من بندك بنفسك', 'You cannot verify your own item'],
-  DEVICE_NOT_REGISTERED: ['هذا الجهاز غير مسجّل لحسابك. حدّث الصفحة.', 'This device is not registered to your account. Refresh the page.'],
+  DEVICE_NOT_REGISTERED: ['تعذّر التحقق من الجهاز. حدّث الصفحة.', 'The device could not be verified. Refresh the page.'],
   NO_STAFF_PROFILE: ['حسابك غير مربوط بملف موظف', 'Your login is not linked to a staff profile'],
   OBS_SELF: ['لا يمكنك ملاحظة جلستك أنت', 'You cannot observe your own session'],
   OBS_SESSION: ['هذه الجلسة غير متاحة للملاحظة', 'This session cannot be observed'],
@@ -302,7 +302,7 @@ function renderShell(page, arg) {
         ${isGM() ? `<a href="#/as">${L('شاشة كل وظيفة', 'Each job\'s screen')}</a>` : ''}
         ${isGM() ? `<a href="#/alerts">${L('من يُنبَّه ولماذا', 'Who is told, and why')}</a>` : ''}
         <a href="#/library">${L('المكتبة والإعلانات', 'Library and notices')}</a>
-        ${isGM() ? `<a href="#/admin">${L('الإدارة والصلاحيات', 'Admin and access')}</a>` : ''}
+        ${isGM() ? `<a href="#/admin">${L('إدارة النظام', 'System administration')}</a>` : ''}
         <a href="#" id="lang">${esc(other[1])}</a>
         <a href="#" id="lo">${L('خروج', 'Sign out')}</a>
         <div class="sub">${esc(CFG.version)}</div></div>
@@ -869,7 +869,7 @@ async function viewRole(v, code) {
         <td>${esc(p.supervisor_ar || '—')}</td><td>${p.onb_total ? `${p.onb_done}/${p.onb_total}${p.onb_overdue ? ` <span class="badge b-rejected">${p.onb_overdue}</span>` : ''}` : '—'}</td>
         <td>${fmtDate(p.last_feedback)}</td><td>${p.goals_open}</td><td>${p.has_login ? (p.last_sign_in ? fmtDate(p.last_sign_in) : LI('لم يدخل بعد', 'Not yet')) : '—'}</td>
         <td><a class="btn small" href="#/person/${p.id}">${LI('لوحته', 'Their dashboard')}</a></td></tr>`).join('')}</table></div>`
-    : `<div class="empty">${L('لا يوجد موظفون في هذا المنصب بعد. أضفهم من الإدارة والصلاحيات.', 'No one in this position yet. Add staff in Admin & access.')}</div>`}</div>
+    : `<div class="empty">${L('لا يوجد موظفون في هذا المنصب بعد. أضفهم من إدارة النظام.', 'No one in this position yet. Add staff in System administration.')}</div>`}</div>
   <div class="card" style="margin-top:16px"><h2>${L('مؤشرات المنصب', 'Position indicators')}</h2>
     <div class="note">${L('متوسط كل الموظفين في المنصب لكل فترة. لا مستهدفات قبل خط أساس 30 يومًا واعتمادك.', 'Average of everyone in the position per period. No targets before a 30-day baseline and your approval.')}</div>
     ${(d.kpis || []).length ? `<div class="grid g3">${d.kpis.map(kpiTile).join('')}</div>` : `<div class="empty">${L('لا مؤشرات لهذا المنصب.', 'No indicators for this position.')}</div>`}</div>
@@ -887,7 +887,7 @@ async function viewAdmin(v, tab = 'staff', arg2) {
   if (!isGM()) throw new Error('GM_ONLY');
   tab = tab || 'staff';
   const tabs = [['staff', 'الموظفون والحسابات', 'Staff and logins'], ['devices', 'الأجهزة', 'Devices'], ['lists', 'القوائم', 'Lists'], ['access', 'صلاحيات اللوحات', 'Dashboard access'], ['settings', 'الإعدادات', 'Settings'], ['audit', 'سجل التدقيق', 'Audit log']];
-  v.innerHTML = `<div class="page-head"><div><h1>${L('الإدارة والصلاحيات', 'Admin and access')}</h1></div></div>
+  v.innerHTML = `<div class="page-head"><div><h1>${L('إدارة النظام', 'System administration')}</h1></div></div>
    <div class="row" style="margin-bottom:14px">${tabs.map(([k, a, e]) => `<a class="btn ${k === tab ? 'primary' : ''}" href="#/admin/${k}">${LI(a, e)}</a>`).join('')}</div><div id="ab"></div>`;
   const ab = $('#ab');
   if (tab === 'staff') {
