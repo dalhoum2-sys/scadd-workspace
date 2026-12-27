@@ -808,7 +808,7 @@ const CLIN = { child: null };
 window.addEventListener('message', async (e) => {
   const f = $('#clinf'); if (!f || e.source !== f.contentWindow || e.origin !== new URL(f.src).origin) return;
   const m = e.data || {}; const to = e.origin;
-  if (m.scadd === 'go' && m.to === '#/forms/F11') { location.hash = m.to; return; }
+  if (m.scadd === 'go' && m.to === '#/forms/F11') { location.hash = m.to + (/^[0-9a-f-]{36}$/i.test(m.appointment || '') ? '/' + m.appointment : ''); return; }
   if (m.scadd !== 'ready') return;
   let ticket = null; let error = null;
   try { ticket = await rpc('clinical_ticket_new'); } catch (x) { error = navigator.onLine ? 'FAILED' : 'NET'; }
