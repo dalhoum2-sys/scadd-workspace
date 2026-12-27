@@ -460,11 +460,12 @@ function goalBadge(s) {
 }
 function kpiTile(k) {
   const vals = k.values || []; const last = vals[vals.length - 1];
-  const max = Math.max(100, ...vals.map((x) => x.v || 0));
+  const max = Math.max(kpiAsk(k.code).u ? 1 : 100, ...vals.map((x) => x.v || 0));
+  const of = last ? kpiOf(k.code, last.n, last.d) : '';
   return `<div class="tile"><div class="row"><span class="badge">${esc(k.code)}</span>${k.clinical_owned ? `<span class="badge b-clin">${LI('عيادي', 'Clinical')}</span>` : ''}</div>
     <div style="margin-top:6px">${L(k.name_ar, k.name_en)}</div>
-    <div class="v">${last && last.v != null ? last.v + '%' : '—'}</div>
-    <div class="n">${last ? `${LI('الفترة', 'Period')}: ${fmtDate(last.p)} · ${last.n ?? '—'}/${last.d ?? '—'}` : L('بانتظار خط الأساس', 'Awaiting baseline')}${k.target != null ? ` · ${LI('المستهدف', 'Target')} ${k.target}%` : ''}</div>
+    <div class="v">${last ? esc(kpiVal(k.code, last.v)) : '—'}</div>
+    <div class="n">${last ? `${LI('الفترة', 'Period')}: ${esc(kpiPeriodName(last.p, kpiEvery(k.period)))}${of ? ' · ' + esc(of) : ''}` : L('بانتظار خط الأساس', 'Awaiting baseline')}${k.target != null ? ` · ${LI('المستهدف', 'Target')} ${esc(kpiVal(k.code, k.target))}` : ''}</div>
     ${vals.length > 1 ? `<div class="spark">${vals.slice(-12).map((x) => `<span style="height:${Math.max(4, 100 * (x.v || 0) / max)}%"></span>`).join('')}</div>` : ''}
     <div class="n">${esc(k.period || '')}</div></div>`;
 }
@@ -658,50 +659,6 @@ async function viewSubmission(v, id) {
   const c = $('#cancel'); if (c) c.onclick = async () => { try { await rpc('cancel_submission', { p_id: id }); route(); } catch (e) { toast(errMsg(e), true); } };
 }
 
-/* ---------------- KPI entry ---------------- */
-async function viewKpi(v) {
-  const [{ data: defs }, { data: vals }] = await Promise.all([
-    sb.from('kpi_defs').select('*').order('sort'),
-    sb.from('kpi_values').select('*').order('period_start', { ascending: false }).limit(200),
-  ]);
-  const mine = defs.filter((k) => has(...k.collector_roles) && (!k.clinical_owned || isGM()));
-  v.innerHTML = `<div class="page-head"><div><h1>${L('إدخال المؤشرات', 'KPI entry')}</h1>
-    <div class="sub">${L('سجل البسط والمقام لكل فترة؛ النسبة تحسب تلقائيًا. خط الأساس 30 يومًا قبل أي مستهدف.', 'Enter numerator and denominator per period; the % is calculated. A 30-day baseline comes before any target.')}</div></div></div>
-    <form class="card form" id="kf"><div class="grid g3">
-      <div class="field"><label class="lbl">${L('المؤشر', 'Indicator')}</label><select id="kc" required><option value="">—</option>${mine.map((k) => `<option value="${k.code}">${esc(k.code)} · ${esc(k.name_ar)}${k.clinical_owned ? ' (استيراد عيادي · clinical import)' : ''}</option>`).join('')}</select></div>
-      <div class="field" id="kwho"></div>
-      <div class="field"><label class="lbl">${L('بداية الفترة', 'Period start')}</label><input type="date" id="kp" required value="${today().slice(0, 8)}01"></div>
-      <div class="field"><label class="lbl">${L('البسط', 'Numerator')}</label><input type="number" step="any" id="kn" required></div>
-      <div class="field"><label class="lbl">${L('المقام', 'Denominator')}</label><input type="number" step="any" id="kd" required></div>
-      <div class="field"><label class="lbl">${L('ملاحظة أو مصدر', 'Note or source')}</label><input type="text" id="kno"></div></div>
-      <div id="kdef" class="note" hidden></div>
-      <div class="row"><button class="btn primary">${LI('حفظ', 'Save')}</button></div></form>
-    <h2 style="margin-top:18px">${L('آخر القيم', 'Latest values')}</h2>
-    ${vals.length ? `<div class="tbl"><table><tr><th>${L('المؤشر', 'KPI')}</th><th>${L('الموظف أو القسم', 'Staff or dept')}</th><th>${L('الفترة', 'Period')}</th><th>${L('البسط/المقام', 'N/D')}</th><th>%</th><th>${L('ملاحظة', 'Note')}</th></tr>
-      ${vals.map((x) => `<tr><td>${esc(x.kpi_code)}</td><td>${x.staff_id ? esc(staffName(x.staff_id)) : x.dept_code ? deptName(x.dept_code) : LI('المؤسسة', 'Organisation')}</td><td>${fmtDate(x.period_start)}</td><td>${x.numerator ?? ''}/${x.denominator ?? ''}</td><td><b>${x.value ?? '—'}</b></td><td>${esc(x.note || '')}</td></tr>`).join('')}</table></div>` : `<div class="empty">${L('لا قيم بعد.', 'No values yet.')}</div>`}`;
-  const kc = $('#kc');
-  kc.onchange = () => {
-    const k = defs.find((x) => x.code === kc.value); const w = $('#kwho'); const nd = $('#kdef');
-    if (!k) { w.innerHTML = ''; nd.hidden = true; return; }
-    nd.hidden = false; nd.innerHTML = `<b>${esc(k.name_ar)}</b> · ${esc(k.name_en || '')}<div>${esc(k.definition_ar || '')}</div><div class="sub">${LI('المصدر', 'Source')}: ${esc(k.source || '')} · ${LI('الدورية', 'Frequency')}: ${esc(k.period || '')}</div>`;
-    if (['IND', 'SUP'].includes(k.level)) {
-      const cand = S.staff.filter((s) => s.status !== 'left' && [s.role_code, ...(s.extra_roles || [])].some((r) => k.role_codes.includes(r)));
-      w.innerHTML = `<label class="lbl">${L('الموظف', 'Staff member')}</label><select id="ks" required><option value="">—</option>${cand.map((s) => `<option value="${s.id}">${esc(s.full_name_ar)}</option>`).join('')}</select>`;
-    } else if (k.level === 'DEP' || k.level === 'PRG') {
-      w.innerHTML = `<label class="lbl">${L('القسم أو البرنامج', 'Department or program')}</label><select id="kdp"><option value="">${esc('الكل · All')}</option>${Object.values(S.depts).map((d) => `<option value="${d.code}">${esc(d.name_ar)}</option>`).join('')}</select>`;
-    } else w.innerHTML = `<label class="lbl">${L('المستوى', 'Level')}</label><div>${LI('المؤسسة', 'Organisation')}</div>`;
-  };
-  $('#kf').onsubmit = async (ev) => {
-    ev.preventDefault();
-    const row = { kpi_code: kc.value, staff_id: $('#ks')?.value || null, dept_code: $('#kdp')?.value || null, period_start: $('#kp').value,
-      numerator: Number($('#kn').value), denominator: Number($('#kd').value), note: $('#kno').value || null, entered_by: S.ctx.staff.id,
-      source: defs.find((x) => x.code === kc.value)?.clinical_owned ? 'clinical_import' : 'manual' };
-    const { error } = await sb.from('kpi_values').upsert(row, { onConflict: 'kpi_code,staff_id,dept_code,period_start' });
-    if (error) return toast(errMsg(error), true);
-    toast(L('تم الحفظ', 'Saved')); route();
-  };
-}
-
 /* ---------------- absences ---------------- */
 async function viewAbsences(v) {
   const from = today(), to = addDays(today(), 30);
@@ -755,11 +712,11 @@ const DASH = {
     ${tile('استفسارات الأسر', 'Family inquiries', d.inquiries.total, L(`${pct(d.inquiries.replied_1day, d.inquiries.total)} رد خلال يوم`, `${pct(d.inquiries.replied_1day, d.inquiries.total)} replied within a day`))}</div>` : ''}
     ${d.sessions_by_dept ? `<div class="card" style="margin-top:14px"><h3>${L('الجلسات حسب القسم (F06)', 'Sessions by department (F06)')}</h3>${d.sessions_by_dept.length ? `<div class="tbl"><table><tr><th>${L('القسم', 'Dept')}</th><th>${L('كاملة/مخططة', 'Full/planned')}</th><th>%</th><th>${L('متأخرة', 'Late')}</th><th>${L('دقائق منفذة', 'Minutes delivered')}</th><th>${L('فاقد التغطية', 'Lost to cover')}</th></tr>
       ${d.sessions_by_dept.map((r) => `<tr><td>${deptName(r.dept)}</td><td>${r.full_ ?? 0}/${r.planned ?? 0}</td><td>${pct(r.full_ || 0, r.planned || 0)}</td><td>${r.late ?? 0}</td><td>${pct(r.min_delivered || 0, r.min_planned || 0)}</td><td>${r.min_lost ?? 0}</td></tr>`).join('')}</table></div>` : `<div class="empty">${L('لا تقارير F06 في هذه الفترة.', 'No F06 reports in this period.')}</div>`}</div>` : ''}
-    ${d.dept && d.kpis.length ? `<div class="card" style="margin-top:14px"><h3>${L('مؤشرات القسم', 'Department indicators')}</h3><div class="tbl"><table>${d.kpis.map((k) => `<tr><td>${L(k.ar, k.en)}</td><td>${fmtDate(k.p)}</td><td><b>${k.v ?? '—'}</b></td></tr>`).join('')}</table></div></div>` : ''}
+    ${d.dept && d.kpis.length ? `<div class="card" style="margin-top:14px"><h3>${L('مؤشرات القسم', 'Department indicators')}</h3><div class="tbl"><table>${d.kpis.map((k) => `<tr><td>${L(k.ar, k.en)}</td><td>${fmtDate(k.p)}</td><td><b>${esc(kpiVal(k.code, k.v))}</b></td></tr>`).join('')}</table></div></div>` : ''}
     ${d.family_by_program ? `<div class="card" style="margin-top:14px"><h3>${L('رضا الأسرة حسب البرنامج', 'Family satisfaction by program')}</h3>${Object.keys(d.family_by_program).length ? Object.entries(d.family_by_program).map(([k, a]) => `<span class="badge" style="margin:3px">${esc(k)}: ${a}</span>`).join('') : '<div class="empty">—</div>'}</div>` : ''}`,
   'DB-FIN': (d) => `<div class="grid g4">${tile('العهدة النثرية', 'Petty cash', d.petty_cash.total ?? 0, L(`${d.petty_cash.entries} مصروف، ${d.petty_cash.pending} بانتظار المراجعة`, `${d.petty_cash.entries} expenses, ${d.petty_cash.pending} pending`))}
     ${tile('طلبات الشراء', 'Purchase requests', d.purchases.total, L(`${d.purchases.open} مفتوح`, `${d.purchases.open} open`))}</div>
-    <div class="card" style="margin-top:14px"><h3>${L('مؤشرات المالية', 'Finance indicators')}</h3>${d.kpis.length ? `<div class="tbl"><table>${d.kpis.map((k) => `<tr><td>${esc(k.code)}</td><td>${L(k.ar, k.en)}</td><td>${fmtDate(k.p)}</td><td><b>${k.v ?? '—'}</b></td><td>${esc(k.note || '')}</td></tr>`).join('')}</table></div>` : `<div class="empty">${L('تدخل من شاشة المؤشرات بواسطة المالية.', 'Entered by Finance from the KPI screen.')}</div>`}</div>`,
+    <div class="card" style="margin-top:14px"><h3>${L('مؤشرات المالية', 'Finance indicators')}</h3>${d.kpis.length ? `<div class="tbl"><table>${d.kpis.map((k) => `<tr><td>${esc(k.code)}</td><td>${L(k.ar, k.en)}</td><td>${fmtDate(k.p)}</td><td><b>${esc(kpiVal(k.code, k.v))}</b></td><td>${esc(k.note || '')}</td></tr>`).join('')}</table></div>` : `<div class="empty">${L('تدخل من شاشة المؤشرات بواسطة المالية.', 'Entered by Finance from the KPI screen.')}</div>`}</div>`,
   'DB-GOV': (d) => `<div class="grid g4">${d.snapshot.map((g) => tile(g.label_ar, g.label_en, `${g.done}/${g.total}`, esc(g.note || '') + ` · ${esc(g.master_version || '')}`)).join('')}
     ${tile('موظفون في النظام', 'Staff in system', d.system.staff, L(`${d.system.logins} لديهم دخول`, `${d.system.logins} with a login`))}
     ${tile('نماذج مفعلة', 'Active forms', d.system.forms)}${tile('سجلات في الفترة', 'Records in period', d.system.records_period)}
