@@ -271,7 +271,7 @@ function pageKey(page, arg) {
   if (page === 'hr') return ['month', 'attendance', 'leave'].includes(arg) ? 'hr/month' : 'hr';
   if (page === 'adm') return ['students', 's'].includes(arg) ? 'adm/students' : arg === 'archive' ? 'adm/archive' : ['clients', 'c', 'enrolments'].includes(arg) ? 'adm/archive' : 'adm';
   if (page === 'inc') return arg === 'bank' ? 'inc/bank' : 'inc';
-  if (page === 'clinical') return ['kids', 'goals', 'consult', 'records'].includes(arg) ? 'clinical/' + arg : arg && arg !== 'open' && !has('PD') ? 'clinical/kids' : 'clinical';
+  if (page === 'clinical') return ['kids', 'goals', 'consult', 'plans', 'review', 'records'].includes(arg) ? 'clinical/' + arg : arg && arg !== 'open' && !has('PD') ? 'clinical/kids' : 'clinical';
   if (page === 'sub') return 'records';
   if (page === 'forms' && arg === 'F11') return 'observe';
   if (page === 'hours') return 'ops';
@@ -790,15 +790,17 @@ async function viewLibrary(v) {
    To the frame: ticket, language, page to open, and the names and numbers of children and staff as Workspace shows them.
    From the frame: which page is open, how many items wait, messages to show. */
 const CLIN = { child: null, ready: false, inner: false, views: null, n: {} };
-const CLIN_PG = { '': 'home', kids: 'student', goals: 'targets', consult: 'consult', records: 'sessions' };
+const CLIN_PG = { '': 'home', kids: 'student', goals: 'targets', consult: 'consult', plans: 'dx-goals', review: 'dx-review', records: 'sessions' };
 const clinDef = () => (has('PD') ? 'student' : 'home');
 function clinPages() {
-  const all = has('PD') ? [['clinical', 'معلومات الأطفال', 'Child information', 'student'], ['clinical/goals', 'الأهداف', 'Goals', 'targets'], ['clinical/consult', 'الاستشارات', 'Consultations', 'consult'], ['clinical/records', 'السجلات', 'Records', 'sessions']]
-    : [['clinical', 'الجلسات', 'Sessions', 'home'], ...(has('BA', 'QS', 'SL', 'OT', 'IH', 'IS') ? [['clinical/kids', 'أطفالي', 'My children', 'student'], ['clinical/records', 'السجلات', 'Records', 'sessions']] : [])];
+  /* Speech, occupational therapy and teachers: their goals, and what waits for the person who reviews them. Shown only once the window offers them. */
+  const own = [['clinical/plans', 'الأهداف', 'Goals', 'dx-goals'], ['clinical/review', 'للمراجعة', 'To review', 'dx-review']].filter((p) => CLIN.views?.includes(p[3]));
+  const all = has('PD') ? [['clinical', 'معلومات الأطفال', 'Child information', 'student'], ['clinical/goals', 'الأهداف', 'Goals', 'targets'], ['clinical/consult', 'الاستشارات', 'Consultations', 'consult'], ...own, ['clinical/records', 'السجلات', 'Records', 'sessions']]
+    : [['clinical', 'الجلسات', 'Sessions', 'home'], ...(has('BA', 'QS', 'SL', 'OT', 'IH', 'IS') ? [['clinical/kids', 'أطفالي', 'My children', 'student'], ...own, ['clinical/records', 'السجلات', 'Records', 'sessions']] : own)];
   return all.filter((p) => p[0] === 'clinical' || !CLIN.views || CLIN.views.includes(p[3]));
 }
 /* A page that is not in this person's list opens the first page instead. */
-const clinPage = (arg) => (clinPages().some((p) => p[3] === CLIN_PG[arg]) && CLIN_PG[arg]) || clinDef();
+const clinPage = (arg) => (!CLIN.views && /^dx-/.test(CLIN_PG[arg]) && CLIN_PG[arg]) || (clinPages().some((p) => p[3] === CLIN_PG[arg]) && CLIN_PG[arg]) || clinDef();
 const clinHash = (page) => '#/' + (clinPages().find((p) => p[3] === page) || ['clinical'])[0];
 function clinSay(m) { const f = $('#clinf'); if (f) f.contentWindow.postMessage(m, new URL(f.src).origin); }
 function clinNav() { const [, page, arg] = location.hash.split('/'); const P = places(); $('#nav').innerHTML = navHtml(P, curPlace(P, page, arg), page, arg); navWire(); }
