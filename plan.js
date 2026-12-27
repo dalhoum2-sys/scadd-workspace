@@ -150,5 +150,3 @@ async function viewPlans(v) {
     ${box(plBoss() ? L('تنتظر اعتمادك', 'Waiting for your approval') : L('بانتظار مديرة البرامج', 'With the Program Director'), wait)}${box(L('غير مكتملة', 'Incomplete'), gap)}${box(L('مكتملة', 'Complete'), ok)}`;
   $('#plQ').oninput = (e) => { const q = e.target.value.trim().toLowerCase(); v.querySelectorAll('[data-t]').forEach((a) => { a.hidden = !!q && !a.dataset.t.includes(q); }); };
 }
-/* Program Director: student plans waiting for a decision, at the top of the Programs page. */
-async function planWaitCount() { try { return (await rpc('student_plan', {})).filter((x) => x.req).length; } catch (_) { return 0; } }

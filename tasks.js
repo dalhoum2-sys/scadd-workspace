@@ -6,11 +6,6 @@
 const DT_PRI = { 1: ['عاجل', 'Urgent', 'act'], 2: ['هذا الأسبوع', 'This week', 'soon'], 3: ['لاحقًا', 'Later', 'plain'] };
 const DT_OWNER = { AD: ['مديرة المكتب', 'Office Manager'], PD: ['مديرة البرامج', 'Programme Director'], FM: ['المدير المالي', 'Financial Manager'], OP: ['مدير العمليات', 'Operations Manager'], GM: ['المدير العام', 'General Manager'], SUP: ['مشرف الطفل', "Child's supervisor"] };
 const DT = { all: false, owner: '', st: 'open' };
-async function dataTaskCount() {
-  const r = await rpc('my_data_tasks', { p_all: false }).catch(() => []);
-  const open = (r || []).filter((t) => t.status === 'open' && t.mine);
-  return { urgent: open.filter((t) => t.priority === 1).length, other: open.filter((t) => t.priority !== 1).length };
-}
 async function viewTasks(v) {
   const canAll = has('GM', 'PD', 'OP');
   await rpc('data_task_sync').catch(() => null); // close tasks whose information has been filled in since

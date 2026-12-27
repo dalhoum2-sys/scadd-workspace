@@ -14,14 +14,6 @@ const wkCanAssign = () => wkBoss() || !!S.ctx?.is_supervisor;
 const wkName = (id) => { const s = (S.staff || []).find((x) => x.id === id); return s ? T(s.full_name_ar, s.full_name_en || s.full_name_ar) : '—'; };
 const wkLate = (t) => t.due_on && ['open', 'in_progress'].includes(t.status) && t.due_on < today();
 
-/* Home counts: my open assigned tasks, and how many are late. */
-async function workTaskMine() {
-  const me = S.ctx?.staff?.id; if (!me) return { open: 0, late: 0 };
-  const { data } = await sb.from('work_task').select('id,status,due_on').eq('assignee_id', me).in('status', ['open', 'in_progress']);
-  const l = data || []; const late = l.filter(wkLate).length;
-  return { late, open: l.length - late };
-}
-
 async function viewWork(v, arg) {
   const me = S.ctx.staff.id;
   if (arg === 'projects') return viewProjects(v);
