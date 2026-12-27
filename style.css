@@ -434,3 +434,11 @@ h3.section{font-size:15px;color:var(--muted);font-weight:600;margin:20px 4px 10p
 /* morning message */
 .mo-wx{display:flex;align-items:center;gap:16px;margin-bottom:14px} .mo-ic{font-size:34px;line-height:1} .mo-t{font-size:28px;letter-spacing:-.02em;white-space:nowrap} .mo-src,.mo-src a{color:var(--faint);font-size:12px}
 .mo-focus{margin-bottom:14px;padding:22px 24px} .mo-focus p{font-size:20px;font-weight:600;line-height:1.6;margin:0 0 8px;max-width:760px}
+
+/* KPI entry: questions in plain words */
+.ke [hidden]{display:none!important} #kb{display:grid;gap:16px} #kb:empty{display:none} .ke .field{margin-bottom:0} .ke .grid{align-items:end}
+.ke .lbl{line-height:1.5} .ke-hint,.ke-def{margin:-6px 0 0;font-size:13.5px;color:var(--muted)} .ke-def{margin:0}
+.ke-res{background:var(--brand-2);color:var(--brand-ink);border-radius:var(--radius-s);padding:12px 14px;font-weight:600}
+.ke-msg{color:var(--bad);font-size:14px} .ke-more summary{cursor:pointer;font-size:13.5px;color:var(--muted)} .ke-more .grid{margin-top:12px} .ke-more p{margin:8px 0 0;font-size:13.5px}
+.ke-yes{display:flex;gap:22px} .ke-yes label{display:flex;gap:8px;align-items:center;min-height:36px}
+.ke-add{flex-wrap:nowrap} .ke-add input{max-width:160px} .ke .chips{margin-top:10px} .ke .chip button{border:0;background:none;cursor:pointer;font-size:16px;line-height:1;color:inherit}
