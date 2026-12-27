@@ -16,7 +16,7 @@ const OBS_SKILLS = [
   ['instruction', 'التعليمة (SD)', 'Instruction (SD)', { attention: ['دون انتباه الطفل', 'No attention first'], unclear: ['غير واضحة أو مكررة', 'Unclear or repeated'], wait: ['لم ينتظر الاستجابة', 'Did not wait'] }],
   ['prompt', 'التلقين', 'Prompting', { much: ['مساعدة أكثر من اللازم', 'Too much help'], little: ['قليل أو متأخر', 'Too little or late'], fade: ['لم يُخفَّف', 'Not faded'] }],
   ['reinforce', 'التعزيز', 'Reinforcement', { late: ['متأخر', 'Late'], weak: ['غير محفِّز', 'Not motivating'], wrong: ['عزّز استجابة خاطئة', 'Wrong response reinforced'] }],
-  ['correct', 'تصحيح الخطأ', 'Error correction', { none: ['لم يصحح', 'Not corrected'], steps: ['خطوات غير صحيحة', 'Wrong steps'], retry: ['دون محاولة مستقلة بعده', 'No independent retry'] }],
+  ['correct', 'تصحيح الخطأ', 'Error correction', { none: ['لم يصحح', 'Not corrected'], steps: ['خطوات غير صحيحة', 'Wrong steps'], retry: ['دون محاولة ثانية', 'No second try'] }],
   ['behaviour', 'دعم السلوك', 'Behaviour support', { plan: ['خارج الخطة', 'Not as planned'], prevent: ['لم يستبق السلوك', 'No prevention'], fed: ['عزّز السلوك', 'Reinforced the behaviour'] }],
   ['natural', 'التعليم الطبيعي والتعميم', 'Natural teaching', { missed: ['فرصة ضائعة', 'Missed chance'], same: ['مواد مكررة', 'Same materials only'] }],
   ['data', 'تسجيل البيانات', 'Data recording', { late: ['سجّل متأخرًا', 'Recorded late'], score: ['نتيجة غير صحيحة', 'Wrong score'], level: ['مستوى التلقين ناقص', 'Prompt level missing'] }],
@@ -38,6 +38,8 @@ const obsKid = (id, no) => { const c = (S.cases || []).find((x) => x.client_id =
 const obsClock = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 const obsHM = (d) => new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const obsDay = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+/* A session can be observed from 15 minutes before it starts until it ends (the database allows 15 minutes more) */
+const obsOpen = (a) => { const n = Date.now(); return n >= +new Date(a.start_at) - 9e5 && n < +new Date(a.end_at); };
 const obsPct = (ok, no) => (ok + no ? Math.round((100 * ok) / (ok + no)) : null);
 const obsShow = (x) => x == null ? '—' : `<b class="ltr" ${x < 80 ? 'style="color:var(--bad)"' : ''}>${x}%</b>`;
 
@@ -78,19 +80,21 @@ async function viewObserve(v, id) {
   const isMine = (a) => a.supervisor_id === me || mineKids.has(a.client_id);
   const planned = (a) => all.some((b) => b.kind === 'supervision' && b.client_id && b.client_id === a.client_id && b.start_at < a.end_at && b.end_at > a.start_at && ((b.staff_ids || []).includes(me) || b.supervisor_id === me));
   const list = all.filter((a) => a.kind === 'session' && a.client_id && (a.staff_ids || []).length && !a.staff_ids.includes(me));
-  if (id) { const a = list.find((x) => x.id === id && !done[x.id]); if (a) return obsStart(a, live); }
+  if (id) {
+    const a = list.find((x) => x.id === id); if (a && !done[id] && obsOpen(a) && !live) return obsStart(a, live);
+    toast(L(...(done[id] ? ERRORS.OBS_DONE : live ? ['أرسل الملاحظة المفتوحة أو احذفها أولًا.', 'Send or discard the open observation first.'] : a ? ['تبدأ الملاحظة أثناء الجلسة، أو قبلها بربع ساعة على الأكثر.', 'You can observe during the session, or up to 15 minutes before it.'] : ERRORS.OBS_SESSION)), true);
+  }
   const wide = has('GM', 'PD') && list.some((a) => !isMine(a)); let scope = wide && !list.some(isMine) ? 'all' : 'mine', q = '';
   v.innerHTML = `<div class="page-head"><div><h1>${L('ملاحظة جلسة', 'Observe a session')}</h1>
-      <div class="sub">${L('اختر جلسة من جدول اليوم واضغط «ابدأ الملاحظة». سجّل ما تراه بلمسة واحدة. لا يلزم تسجيل كل محاولة.', 'Choose a session from today\'s schedule and press Observe. Record what you see with one tap. You do not need to catch every trial.')}</div></div>
+      <div class="sub">${L('اضغط «ابدأ الملاحظة» عند جلسة جارية أو على وشك البدء. سجّل ما تراه بلمسة واحدة. لا يلزم تسجيل كل محاولة.', 'Press Observe on a session that is running or about to start. Record what you see with one tap. You do not need to catch every trial.')}</div></div>
       <a class="btn" href="#/forms/F11/other">${LI('تغذية راجعة دون ملاحظة', 'Feedback without an observation')}</a></div>
     ${live ? `<div class="card ob-resume"><span class="ob-dot"></span><div><b>${live.ended_at ? L('ملاحظة لم تُرسل بعد', 'An observation is not sent yet') : L('ملاحظة جارية', 'Observation in progress')}</b><div class="sub">${obsKid(live.client_id, live.client_id_no)} · ${obsStaff(live.staff)} · <span class="ltr">${obsHM(live.started_at)}</span></div></div>
       <button class="btn bad" id="obDrop">${LI('حذف', 'Discard')}</button><a class="btn primary" href="#/observe/${live.appointment_id}">${LI('متابعة', 'Continue')}</a></div>` : ''}
     ${wide ? `<div class="row" style="margin-bottom:14px"><nav class="seg" style="margin:0"><a href="#" data-sc="mine">${L('أطفالي', 'My children')}</a><a href="#" data-sc="all">${L('كل الجلسات', 'All sessions')}</a></nav><input type="search" id="obQ" style="max-width:260px" placeholder="${esc(T('طفل أو معالج', 'Child or therapist'))}"></div>` : ''}
     <div id="obL"></div>`;
   const row = (a) => { const now = Date.now(), s = +new Date(a.start_at), e = +new Date(a.end_at); const on = s <= now && now < e;
-    return `<div class="ob-row ${on ? 'on' : ''}"><span class="ob-t ltr">${obsHM(a.start_at)}<small>${obsHM(a.end_at)}</small></span><div class="ob-w"><b>${obsKid(a.client_id)}</b><span class="muted">${a.staff_ids.map(obsStaff).join('، ')}${a.room ? ` · ${esc(a.room)}` : ''}</span></div>
-      ${planned(a) ? `<span class="badge b-clin">${LI('ملاحظة مخططة', 'Planned')}</span>` : ''}
-      ${done[a.id] ? `<a class="btn small" href="#/sub/${done[a.id]}">${LI('✓ تمت الملاحظة', '✓ Observed')}</a>` : `<button class="btn ${on || (s > now && s - now < 6e5) ? 'primary' : ''}" data-ob="${a.id}">${LI('ابدأ الملاحظة', 'Observe')}</button>`}</div>`; };
+    return `<div class="ob-row ${on ? 'on' : ''}"><span class="ob-t ltr">${obsHM(a.start_at)}<small>${obsHM(a.end_at)}</small></span><div class="ob-w"><b>${obsKid(a.client_id)}</b><span class="muted">${a.staff_ids.map(obsStaff).join(T('، ', ', '))}${a.room ? ` · ${esc(a.room)}` : ''}</span>${planned(a) ? `<span class="badge b-clin">${LI('ملاحظة مخططة', 'Planned')}</span>` : ''}</div>
+      ${done[a.id] ? `<a class="btn small" href="#/sub/${done[a.id]}">${LI('✓ تمت الملاحظة', '✓ Observed')}</a>` : obsOpen(a) ? `<button class="btn primary" data-ob="${a.id}">${LI('ابدأ الملاحظة', 'Observe')}</button>` : ''}</div>`; };
   const draw = () => {
     const t = q.trim().toLowerCase(); const now = Date.now();
     const rows = list.filter((a) => (scope === 'all' || isMine(a)) && (!t || `${obsKid(a.client_id)} ${a.staff_ids.map(obsStaff).join(' ')}`.toLowerCase().includes(t)));
@@ -120,7 +124,7 @@ function viewObsLive(v, o) {
     <div class="ob-check" id="obC"><span id="obCl"></span><div class="ob-cb"><button data-e="1">${L('مندمج', 'Engaged')}</button><button data-e="0">${L('غير مندمج', 'Not engaged')}</button></div><div class="ob-cb">${OBS_MOOD.map(([k, a, e]) => `<button data-m="${k}">${L(a, e)}</button>`).join('')}</div></div>
     <div class="ob-cols"><section class="card ob-pane"><h3>${L('المعالج', 'Therapist')}</h3>${OBS_SKILLS.map(([k, a, e]) => `<div class="ob-s"><span>${L(a, e)}</span><button class="no" data-k="${k}" data-v="0" aria-label="${esc(T(a + ': خطأ', e + ': error'))}">✗<b></b></button><button class="ok" data-k="${k}" data-v="1" aria-label="${esc(T(a + ': صحيح', e + ': correct'))}">✓<b></b></button></div>`).join('')}</section>
       <section class="card ob-pane ob-kid"><h3>${L('الطفل', 'Child')}</h3><div class="ob-k">${OBS_CHILD.map(([k, a, e, c]) => `<button data-k="${k}" class="${c}"><b>0</b><span>${L(a, e)}</span></button>`).join('')}</div></section></div>
-    <footer class="ob-foot"><div id="obW" class="ob-why"></div><button class="btn" id="obU" disabled>${LI('تراجع', 'Undo')}</button><button class="btn" id="obN">${LI('ملاحظة', 'Note')}</button></footer></div>`;
+    <footer class="ob-foot"><div id="obW" class="ob-why"></div><button class="btn" id="obU" disabled aria-label="${esc(T('تراجع', 'Undo'))}"><i>↶</i>${LI('تراجع', 'Undo')}</button><button class="btn" id="obN" aria-label="${esc(T('ملاحظة', 'Note'))}"><i>✎</i>${LI('ملاحظة', 'Note')}</button></footer></div>`;
   const box = $('.ob-live', v); let part = {}, lock = null; const save = () => OBS.set(o);
   const paint = () => {
     box.querySelectorAll('[data-k]').forEach((b) => { const n = o.taps.filter((t) => t.k === b.dataset.k && (b.dataset.v === undefined || t.v === +b.dataset.v)).length; $('b', b).textContent = n || (b.dataset.v === undefined ? '0' : ''); });
@@ -215,14 +219,14 @@ function viewObsReview(v, existing) {
 function obsTiles(sc) {
   const t = (ar, en, val, note) => `<div class="tile"><div class="l">${L(ar, en)}</div><div class="v">${val}</div><div class="n">${note}</div></div>`; const c = sc.child;
   return `<div class="grid g4 ob-tiles">${t('أداء المعالج', 'Therapist performance', obsShow(sc.clinical), L('الصحيح من كل ما سُجّل', 'correct of all recorded'))}${t('تسجيل البيانات', 'Data recording', obsShow(sc.recording), sc.recording === null ? L('لم يُلاحظ', 'not observed') : L('الصحيح من كل ما سُجّل', 'correct of all recorded'))}
-    ${t('اندماج الطفل', 'Child engaged', c.engaged === null ? '—' : `<b class="ltr">${c.engaged}%</b>`, L(`من ${c.checks} نظرات`, `of ${c.checks} checks`))}${t('استجابات مستقلة', 'Independent responses', c.independent === null ? '—' : `<b class="ltr">${c.independent}%</b>`, L(`من ${c.ind + c.prm + c.err} استجابة`, `of ${c.ind + c.prm + c.err} responses`))}</div>`;
+    ${t('اندماج الطفل', 'Child engaged', c.engaged === null ? '—' : `<b class="ltr">${c.engaged}%</b>`, `${L('عدد النظرات', 'Checks')}: ${c.checks}`)}${t('استجابات مستقلة', 'Independent responses', c.independent === null ? '—' : `<b class="ltr">${c.independent}%</b>`, `${L('عدد الاستجابات', 'Responses')}: ${c.ind + c.prm + c.err}`)}</div>`;
 }
 function obsBars(sc, d) {
   return OBS_SKILLS.filter(([k]) => sc.skills[k]).map(([k, a, e]) => { const x = sc.skills[k]; const why = [...new Set(d.taps.filter((t) => t.k === k && t.v === 0 && t.r).map((t) => t.r))];
-    return `<div class="ob-bar"><div><b>${L(a, e)}</b><span class="ltr">${x.ok}/${x.ok + x.no}</span>${obsShow(x.pct)}</div><div class="progress"><div style="width:${x.pct}%"></div></div>${why.length ? `<div class="sub">✗ ${why.map((r) => obsWhy(k, r)).join('، ')}</div>` : ''}</div>`; }).join('');
+    return `<div class="ob-bar"><div><b>${L(a, e)}</b><span class="ltr">${x.ok}/${x.ok + x.no}</span>${obsShow(x.pct)}</div><div class="progress"><div style="width:${x.pct}%"></div></div>${why.length ? `<div class="sub">✗ ${why.map((r) => obsWhy(k, r)).join(T('، ', ', '))}</div>` : ''}</div>`; }).join('');
 }
 function obsResult(s) {
-  const d = s.data, sc = d.scores || obsScore(d), c = sc.child; const names = (list, l) => (l || []).map((k) => obsName(list, k)).join('، ') || '—';
+  const d = s.data, sc = d.scores || obsScore(d), c = sc.child; const names = (list, l) => (l || []).map((k) => obsName(list, k)).join(T('، ', ', ')) || '—';
   const kv = (ar, en, val) => `<div class="kvr"><span>${L(ar, en)}</span><b>${val}</b></div>`; const pc = (x) => x === null || x === undefined ? '—' : `<span class="ltr">${x}%</span>`;
   return `<div style="margin-top:14px">${obsTiles(sc)}</div>
     ${[sc.clinical, sc.recording].some((x) => x !== null && x < 80) ? `<div class="note warn keep">${L('أقل من 80%: درّب المعالج على المهارات المطلوبة قبل تغيير خطة الطفل.', "Under 80%: train these skills before changing the child's plan.")}</div>` : ''}

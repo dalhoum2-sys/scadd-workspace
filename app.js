@@ -64,7 +64,7 @@ const CATS = {
   ops: ['التشغيل اليومي', 'Daily operations'], family: ['الأسر', 'Families'], finance: ['المالية', 'Finance'], supervision: ['الإشراف والتطوير', 'Supervision & development'],
 };
 const badge = (st) => `<span class="badge b-${st}">${LI(...(STATUS[st] || [st, '']))}</span>`;
-const staffName = (id) => { const s = S.staff.find((x) => x.id === id); return s ? s.full_name_ar : '—'; };
+const staffName = (id) => { const s = S.staff.find((x) => x.id === id); return s ? T(s.full_name_ar, s.full_name_en || s.full_name_ar) : '—'; };
 const staffNameEn = (id) => { const s = S.staff.find((x) => x.id === id); return s ? (s.full_name_en || '') : ''; };
 const roleName = (c) => S.roles[c] ? L(S.roles[c].name_ar, S.roles[c].name_en) : esc(c);
 const deptName = (c) => S.depts[c] ? L(S.depts[c].name_ar, S.depts[c].name_en) : esc(c || '—');
