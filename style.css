@@ -481,6 +481,17 @@ h3.section{font-size:15px;color:var(--muted);font-weight:600;margin:20px 4px 10p
 .pl-l .needs{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));column-gap:26px}
 @media (max-width:900px){ .pl-l .needs{grid-template-columns:minmax(0,1fr)} .sv-w{display:block;height:auto;scroll-margin-top:70px} .sv-list,.sv-d{overflow:visible} .sv-d{display:none;padding:18px 18px 0} .sv-w.show .sv-list{display:none} .sv-w.show .sv-d{display:block} .sv-back{display:block} .sv-tabs{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:2px} .sv-tabs button{flex:none} .sv-slots{flex-direction:column;align-items:stretch} .sv-slots em{max-width:none} }
 
+/* v0.58 the figures on every job's screen (board.js) */
+.bd-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--line-2);margin-inline-end:5px} .bd-dot.act{background:var(--bad)} .bd-dot.soon{background:var(--warn)} .bd-dot.ok,.needs .dot.ok{background:var(--ok)}
+.bd-warn{color:var(--warn)} .bd-ok{color:var(--ok)} .vital b.bad{color:var(--bad)}
+.bd-bars{display:grid;gap:10px;margin-top:10px} .bd-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;font-size:14.5px} .bd-bar b{font-weight:600;font-variant-numeric:tabular-nums} .bd-bar i{grid-column:1/-1;height:6px;border-radius:3px;background:var(--line);overflow:hidden} .bd-bar u{display:block;height:100%;border-radius:3px;background:var(--brand)}
+.card>.vital{margin-top:12px} .card>.vital a{background:var(--bg);box-shadow:none;padding:14px 16px}
+.bd-row{display:flex;align-items:center;gap:14px;padding:12px 4px;font-size:15px;border-bottom:1px solid #f0f0f3} .bd-row:last-child{border-bottom:0} .bd-row .dot{width:10px;height:10px;border-radius:50%;flex:none} .bd-g{flex:1;min-width:0;overflow-wrap:anywhere} .bd-g .muted{font-size:13px}
+.bd-end{display:flex;align-items:center;gap:14px;flex:none} .bd-mv{display:flex;align-items:center;gap:8px;font-size:13.5px;width:236px} .bd-mv small{display:block;color:var(--muted)} .bd-line{flex:none;direction:ltr}
+.bd-end+.go{margin-inline-start:0!important}
+.bd-step summary{cursor:pointer;display:flex;justify-content:space-between;gap:12px;padding:10px 0;font-weight:500} .bd-step+.bd-step{border-top:1px solid #f0f0f3}
+@media (max-width:900px){ .needs a:has(.bd-end),.bd-row{flex-wrap:wrap} .bd-end{width:100%;padding-inline-start:24px;flex-wrap:wrap;gap:8px} .bd-end+.go{display:none} }
+.bd-nw{white-space:nowrap}
 /* v0.59 student tasks: the buttons of a task and its entry form */
 .dt-b{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;min-width:150px} .dt-p{margin-top:6px;font-size:13.5px;border-inline-start:3px solid var(--warn);padding-inline-start:9px}
 .dt-f{gap:14px;margin-top:14px} .dt-f>.wide{grid-column:1/-1} .dt-f .field{margin:0} .dt-h{margin:6px 0 0;font-size:13.5px} .dt-f [hidden]{display:none!important}

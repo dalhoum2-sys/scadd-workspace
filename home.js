@@ -36,10 +36,11 @@ async function viewHome(v, sid) {
   const p = d.profile; const job = jobOf(p.role); const J = JOB[job];
   const go = (href) => (preview ? 'href="javascript:void 0" aria-disabled="true"' : `href="${href}"`);
 
+  const [payM, feeM] = job === 'finance' ? await Promise.all([latestMonth('pay_line', 'pay_month'), latestMonth('fin_charge', 'service_month')]) : [];
   /* role data the person can already see in the app; fetched only for the jobs that use it */
   const [adm, units, forms, cases, myDay, mine] = await settle([
     ['office', 'pd'].includes(job) ? rpc('adm_summary') : null,
-    job === 'finance' ? rpc('money_by_unit', { p_pay_month: await latestMonth('pay_line', 'pay_month'), p_fee_month: await latestMonth('fin_charge', 'service_month') }) : null,
+    job === 'finance' ? rpc('money_by_unit', { p_pay_month: payM, p_fee_month: feeM }) : null,
     sb.from('form_defs').select('code,title_ar,title_en').in('code', J.forms).then((r) => r.data || []),
     rpc('my_cases', preview ? { sid } : {}),
     homeDay(p.id),
@@ -75,11 +76,10 @@ async function viewHome(v, sid) {
       <a ${go('#/adm')}><b class="ltr">${num(adm.enquiries_open ?? adm.enquiries_follow_up ?? 0)}</b><span>${L('طلبات قبول قيد المتابعة', 'enquiries being followed up')}</span></a>
       <a ${go('#/adm/students')}><b class="ltr">${num(adm.active)}</b><span>${L('أطفال مسجلون', 'children enrolled')}</span></a>
       <a ${go('#/hr/month')}><b class="ltr">${L('البصمة', 'Fingerprint')}</b><span>${L('استيراد الحضور وتسجيل طلبات موظفي الخدمات', 'import attendance and record service staff requests')}</span></a></div>`;
-  if (job === 'pd') work += `<a class="btn primary" ${go('#/pd')} style="margin-bottom:10px">${L('البرامج: الطلاب والجلسات والإشراف', 'Programs: children, sessions and supervision')}</a>`;
   if (job === 'ops') work += `<a class="btn primary" ${go('#/ops')} style="margin-bottom:10px">${L('سير العمليات: أين يقف كل طلب', 'Operations: where each request stands')}</a><p style="margin:0">${L('جولة الصباح، ثم ملخص الجولات، ثم تقرير نهاية اليوم. أنت تُعدّ وتنسّق وتسجّل؛ القرار للمدير المختص.', 'Morning round, then the rounds summary, then the end-of-day report. You prepare, coordinate and record; decisions stay with the responsible manager.')}</p>`;
   if (job === 'finance' && units) work += `<div class="vital" style="margin-top:0">${Object.entries(units).map(([u, x]) => `
-      <a ${go('#/pay')}><b class="ltr">${jd(x.pay?.net)}</b><span>${u === 'inclusion' ? L('صافي رواتب الدمج', 'Inclusion net payroll') : L('صافي رواتب المركز', 'Centre net payroll')}</span></a>
-      <a ${go('#/inc')}><b class="ltr">${num(x.fees?.net) > 0 ? Math.round(100 * num(x.fees.paid) / num(x.fees.net)) + '%' : '—'}</b><span>${u === 'inclusion' ? L('من رسوم الدمج محصّلة', 'of Inclusion fees collected') : L('من رسوم المركز محصّلة', 'of centre fees collected')}</span></a>`).join('')}</div>`;
+      <a ${go('#/pay')}><b class="ltr">${num(x.pay?.lines) ? jd(x.pay.net) : '—'}</b><span>${u === 'inclusion' ? L('صافي رواتب الدمج', 'Inclusion net payroll') : L('صافي رواتب المركز', 'Centre net payroll')} · ${monthName(payM)}${num(x.pay?.lines) ? '' : ` · ${L('لم تُدخل', 'not entered')}`}</span></a>
+      <a ${go('#/inc')}><b class="ltr">${num(x.fees?.net) > 0 ? Math.round(100 * num(x.fees.paid) / num(x.fees.net)) + '%' : '—'}</b><span>${u === 'inclusion' ? L('من رسوم الدمج محصّلة', 'of Inclusion fees collected') : L('من رسوم المركز محصّلة', 'of centre fees collected')} · ${monthName(feeM)}${num(x.fees?.net) > 0 ? '' : ` · ${L('لم تُدخل', 'not entered')}`}</span></a>`).join('')}</div>`;
   if (t) work += `<div class="vital" style="margin-top:${work ? 14 : 0}px">
       <a ${go(preview ? '#/team/' + p.id : '#/team')}><b class="ltr">${t.direct}</b><span>${L('في فريقك مباشرة', 'report to you directly')}</span></a>
       ${t.trial ? `<a ${go(preview ? '#/team/' + p.id : '#/team')}><b class="ltr">${t.trial}</b><span>${L('في فترة التجربة', 'on probation')}</span></a>` : ''}
@@ -118,6 +118,7 @@ async function viewHome(v, sid) {
     ${job === 'ops' ? `<div id="hsched">${preview ? `<div class="card" style="margin-bottom:14px"><a class="btn primary" ${go('#/sched')}>${LI('افتح تنسيق الجداول', 'Open the schedule desk')}</a></div>` : ''}</div>` : ''}<div id="hnews"></div>
     ${homeDayHtml(myDay, go, cases, !preview)}${doors}
     ${items && !items.length && mine.length ? '' : alertCard(items, go)}
+    <div id="hboard" style="margin-top:14px"></div>
     <div id="hchg" style="margin-top:14px"></div>${job === 'pd' ? '<div id="hdp"></div>' : ''}
     <div class="row" style="margin:20px 4px 10px"><h3 class="section" style="margin:0">${L('نماذج عملك', 'Forms for your job')}</h3><span class="spacer"></span><a class="btn small" ${go('#/forms')}>${LI('كل النماذج', 'All forms')}</a></div>
     <div class="overview">${quick}</div>
@@ -125,14 +126,19 @@ async function viewHome(v, sid) {
     <div class="grid g2">${time}${growth}</div>
     <div style="margin-top:14px">${reqs}</div>
     ${d.notices.filter((a) => Date.now() - new Date(a.date) < 14 * 864e5).map((a) => `<div class="card tight" style="margin-top:14px"><b>${esc(T(a.ar, a.en || a.ar))}</b><div class="muted">${esc(T(a.body_ar || '', a.body_en || a.body_ar || ''))}</div></div>`).join('')}`;
+  /* the figures of the job (board.js); they arrive after the page, so nobody waits for them */
+  const hb = $('#hboard');
+  if (['abat', 'therapist', 'teacher', 'shadow', 'lead', 'pd', 'ops'].includes(job)) boardCard(hb, { sid: preview ? sid : null, go, full: true }).then(() => preview && deadLinks(hb));
+  if (job === 'office') officeCard(hb, go).then(() => preview && deadLinks(hb));
   if (!preview && ['lead', 'pd'].includes(job) && $('#hchg')) changesCard($('#hchg'));
   if (!preview && job === 'pd' && $('#hdp')) dpCard($('#hdp'));
   if (!preview && job === 'ops' && $('#hsched')) schedHomeCard($('#hsched'));
   if (!preview && J.sessions && $('#hnews')) schedNewsCard($('#hnews'));
   if (!preview && Array.isArray(myDay)) myDay.filter((a) => a.n === 1).forEach((a) => apMarkWire(a, () => route(), v));
   if (preview && $('#aaStart')) $('#aaStart').onclick = () => actAsConfirm(sid);
-  if (preview) v.querySelectorAll('[aria-disabled]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); toast(L('هذه معاينة؛ لا يُرسل شيء.', 'This is a preview; nothing is sent.')); }));
+  if (preview) deadLinks(v);
 }
+const deadLinks = (el) => el.querySelectorAll('[aria-disabled]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); toast(L('هذه معاينة؛ لا يُرسل شيء.', 'This is a preview; nothing is sent.')); }));
 
 /* GM: pick whose screen to see, one person per job (and everyone underneath). */
 async function viewAsPicker(v) {
