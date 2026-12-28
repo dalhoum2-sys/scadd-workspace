@@ -74,6 +74,7 @@ function toast(msg, err = false) {
   clearTimeout(t._h); t._h = setTimeout(() => (t.hidden = true), err ? 6000 : 3000);
 }
 const ERRORS = {
+  HAS_COMING_SESSIONS: ['للطالب جلسات قادمة. ألغِها من الجدول أولًا.', 'This student has coming sessions. Cancel them in the schedule first.'], ALREADY_ARCHIVED: ['الملف في الأرشيف بالفعل', 'This file is already in the archive'], NOT_ARCHIVED: ['الملف ليس في الأرشيف', 'This file is not in the archive'],
   FILE_REQUIRED: ['ارفع الملف أولًا', 'Upload the file first'], NOTE_REQUIRED: ['اكتب ملاحظة قصيرة أولًا', 'Write a short note first'],
   DATA_MISSING: ['المعلومات المطلوبة ما زالت ناقصة. أدخلها من زر المهمة.', 'The information is still missing. Enter it with the button on the task.'], TASK_CLOSED: ['هذه المهمة مغلقة. حدّث الصفحة.', 'This task is closed. Refresh the page.'], TASK_NEWER: ['توجد مهمة أحدث للمعلومات نفسها', 'A newer task asks for the same information'],
   NOTHING_ENTERED: ['أدخل المعلومات المطلوبة أولًا', 'Enter the information first'], SOURCE_REQUIRED: ['اذكر مصدر المعلومة أو كيف تأكدت منها', 'Say where this comes from or how you checked it'],
