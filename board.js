@@ -85,7 +85,7 @@ function bdStops(d, href) {
 /* Can the figures be relied on? Every bar is a count of what is there against what should be. */
 function bdTrust(d) {
   const S = bdSum(d.kids), all = d.kids.length, cl = d.kids.filter((k) => k.clin), G = cl.flatMap((k) => k.clin.goals || []).filter((g) => g.st === 'APPROVED');
-  const info = d.kids.filter((k) => k.info), F = info.filter((k) => +k.info.need && +k.info.got >= +k.info.need).length;
+  const info = d.kids.filter((k) => k.info && +k.info.need), F = info.filter((k) => +k.info.need && +k.info.got >= +k.info.need).length;
   return `<div class="bd-bars">${bdBar('جلسات سُجل حضورها أو غيابها، 14 يومًا', 'Sessions with attendance recorded, 14 days', S.rec, S.all)}
     ${bdBar('جلسات تمت ولها سجل بيانات', 'Sessions held that have a data record', S.data, S.held, T('لم تُسجَّل أي جلسة «تمّت»', 'no session marked done yet'))}
     ${d.scope === 'ops' ? '' : `${bdBar('طلاب لهم هدف معتمد', 'Students with an approved goal', cl.filter((k) => +k.clin.approved || +k.clin.met).length, all)}
