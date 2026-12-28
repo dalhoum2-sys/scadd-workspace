@@ -27,14 +27,15 @@ async function viewToday(v) {
       <p class="muted" style="margin:2px 0 0">${esc(new Date().toLocaleDateString(LANG === 'en' ? 'en-GB' : 'ar-JO-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }))}</p></div>
       ${clin ? `<a class="btn" href="#/clinical">${LI('نظام الجلسات', 'Session system')}</a>` : ''}</div>
     ${alertCard(items)}
+    <div id="hboard" style="margin-top:14px"></div>
     <div id="teamc"></div>
     <div class="vital">
       ${vital('#/hr', hr ? hr.proposed_active : '—', 'موظفون على رأس عملهم', 'people on staff')}
       ${vital('#/adm/students', adm ? adm.active : '—', 'أطفال مسجلون', 'children enrolled')}
       ${vital('#/inc', cover, `من رسوم المركز لشهر ${monthName(incM)} محصّلة`, `of ${monthName(incM)} centre fees collected`)}
-      ${vital('#/pay', cp ? jd(cp.net) : '—', `صافي رواتب المركز ${monthName(payM)}`, `${monthName(payM)} centre net payroll`)}
+      ${vital('#/pay', cp && num(cp.lines) ? jd(cp.net) : '—', `صافي رواتب المركز ${monthName(payM)}`, `${monthName(payM)} centre net payroll`)}
     </div>`;
-  teamCard($('#teamc'));
+  teamCard($('#teamc')); boardCard($('#hboard'));
 }
 
 /* ---------------- To check: one list for every open review item ---------------- */
