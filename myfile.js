@@ -26,7 +26,8 @@ async function viewMyFile(v, sid) {
     </div>
     <div class="card" style="margin-top:14px"><h2 style="margin-top:0">${L('حساب الراتب', 'Salary account')}</h2>
       ${d.bank_hidden ? `<p class="muted" style="margin:0">${L('بيانات الحساب محجوبة هنا.', 'Account details are not shown here.')}</p>` : d.bank ? `${row('البنك', 'Bank', esc(d.bank.bank || ''))}${d.bank.iban || !d.bank.cliq ? row('رقم الآيبان', 'IBAN', `<span class="ltr">${esc(d.bank.iban || '')}</span>`) : ''}${d.bank.cliq ? row('اسم كليك (CliQ)', 'CliQ alias', `<span class="ltr">${esc(d.bank.cliq)}</span>`) : ''}${d.bank.name_on_account ? row('اسم صاحب الحساب', 'Name on account', esc(d.bank.name_on_account)) : ''}`
-        : `<p class="muted" style="margin:0">${L('لا توجد بيانات بنك في ملفك بعد. أرسلها بطلب «تحديث البيانات الشخصية».', 'There are no bank details on your file yet. Send them with a "Personal details update" request.')}</p>`}
+        : `<p class="muted" style="margin:0">${L('لا توجد بيانات بنك في ملفك بعد. أرسلها بطلب «تحديث الحساب البنكي».', 'There are no bank details on your file yet. Send them with a "Bank account update" request.')}</p>`}
+      ${d.self ? `<p style="margin:10px 0 0"><a class="btn small" href="#/forms/HR-BNK">${LI('تحديث الحساب البنكي', 'Update the bank account')}</a></p>` : ''}
       <p class="muted" style="margin:10px 0 0;font-size:13px">${L('لا يرى هذه البيانات إلا أنت والمدير العام والمدير المالي.', 'Only you, the General Manager and the Financial Manager can see this.')}</p></div>
     <div class="card" style="margin-top:14px"><h2 style="margin-top:0">${L('وثائقي', 'My documents')}</h2>
       ${d.docs.length ? `<div class="needs">${d.docs.map((x) => `<a href="javascript:void 0" data-doc="${x.id}"><span class="dot ${x.status === 'pending' ? 'soon' : x.status === 'rejected' ? 'act' : ''}"></span>
@@ -34,7 +35,7 @@ async function viewMyFile(v, sid) {
             ${x.note && x.status === 'rejected' ? `<div class="muted" style="font-size:13px">${esc(x.note)}</div>` : ''}</span>
           <span class="go" style="font-size:13px">${x.file ? '📎 ' : ''}${L(...MF_STATUS[x.status])}</span></a>`).join('')}</div>`
         : `<p class="muted" style="margin:0">${L('لا وثائق بعد. ارفع رخصتك وشهاداتك وصورة هويتك.', 'No documents yet. Upload your licence, certificates and ID copy.')}</p>`}</div>`;
-  $('#mfUp').onclick = () => mfUpload(p.id, d.self && !canAdmin);
+  $('#mfUp').onclick = () => mfUpload(p.id, d.self && !canAdmin, d.self);
   if (d.self) { v.insertAdjacentHTML('beforeend', '<div id="mfDev"></div>'); myDevicesCard($('#mfDev', v)); }
   avLoad(d.avatar);
   if (canAv) $('#mfAv').onclick = () => avPick(p.id, d.self ? null : sid, () => viewMyFile(v, sid));
@@ -48,20 +49,22 @@ async function mfOpen(x) {
   window.open(data.signedUrl, '_blank', 'noopener');
 }
 
-function mfUpload(personId, pending) {
+function mfUpload(personId, waits, self) {
+  let pending = waits;
   modal(`<h2>${L('رفع وثيقة', 'Upload a document')}</h2><form id="mff" class="form"><div class="grid g2">
-    <div class="field"><label class="lbl">${L('النوع', 'Type')}</label><select name="doc_type">${Object.entries(DOC_TYPE).filter(([k]) => isGM() || pending || !/^contract/.test(k)).map(([k, t]) => `<option value="${k}">${esc(T(t[0], t[1]))}</option>`).join('')}</select></div>
+    <div class="field"><label class="lbl">${L('النوع', 'Type')}</label><select name="doc_type">${Object.entries(DOC_TYPE).filter(([k]) => isGM() || pending || (self && k === 'pay_doc') || !/^(contract|pay_doc)/.test(k)).map(([k, t]) => `<option value="${k}">${esc(T(t[0], t[1]))}</option>`).join('')}</select></div>
     <div class="field"><label class="lbl">${L('العنوان', 'Title')}</label><input type="text" name="title" placeholder="${esc(T('مثل: رخصة مزاولة المهنة 2027', 'e.g. Practice licence 2027'))}"></div>
     <div class="field"><label class="lbl">${L('تاريخ الإصدار', 'Issue date')}</label><input type="date" name="issue_date"></div>
     <div class="field"><label class="lbl">${L('تاريخ الانتهاء', 'Expiry date')}</label><input type="date" name="expiry_date"></div>
     <div class="field" style="grid-column:1/-1"><label class="lbl">${L('الملف (صورة أو PDF، حتى 10 ميغابايت)', 'File (photo or PDF, up to 10 MB)')} *</label>
       <input type="file" name="file" required accept="image/jpeg,image/png,image/heic,image/webp,application/pdf" capture="environment"></div></div>
-    ${pending ? `<p class="muted" style="margin:4px 0 0">${L('ستراجعها مديرة المكتب ثم تُعتمد في ملفك.', 'The Office Manager will check it before it is added to your file.')}</p>` : ''}
+    ${pending ? `<p class="muted" style="margin:4px 0 0">${L('ستراجعها مديرة المكتب ثم تُعتمد في ملفك. لأي وثيقة فيها راتب أو حساب بنكي اختر «وثيقة راتب أو بنك»، فلا يراها إلا المدير المالي والمدير العام.', 'The Office Manager will check it before it is added to your file. For anything showing pay or a bank account choose "Salary or bank document": only the Financial Manager and the General Manager will see it.')}</p>` : ''}
     <div class="row" style="margin-top:10px"><button class="btn primary" id="mfGo">${LI('رفع', 'Upload')}</button><button type="button" class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div></form>`);
   $('#mff').onsubmit = async (ev) => {
     ev.preventDefault(); const f = new FormData(ev.target); const file = f.get('file');
     if (!file || !file.size) return toast(L('اختر ملفًا.', 'Choose a file.'), true);
     if (file.size > MF_MAX) return toast(L('الملف أكبر من 10 ميغابايت.', 'The file is larger than 10 MB.'), true);
+    pending = waits || (!isGM() && f.get('doc_type') === 'pay_doc'); // Finance checks it, not the uploader
     const btn = $('#mfGo'); btn.disabled = true;
     const safe = file.name.replace(/[^\w.\-]+/g, '_').slice(-80);
     const path = `${personId}/${Date.now()}-${safe}`;
@@ -78,11 +81,11 @@ function mfUpload(personId, pending) {
 
 /* rows for the "To check" list: documents employees uploaded themselves */
 async function mfPendingRows(who) {
-  if (!has('GM', 'AD', 'PD')) return [];
+  if (!has('GM', 'AD', 'PD', 'FM')) return [];
   const { data } = await sb.from('hr_document').select('id,person_id,doc_type,title,file_path,expiry_date,created_at').eq('review_status', 'pending').order('created_at');
   return (data || []).map((x) => ({ area: 'people', ref: fmtDate(x.created_at), about: who(x.person_id), topic: T('وثيقة رفعها الموظف', 'Document uploaded by the employee'),
     what: `${T(...(DOC_TYPE[x.doc_type] || ['', '']))}${x.title ? ' · ' + x.title : ''}${x.expiry_date ? ' · ' + T('تنتهي', 'expires') + ' ' + fmtDate(x.expiry_date) : ''}`, status: 'open',
-    act: `<button class="btn small" data-mfo="${x.id}" data-path="${esc(x.file_path || '')}">${LI('فتح', 'Open')}</button> ${has('GM', 'AD') ? `<button class="btn small ok" data-mfv="${x.id}">${LI('تحقق', 'Checked')}</button> <button class="btn small" data-mfr="${x.id}">${LI('رفض', 'Not accepted')}</button>` : ''}` }));
+    act: `<button class="btn small" data-mfo="${x.id}" data-path="${esc(x.file_path || '')}">${LI('فتح', 'Open')}</button> ${has('GM', 'AD') || (has('FM') && x.doc_type === 'pay_doc') ? `<button class="btn small ok" data-mfv="${x.id}">${LI('تحقق', 'Checked')}</button> <button class="btn small" data-mfr="${x.id}">${LI('رفض', 'Not accepted')}</button>` : ''}` }));
 }
 function mfWire(el) {
   el.querySelectorAll('[data-mfo]').forEach((b) => b.onclick = () => mfOpen({ file: b.dataset.path }));
