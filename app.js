@@ -74,6 +74,7 @@ function toast(msg, err = false) {
   clearTimeout(t._h); t._h = setTimeout(() => (t.hidden = true), err ? 6000 : 3000);
 }
 const ERRORS = {
+  HAS_COMING_SESSIONS: ['للطالب جلسات قادمة. ألغِها من الجدول أولًا.', 'This student has coming sessions. Cancel them in the schedule first.'], ALREADY_ARCHIVED: ['الملف في الأرشيف بالفعل', 'This file is already in the archive'], NOT_ARCHIVED: ['الملف ليس في الأرشيف', 'This file is not in the archive'],
   FILE_REQUIRED: ['ارفع الملف أولًا', 'Upload the file first'], NOTE_REQUIRED: ['اكتب السبب', 'Write the reason'],
   NOT_ALLOWED_TO_SUBMIT: ['لا تملك صلاحية رفع هذا النموذج', 'You cannot submit this form'],
   NOT_YOUR_STEP: ['هذه الخطوة ليست لك', 'This step is not yours'],

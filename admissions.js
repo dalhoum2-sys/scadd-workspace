@@ -22,8 +22,10 @@ const BK_SRC = { awaiting_pos_report: ['بانتظار تقرير نقاط ال�
 const bdg = (m, k) => { const t = m[k] || [k, '', 'plain']; return `<span class="badge b-${t[2] || 'plain'}">${LI(t[0], t[1])}</span>`; };
 const selOpts = (m, sel, blank) => (blank ? '<option value="">—</option>' : '') + Object.entries(m).map(([k, t]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${t[0]} · ${t[1]}</option>`).join('');
 const clEff = (c) => c.status || c.proposed_status;
+const clNow = (c) => ['active', 'paused'].includes(clEff(c));   // a current student; everyone else is in the archive
 const clCode = (c) => c ? `<span class="ltr" style="white-space:nowrap">${esc(c.client_no)}</span>${c.legacy_code ? `<div class="sub ltr">${esc(c.legacy_code)}</div>` : ''}` : '—';
-const clOpts = (clients, sel) => '<option value="">—</option>' + clients.map((c) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.client_no)}${c.legacy_code ? ' · ' + esc(c.legacy_code) : ''}</option>`).join('');
+const clOpts = (clients, sel) => { const o = (z) => z.map((c) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.client_no)}${c.legacy_code ? ' · ' + esc(c.legacy_code) : ''}</option>`).join(''), old = clients.filter((c) => !clNow(c));
+  return '<option value="">—</option>' + o(clients.filter(clNow)) + (old.length ? `<optgroup label="${esc(T('الأرشيف', 'Archive'))}">${o(old)}</optgroup>` : ''); };
 const staffOpts = (sel) => '<option value="">—</option>' + S.staff.filter((s) => s.status !== 'inactive').map((s) => `<option value="${s.id}" ${s.id === sel ? 'selected' : ''}>${esc(s.full_name_ar)}</option>`).join('');
 const formRow = (form) => { const f = Object.fromEntries(new FormData(form).entries()); for (const k in f) if (f[k] === '') f[k] = null; return f; };
 const saveBtns = () => `<div class="row" style="margin-top:10px"><button class="btn primary">${LI('حفظ', 'Save')}</button><button type="button" class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div>`;
@@ -72,11 +74,11 @@ function admEnquiries(b, d) {
     <select id="es"><option value="open">المفتوحة · Open</option>${selOpts(EQ_STAGE, '', false)}<option value="">الكل · All</option></select>
     <select id="et"><option value="">كل الأنواع · All types</option>${selOpts(EQ_TYPE)}</select>
     <label class="row" style="gap:6px"><input type="checkbox" id="eno"> ${L('بلا مسؤول', 'No owner')}</label>
-    <span class="spacer"></span>${admCanWrite() ? `<button class="btn primary" id="en">${LI('طلب جديد', 'New enquiry')}</button>` : ''}</div></div>
+    <span class="spacer"></span><a class="btn" href="#/adm/archive">${LI('الأرشيف', 'Archive')}</a>${admCanWrite() ? `<button class="btn primary" id="en">${LI('طلب جديد', 'New enquiry')}</button>` : ''}</div></div>
     <div class="note">${L('كل طلب يُسجَّل مرة واحدة، ويُحدَّد له مسؤول متابعة وموعد تالٍ. الطلب لا ينشئ رسومًا.', 'Record each enquiry once, with a follow-up owner and next date. An enquiry does not create fees.')}</div><div id="el" style="margin-top:12px"></div>`;
   const draw = () => {
     const s = $('#es').value, t = $('#et').value, no = $('#eno').checked;
-    const list = d.enquiries.filter((e) => (!s || (s === 'open' ? EQ_OPEN.includes(e.stage) : e.stage === s)) && (!t || e.enquiry_type === t) && (!no || !e.owner_id));
+    const list = d.enquiries.filter((e) => !e.archived_on && (!s || (s === 'open' ? EQ_OPEN.includes(e.stage) : e.stage === s)) && (!t || e.enquiry_type === t) && (!no || !e.owner_id));
     $('#el').innerHTML = list.length ? `<div class="tbl"><table><tr><th>${L('المرجع', 'Ref')}</th><th>${L('التاريخ', 'Date')}</th><th>${L('النوع', 'Type')}</th><th>${L('المرحلة', 'Stage')}</th><th>${L('المستفيد', 'Client')}</th><th>${L('مسؤول المتابعة', 'Owner')}</th><th>${L('الموعد التالي', 'Next date')}</th><th>${L('ملاحظة', 'Note')}</th></tr>
       ${list.map((e) => `<tr class="click" data-e="${e.id}"><td class="ltr" style="white-space:nowrap">${esc(e.legacy_ref || e.ref)}</td><td style="white-space:nowrap">${fmtDate(e.enquiry_date)}</td><td>${LI(...EQ_TYPE[e.enquiry_type])}</td><td>${bdg(EQ_STAGE, e.stage)}</td>
         <td>${e.client_id ? clCode(cm[e.client_id]) : '—'}</td><td>${e.owner_id ? esc(staffName(e.owner_id)) : `<span class="badge b-returned">${LI('بلا مسؤول', 'No owner')}</span>`}</td>
@@ -100,21 +102,43 @@ function admEnquiryModal(e, d) {
     <div class="field"><label class="lbl">${L('مسؤول المتابعة', 'Follow-up owner')}</label><select name="owner_id">${staffOpts(x.owner_id)}</select></div>
     <div class="field"><label class="lbl">${L('الموعد التالي', 'Next date')}</label><input type="date" name="next_date" value="${x.next_date || ''}"></div></div>
     <div class="field"><label class="lbl">${L('ملاحظة (دون أسماء أو أرقام هواتف)', 'Note (no names or phone numbers)')}</label><input type="text" name="note" value="${esc(x.note || '')}"></div>
-    ${saveBtns()}</form>`);
+    ${saveBtns()}</form>${e ? `<div class="row" style="margin-top:10px"><button type="button" class="btn" id="eqa">${LI('إلى الأرشيف', 'Send to archive')}</button></div>` : ''}`);
+  if ($('#eqa')) $('#eqa').onclick = () => enqArchive(e.id, true);
   $('#eqf').onsubmit = (ev) => { ev.preventDefault(); const f = formRow(ev.target);
     if (EQ_OPEN.includes(f.stage) && !f.owner_id) return toast(L('حدد مسؤول المتابعة للطلب المفتوح', 'Set a follow-up owner for an open enquiry'), true);
     saveRow('adm_enquiry', f, e && e.id); };
 }
+/* The archive keeps an enquiry as it is, stage included; it only leaves the working list and the counts. Restoring puts it back. */
+async function enqArchive(id, on) {
+  const { error } = await sb.from('adm_enquiry').update({ archived_on: on ? today() : null, archived_by: on ? S.ctx.staff?.id || null : null, archive_note: null }).eq('id', id);
+  if (error) return toast(errMsg(error), true);
+  closeModal(); toast(on ? L('أُرسل إلى الأرشيف.', 'Sent to the archive.') : L('أُعيد الطلب إلى القائمة.', 'The enquiry is back in the list.')); route();
+}
+/* A student's archive: the server closes the team and enrolments, and the restore opens exactly those again (client_archive, client_restore). */
+function clArchiveModal(c, name) {
+  modal(`<h2>${L('إرسال إلى الأرشيف', 'Send to archive')}</h2><p class="muted">${name ? esc(name) + ' · ' : ''}<span class="ltr">${esc(c.client_no)}</span></p>
+    <p>${L('يبقى الملف وكل سجلاته محفوظة، ويخرج الطالب من القوائم والأعداد والمهام، وينتهي ربطه بفريقه. يمكن إعادته في أي وقت.', 'The file and all its records are kept. The student leaves the lists, counts and tasks, and the link to the team ends. You can restore them at any time.')}</p>
+    <form id="caf" class="form"><div class="grid g2"><div class="field"><label class="lbl">${L('آخر يوم', 'Last day')} *</label><input type="date" name="d" required value="${today()}"></div>
+    <div class="field"><label class="lbl">${L('السبب', 'Reason')} *</label><select name="r" required><option value="">—</option>${[['انتهاء البرنامج', 'Programme finished'], ['انسحاب الأسرة', 'Family withdrew'], ['انتقال إلى مركز آخر', 'Moved to another centre'], ['لم يكمل التسجيل', 'Did not complete registration'], ['أخرى', 'Other']].map(([x, y]) => `<option value="${esc(y)}">${esc(T(x, y))}</option>`).join('')}</select></div></div>
+    <div class="field"><label class="lbl">${L('ملاحظة أو مرجع القرار', 'Note or decision reference')}</label><input type="text" name="n"></div>
+    <div class="row" style="margin-top:10px"><button class="btn primary">${LI('أرسل إلى الأرشيف', 'Send to archive')}</button><button type="button" class="btn" data-close>${LI('إلغاء', 'Cancel')}</button></div></form>`);
+  $('#caf').onsubmit = async (ev) => { ev.preventDefault(); const f = new FormData(ev.target);
+    try { await rpc('client_archive', { p_client: c.id, p_last_day: f.get('d'), p_reason: [f.get('r'), f.get('n')].filter(Boolean).join(' · ') }); closeModal(); toast(L('أُرسل إلى الأرشيف.', 'Sent to the archive.')); route(); }
+    catch (e) { toast(errMsg(e), true); } };
+}
+const clArchBtn = (c) => !admCanWrite() ? '' : clNow(c) ? `<button class="btn" id="carc">${LI('إلى الأرشيف', 'Send to archive')}</button>` : `<button class="btn" id="cres">${LI('إعادة من الأرشيف', 'Restore from archive')}</button>`;
+function clWireArch(c, name) { const a = $('#carc'), r = $('#cres'); if (a) a.onclick = () => clArchiveModal(c, name); if (r) r.onclick = () => clRestore(c.id); }
+async function clRestore(id) { try { await rpc('client_restore', { p_client: id }); toast(L('أُعيد إلى قائمة الطلاب.', 'Back in the student list.')); route(); } catch (e) { toast(errMsg(e), true); } }
 function admClients(b, d) {
   b.innerHTML = `<div class="card tight" style="margin-bottom:12px"><div class="row">
     <input type="search" id="cq" placeholder="بحث بالرمز · Search code" style="max-width:220px">
-    <select id="cs"><option value="">كل الحالات · All</option>${Object.entries(CL_ST).map(([k, t]) => `<option value="${k}">${t[0]} · ${t[1]}</option>`).join('')}</select>
+    <select id="cs"><option value="now">${L('الطلاب الحاليون', 'Current students')}</option><option value="">كل الحالات · All</option>${Object.entries(CL_ST).map(([k, t]) => `<option value="${k}">${t[0]} · ${t[1]}</option>`).join('')}</select>
     <select id="cr"><option value="">كل المصادر · All sources</option>${selOpts(CL_STATE)}</select>
     <label class="row" style="gap:6px"><input type="checkbox" id="cu"> ${L('غير مؤكدة فقط', 'Unconfirmed only')}</label>
     <span class="spacer"></span>${admCanWrite() ? `<button class="btn primary" id="cn">${LI('ملف جديد', 'New file')}</button>` : ''}</div></div><div id="cl"></div>`;
   const draw = () => {
     const q = $('#cq').value.trim().toLowerCase(), s = $('#cs').value, r = $('#cr').value, u = $('#cu').checked;
-    const list = d.clients.filter((c) => (!q || (c.client_no + ' ' + (c.legacy_code || '')).toLowerCase().includes(q)) && (!s || clEff(c) === s) && (!r || c.record_state === r) && (!u || !c.status));
+    const list = d.clients.filter((c) => (!q || (c.client_no + ' ' + (c.legacy_code || '')).toLowerCase().includes(q)) && (!s || (s === 'now' ? clNow(c) : clEff(c) === s)) && (!r || c.record_state === r) && (!u || !c.status));
     $('#cl').innerHTML = `<div class="tbl"><table><tr><th>${L('الرمز', 'Code')}</th><th>${L('سنة الميلاد', 'Birth year')}</th><th>${L('المصدر', 'Source state')}</th><th>${L('أقدم تسجيل', 'First seen')}</th><th>${L('آخر كشف', 'Last list')}</th><th>${L('اكتمال الملف', 'File check')}</th><th>${L('الحالة', 'Status')}</th></tr>
       ${list.map((c) => `<tr class="click" data-c="${c.id}"><td>${clCode(c)}</td><td>${c.birth_year || '—'}</td><td>${c.record_state ? LI(...CL_STATE[c.record_state]) : '—'}</td><td style="white-space:nowrap">${fmtDate(c.first_seen)}</td><td style="white-space:nowrap">${c.last_list ? String(c.last_list).slice(0, 7) : '—'}</td>
         <td>${c.file_check === 'incomplete' ? `<span class="badge b-returned">${LI('ناقص', 'Incomplete')}</span>` : `<span class="badge b-approved">${LI('مكتمل أساسيًا', 'Basic complete')}</span>`}</td>
@@ -144,7 +168,7 @@ function admClient(v, d, id) {
   const c = d.clients.find((x) => x.id === id); if (!c) throw new Error('NOT_FOUND');
   const enq = d.enquiries.filter((e) => e.client_id === id), en = d.enrols.filter((e) => e.client_id === id), rv = d.reviews.filter((r) => r.client_id === id);
   v.innerHTML = `<div class="page-head"><div><a href="#/adm/clients" class="sub">← ${L('ملفات المستفيدين', 'Client files')}</a><h1 class="ltr" style="text-align:start">${esc(c.client_no)}</h1>
-    <div class="sub">${c.legacy_code ? L('الرمز القديم: ', 'Legacy code: ') + esc(c.legacy_code) : ''}</div></div>${admCanWrite() ? `<button class="btn" id="ce">${LI('تعديل', 'Edit')}</button>` : ''}</div>
+    <div class="sub">${c.legacy_code ? L('الرمز القديم: ', 'Legacy code: ') + esc(c.legacy_code) : ''}</div></div>${admCanWrite() ? `<div class="row"><button class="btn" id="ce">${LI('تعديل', 'Edit')}</button>${clArchBtn(c)}</div>` : ''}</div>
   <div class="grid g2"><div class="card"><h3 style="margin-top:0">${L('الملف', 'File')}</h3><div class="kv">
     <div class="k">${L('الحالة', 'Status')}</div><div>${bdg(CL_ST, clEff(c))} ${c.status ? `<span class="sub">${esc(c.status_ref)} · ${fmtDate(c.status_on)}</span>` : `<span class="sub">${L('مقترحة من الملف، غير مؤكدة', 'proposed from the workbook, not confirmed')}</span>`}</div>
     <div class="k">${L('في المصدر', 'In source')}</div><div>${c.record_state ? LI(...CL_STATE[c.record_state]) : '—'}</div>
@@ -152,8 +176,8 @@ function admClient(v, d, id) {
     <div class="k">${L('أقدم تسجيل', 'First seen')}</div><div>${fmtDate(c.first_seen)}</div><div class="k">${L('توقف سابق', 'Prior stop')}</div><div>${fmtDate(c.prior_stop)}</div>
     <div class="k">${L('آخر كشف', 'Last list')}</div><div>${c.last_list ? String(c.last_list).slice(0, 7) : '—'}</div>
     <div class="k">${L('ملاحظات الاستيراد', 'Import notes')}</div><div>${esc(c.import_notes || '—')}</div><div class="k">${L('ملاحظات', 'Notes')}</div><div>${esc(c.notes || '—')}</div></div></div>
-  ${admCanWrite() ? `<div class="card"><h3 style="margin-top:0">${L('تأكيد الحالة', 'Confirm status')}</h3><form id="csf" class="form"><div class="grid g2">
-    <div class="field"><label class="lbl">${L('الحالة', 'Status')}</label><select name="status">${['active', 'paused', 'ended', 'cancelled'].map((k) => `<option value="${k}" ${k === (c.status || c.proposed_status) ? 'selected' : ''}>${CL_ST[k][0]} · ${CL_ST[k][1]}</option>`).join('')}</select></div>
+  ${admCanWrite() && clNow(c) ? `<div class="card"><h3 style="margin-top:0">${L('تأكيد الحالة', 'Confirm status')}</h3><form id="csf" class="form"><div class="grid g2">
+    <div class="field"><label class="lbl">${L('الحالة', 'Status')}</label><select name="status">${['active', 'paused'].map((k) => `<option value="${k}" ${k === (c.status || c.proposed_status) ? 'selected' : ''}>${CL_ST[k][0]} · ${CL_ST[k][1]}</option>`).join('')}</select></div>
     <div class="field"><label class="lbl">${L('التاريخ', 'Date')}</label><input type="date" name="status_on" required value="${c.status_on || today()}"></div></div>
     <div class="field"><label class="lbl">${L('المرجع (قائمة الحضور، خطة معتمدة، كتاب توقف)', 'Reference (attendance list, approved plan, stop letter)')} *</label><input type="text" name="status_ref" required value="${esc(c.status_ref || '')}"></div>
     <button class="btn primary">${LI('تأكيد', 'Confirm')}</button></form></div>` : ''}</div>
@@ -162,6 +186,7 @@ function admClient(v, d, id) {
   <h3>${L('المتابعات', 'Review items')}</h3><div id="crv"></div>`;
   $('#crv').innerHTML = admReviewTable(rv, d, false); admWireReviews($('#crv'), rv);
   if ($('#ce')) $('#ce').onclick = () => admClientModal(c);
+  clWireArch(c);
   v.querySelectorAll('[data-n]').forEach((r) => r.onclick = () => admCanWrite() && admEnrolModal(d.enrols.find((x) => x.id === r.dataset.n), d));
   if ($('#csf')) $('#csf').onsubmit = (ev) => { ev.preventDefault(); saveRow('client', formRow(ev.target), c.id); };
 }
@@ -247,7 +272,7 @@ function admReviews(b, d) {
 async function viewInc(v, tab, arg) {
   if (!incCan()) throw new Error('NOT_ALLOWED');
   tab = tab || 'fees';
-  const [C, N] = await Promise.all([sb.from('client').select('id,client_no,legacy_code').order('client_no'), sb.from('enrolment').select('id,ref,legacy_ref,client_id,track,program,state')]);
+  const [C, N] = await Promise.all([sb.from('client').select('id,client_no,legacy_code,status,proposed_status').order('client_no'), sb.from('enrolment').select('id,ref,legacy_ref,client_id,track,program,state')]);
   if (C.error) throw C.error; if (N.error) throw N.error;
   const ctx = { clients: C.data || [], enrols: N.data || [] }; ctx.cm = Object.fromEntries(ctx.clients.map((c) => [c.id, c]));
   const head = { fees: ['الرسوم', 'Fees'], receipts: ['سندات القبض', 'Receipts'], bank: ['البنك', 'Bank'], revenue: ['الإيراد المعتمد', 'Approved revenue'], archive: ['أرشيف الفواتير', 'Invoice archive'] }[tab] || ['', ''];
