@@ -74,7 +74,13 @@ function toast(msg, err = false) {
   clearTimeout(t._h); t._h = setTimeout(() => (t.hidden = true), err ? 6000 : 3000);
 }
 const ERRORS = {
-  FILE_REQUIRED: ['ارفع الملف أولًا', 'Upload the file first'], NOTE_REQUIRED: ['اكتب السبب', 'Write the reason'],
+  FILE_REQUIRED: ['ارفع الملف أولًا', 'Upload the file first'], NOTE_REQUIRED: ['اكتب ملاحظة قصيرة أولًا', 'Write a short note first'],
+  DATA_MISSING: ['المعلومات المطلوبة ما زالت ناقصة. أدخلها من زر المهمة.', 'The information is still missing. Enter it with the button on the task.'], TASK_CLOSED: ['هذه المهمة مغلقة. حدّث الصفحة.', 'This task is closed. Refresh the page.'], TASK_NEWER: ['توجد مهمة أحدث للمعلومات نفسها', 'A newer task asks for the same information'],
+  NOTHING_ENTERED: ['أدخل المعلومات المطلوبة أولًا', 'Enter the information first'], SOURCE_REQUIRED: ['اذكر مصدر المعلومة أو كيف تأكدت منها', 'Say where this comes from or how you checked it'],
+  BAD_BIRTH: ['راجع تاريخ الميلاد', 'Check the birth date'], BAD_DATE: ['راجع التاريخ', 'Check the date'], BAD_TEXT: ['اكتب الاسم بالحروف', 'Write it in letters'],
+  BAD_PHONE: ['راجع رقم الهاتف. رقم واحد صحيح على الأقل مطلوب.', 'Check the phone number. At least one correct number is needed.'], NUMBER_OWNER: ['حدّد صاحب كل رقم. إن كان شخصًا آخر فاكتب اسمه.', 'Say whose each number is. For someone else, write their name.'], TOO_MANY_NUMBERS: ['لا يمكن حفظ أكثر من رقمين للشخص الواحد', 'One person can have two numbers at most'],
+  BAD_AMOUNT: ['راجع المبلغ والخصم', 'Check the amount and the discount'], FEE_EXISTS: ['سُجّل رسم لهذا الشهر من قبل', 'A fee for this month is already recorded'], BAD_IBAN: ['رقم IBAN غير صحيح. راجعه حرفًا حرفًا.', 'The IBAN is not correct. Check it character by character.'], SAME_IBAN: ['هذا هو الحساب المسجل نفسه', 'This is the same account already on file'],
+  BAD_PLAN: ['راجع عدد الجلسات والاسم المختار', 'Check the number of sessions and the person chosen'], SUPERVISOR_TRANSFER: ['نقل الحالة إلى مشرف آخر يتم بطلب نقل', 'Moving a case to another supervisor needs a transfer request'],
   NOT_ALLOWED_TO_SUBMIT: ['لا تملك صلاحية رفع هذا النموذج', 'You cannot submit this form'],
   NOT_YOUR_STEP: ['هذه الخطوة ليست لك', 'This step is not yours'],
   COVER_REQUIRED: ['اختر البديل أو «لا تحتاج إلى تغطية»', 'Choose the cover, or "No cover needed"'], COVER_AWAY: ['البديل غير موجود في هذا الوقت. اختر غيره.', 'The cover is away at this time. Choose someone else.'],
@@ -357,7 +363,7 @@ async function route() {
       case 'forms': await (arg === 'F11' && arg2 !== 'other' ? viewObserve(v, arg2) : arg ? viewNewForm(v, arg) : viewForms(v)); break;
       case 'observe': await viewObserve(v, arg); break;
       case 'mine': await viewList(v, 'mine'); break;
-      case 'inbox': await viewList(v, 'inbox'); break;
+      case 'inbox': await viewInbox(v); break;
       case 'records': await viewList(v, 'records', arg); break;
       case 'evals': await viewEvals(v); break;
       case 'tasks': DT.all = arg === 'all'; await viewTasks(v); break;
@@ -597,25 +603,61 @@ async function viewNewForm(v, code, existing) {
   };
 }
 
+/* ---------------- waiting for me (v0.57): everything that waits for this person, in one place ----------------
+   The number on the tab counts exactly what the numbered sections show; the last box lists other reminders without counting them. */
+function waitCount(n) {
+  const set = (x) => { S.ctx.inbox = x; const p = document.querySelector('.side a.nav[href="#/forms"]'), t = document.querySelector('#nav a[href="#/inbox"]');
+    [p, t].forEach((a) => { if (!a) return; a.querySelector('.count')?.remove(); if (x) a.insertAdjacentHTML('beforeend', ` <span class="count">${x}</span>`); }); };
+  if (n != null) return set(n);
+  rpc('my_context').then((c) => set(c.inbox)).catch(() => {});
+}
+async function viewInbox(v) {
+  const me = S.ctx.staff.id, boss = has('GM', 'PD');
+  await rpc('data_task_sync').catch(() => null);
+  const [reqs, all, work, plans, chg, al] = await Promise.all([rpc('my_inbox'), rpc('my_data_tasks', { p_all: boss }),
+    sb.from('work_task').select('*').eq('assignee_id', me).in('status', ['open', 'in_progress']).order('due_on', { ascending: true, nullsFirst: false }).then((r) => { if (r.error) throw r.error; return r.data; }),
+    has('PD') ? rpc('student_plan', {}).then((l) => l.filter((x) => x.req)) : [], isGM() ? [] : rpc('change_requests', {}).then((l) => l.filter((c) => c.can_decide)), alertsLoad()]);
+  const tasks = all.filter((t) => t.status === 'open' && t.mine), probs = all.filter((t) => t.status === 'open' && t.answer_it && !t.mine && t.problem_by !== me);
+  const n = reqs.length + tasks.length + work.length + plans.length + chg.length + probs.length; waitCount(n);
+  const other = (al || []).filter((a) => !a.up && !['req', 'sens', 'task', 'task_late', 'data0', 'data1', 'data2', 'plan', 'chg'].includes(a.code));
+  const sec = (ar, en, k, html) => (k ? `<h3 class="section">${L(ar, en)} · ${k}</h3>${html}` : '');
+  const go = LANG === 'en' ? '›' : '‹';
+  v.innerHTML = `<div class="page-head"><div><h1>${L('بانتظاري', 'Waiting for me')}</h1><div class="sub">${L('كل ما هو مطلوب منك الآن: الطلبات والمهام والخطط وتغييرات الجدول. أنجزه من هنا.', 'Everything needed from you now: requests, tasks, plans and schedule changes. Finish it from here.')}</div></div></div>
+    ${n ? '' : `<div class="allclear">${other.length ? L('لا طلبات ولا مهام تنتظرك.', 'No requests or tasks wait for you.') : L('لا شيء ينتظرك. كل شيء على ما يرام.', 'Nothing needs you. All clear.')}</div>`}
+    ${sec('الطلبات', 'Requests', reqs.length, subTable(reqs, 'inbox'))}
+    ${sec('مشكلات تنتظر ردك', 'Problems waiting for your reply', probs.length, `<div id="ibp">${dtTable(probs)}</div>`)}
+    ${sec('مهام الطلاب', 'Student tasks', tasks.length, `<div id="ibt">${dtTable(tasks)}</div>`)}
+    ${sec('خطط طلاب تنتظر اعتمادك', 'Student plans waiting for your approval', plans.length, `<div class="card"><div class="needs">${plans.map((x) => `<a href="#/plan/${x.client_id}/${x.track}"><span class="dot act"></span><span><b><bdi>${plName(x)}</bdi></b> <span class="muted">· ${esc(x.client_no)} · ${L(...TRACK[x.track])}</span></span><span class="go">${go}</span></a>`).join('')}</div></div>`)}
+    ${sec('تغييرات في الجدول تنتظر موافقتك', 'Schedule changes waiting for your approval', chg.length, `<div class="card" id="ibc">${changesHtml(chg, false)}</div>`)}
+    ${sec('مهام كُلّفت بها', 'Tasks given to you', work.length, `<div class="tbl" id="ibw" style="margin-bottom:14px"><table><tr><th>${L('المهمة', 'Task')}</th><th>${L('من', 'From')}</th><th>${L('الموعد', 'Due')}</th><th></th></tr>
+      ${work.map((t) => `<tr><td><b>${esc(t.title)}</b> <span class="sub ltr">${esc(t.ref)}</span>${t.detail ? `<div class="sub">${esc(t.detail)}</div>` : ''}</td><td>${esc(wkName(t.assigned_by))}</td><td class="ltr">${wkLate(t) ? `<b class="bad">${fmtDate(t.due_on)}</b>` : fmtDate(t.due_on)}</td>
+        <td><div class="dt-b">${t.href ? `<a class="btn small primary" href="${esc(t.href)}">${LI('فتح الشاشة', 'Open the screen')}</a>` : ''}${t.status === 'open' ? `<button class="btn small" data-wst="in_progress" data-id="${t.id}">${LI('بدأت', 'Started')}</button>` : ''}<button class="btn small ok" data-wst="done" data-id="${t.id}">${LI('تمّت', 'Done')}</button></div></td></tr>`).join('')}</table></div>`)}
+    ${al ? (other.length ? `<h3 class="section">${L('تنبيهات أخرى لك', 'Other reminders for you')}</h3><div class="card">${alertBox(other)}</div>` : '') : `<p class="bad">${L('تعذّر تحميل التنبيهات. حدّث الصفحة.', 'The alerts could not be loaded. Refresh the page.')}</p>`}`;
+  const again = () => { if (v.isConnected) viewInbox(v).then(() => tidy(v)).catch((e) => toast(errMsg(e), true)); };
+  v.querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = () => (location.hash = '#/sub/' + tr.dataset.id));
+  if ($('#ibp')) dtWire($('#ibp'), probs, again); if ($('#ibt')) dtWire($('#ibt'), tasks, again); if ($('#ibc')) changesWire($('#ibc'), again);
+  v.querySelectorAll('[data-wst]').forEach((b) => b.onclick = () => wkStatus(b.dataset.id, b.dataset.wst, again));
+}
+
 /* ---------------- lists ---------------- */
-async function viewList(v, mode, formFilter) {
-  let rows; const me = S.ctx.staff.id;
-  if (mode === 'inbox') rows = await rpc('my_inbox');
-  else {
-    let q = sb.from('submissions').select('*').order('created_at', { ascending: false }).limit(300);
-    if (mode === 'mine') q = q.eq('submitted_by', me);
-    else { q = q.neq('submitted_by', me); if (formFilter) q = q.eq('form_code', formFilter); }
-    const { data, error } = await q; if (error) throw error; rows = data;
-  }
-  const title = { mine: ['طلباتي', 'My requests'], inbox: ['بانتظار إجرائي', 'Waiting for my action'], records: ['السجلات المتاحة لي', 'Records I can see'] }[mode];
-  const formsSeen = mode === 'records' ? Object.values(S.forms) : [];
-  v.innerHTML = `<div class="page-head"><div><h1>${L(...title)}</h1>
-    <div class="sub">${mode === 'records' ? L('سجلات الآخرين التي يسمح دورك بالاطلاع عليها.', 'Other people\'s records your role is allowed to see.') : mode === 'inbox' ? L('الطلبات التي تنتظر قرارك أو إجراءك الآن.', 'Requests waiting for your decision or action now.') : ''}</div></div>
-    ${mode === 'records' ? `<select id="ff" style="max-width:320px"><option value="">${esc('كل النماذج · All forms')}</option>${formsSeen.map((f) => `<option value="${f.code}" ${formFilter === f.code ? 'selected' : ''}>${esc(f.code)} · ${esc(f.title_ar)}</option>`).join('')}</select>` : ''}</div>
-    ${rows.length ? `<div class="tbl"><table><tr><th>${L('المرجع', 'Ref')}</th><th>${L('النموذج', 'Form')}</th>${mode !== 'mine' ? `<th>${L('مقدم الطلب', 'From')}</th>` : ''}<th>${L('التاريخ', 'Date')}</th><th>${L('الحالة', 'Status')}</th><th>${L('الخطوة الحالية', 'Current step')}</th></tr>
+function subTable(rows, mode) {
+  return `<div class="tbl"><table><tr><th>${L('المرجع', 'Ref')}</th><th>${L('النموذج', 'Form')}</th>${mode !== 'mine' ? `<th>${L('مقدم الطلب', 'From')}</th>` : ''}<th>${L('التاريخ', 'Date')}</th><th>${L('الحالة', 'Status')}</th><th>${L('الخطوة الحالية', 'Current step')}</th></tr>
       ${rows.map((r) => { const f = dpRoute(S.forms[r.form_code] || { route: [], title_ar: r.form_code, title_en: '' }, r); const st = f.route[r.step];
         return `<tr class="click" data-id="${r.id}"><td class="ltr">${esc(r.ref_no)}</td><td>${L(f.title_ar, f.title_en)}</td>${mode !== 'mine' ? `<td>${L(staffName(r.submitted_by), staffNameEn(r.submitted_by))}</td>` : ''}
-        <td>${fmtDate(r.record_date)}</td><td>${badge(dpAuth(r))}</td><td>${st && ['submitted', 'in_review'].includes(r.status) ? L(st.label_ar, st.label_en) : '—'}</td></tr>`; }).join('')}</table></div>`
+        <td>${fmtDate(r.record_date)}</td><td>${badge(dpAuth(r))}</td><td>${st && ['submitted', 'in_review'].includes(r.status) ? L(st.label_ar, st.label_en) : '—'}</td></tr>`; }).join('')}</table></div>`;
+}
+async function viewList(v, mode, formFilter) {
+  const me = S.ctx.staff.id;
+  let q = sb.from('submissions').select('*').order('created_at', { ascending: false }).limit(300);
+  if (mode === 'mine') q = q.eq('submitted_by', me);
+  else { q = q.neq('submitted_by', me); if (formFilter) q = q.eq('form_code', formFilter); }
+  const { data: rows, error } = await q; if (error) throw error;
+  const title = { mine: ['طلباتي', 'My requests'], records: ['السجلات المتاحة لي', 'Records I can see'] }[mode];
+  const formsSeen = mode === 'records' ? Object.values(S.forms) : [];
+  v.innerHTML = `<div class="page-head"><div><h1>${L(...title)}</h1>
+    <div class="sub">${mode === 'records' ? L('سجلات الآخرين التي يسمح دورك بالاطلاع عليها.', 'Other people\'s records your role is allowed to see.') : ''}</div></div>
+    ${mode === 'records' ? `<select id="ff" style="max-width:320px"><option value="">${esc('كل النماذج · All forms')}</option>${formsSeen.map((f) => `<option value="${f.code}" ${formFilter === f.code ? 'selected' : ''}>${esc(f.code)} · ${esc(f.title_ar)}</option>`).join('')}</select>` : ''}</div>
+    ${rows.length ? subTable(rows, mode)
     : `<div class="empty">${L('لا يوجد شيء هنا.', 'Nothing here.')}</div>`}`;
   v.querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = () => (location.hash = '#/sub/' + tr.dataset.id));
   const ff = $('#ff'); if (ff) ff.onchange = () => (location.hash = '#/records/' + ff.value);

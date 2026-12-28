@@ -480,3 +480,12 @@ h3.section{font-size:15px;color:var(--muted);font-weight:600;margin:20px 4px 10p
 .sv-w.solo{grid-template-columns:minmax(0,1fr)} .sv-w.solo .sv-list{display:none} .sv-w.solo .sv-back{display:block} .sv-w.solo .sv-d>*{max-width:820px}
 .pl-l .needs{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));column-gap:26px}
 @media (max-width:900px){ .pl-l .needs{grid-template-columns:minmax(0,1fr)} .sv-w{display:block;height:auto;scroll-margin-top:70px} .sv-list,.sv-d{overflow:visible} .sv-d{display:none;padding:18px 18px 0} .sv-w.show .sv-list{display:none} .sv-w.show .sv-d{display:block} .sv-back{display:block} .sv-tabs{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:2px} .sv-tabs button{flex:none} .sv-slots{flex-direction:column;align-items:stretch} .sv-slots em{max-width:none} }
+
+/* v0.57 student tasks: the buttons of a task and its entry form */
+.dt-b{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;min-width:150px} .dt-p{margin-top:6px;font-size:13.5px;border-inline-start:3px solid var(--warn);padding-inline-start:9px}
+.dt-f{gap:14px;margin-top:14px} .dt-f>.wide{grid-column:1/-1} .dt-f .field{margin:0} .dt-h{margin:6px 0 0;font-size:13.5px} .dt-f [hidden]{display:none!important}
+.dt-s{display:flex;flex-wrap:wrap;gap:14px} .dt-s>span{display:grid;gap:6px;font-size:14px} .dt-s .pl-step{width:130px}
+.dt-n{display:grid;grid-template-columns:minmax(120px,150px) minmax(120px,170px) minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #f0f0f3} .dt-n:last-child{border-bottom:0} .dt-m{grid-column:4;font-size:14px;white-space:nowrap}
+.dt-c{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #f0f0f3} .dt-c select{max-width:260px} .dt-who{padding:10px 0;border-bottom:1px solid #f0f0f3} .dt-who>*{margin-top:8px}
+@media (max-width:760px){ .dt-f{grid-template-columns:minmax(0,1fr)} .dt-n{grid-template-columns:1fr 1fr} .dt-n [data-who],.dt-m{grid-column:1/-1} .dt-b{justify-content:flex-start;min-width:0;margin-top:4px}
+  .dt-t table,.dt-t tbody,.dt-t tr,.dt-t td{display:block;width:auto;max-width:none!important} .dt-t tr:first-child,.dt-t td:empty{display:none} .dt-t tr{padding:12px 14px;border-bottom:1px solid var(--line)} .dt-t tr:last-child{border-bottom:0} .dt-t td{padding:3px 0;border:0} }
