@@ -17,12 +17,12 @@ async function liveRefresh() {
   if (page !== 'pd' && page !== 'cases') return;
   if (liveBusy()) return liveSoon(5000);
   try {
-    if (page === 'pd' && $('#abs')) { await viewPD(v); tidy(v); }
+    if (page === 'pd' && $('#pdtab')) { const y = window.scrollY; await viewPD(v); tidy(v); window.scrollTo(0, y); }
     if (page === 'cases' && arg && $('#cclin')) await caseClin(arg);
   } catch (_) { /* what is on the page stays; the next signal or minute tries again */ }
 }
 
-/* The child's page: goals and records as they are now. Counts and dates only; the content opens in the Sessions pages. */
+/* The child's page: goals and records as they are now, then every goal, read only (board.js). */
 async function caseClin(id) {
   const d = await rpc('clinical_child_now', { p_client: id }); const box = $('#cclin'); if (!box || box.dataset.c !== id) return;
   if (!d) { box.innerHTML = ''; return; }
@@ -34,4 +34,6 @@ async function caseClin(id) {
       + row('سجلات الجلسات خلال 30 يومًا', 'Session records in 30 days', +c.records_30 || 0) + row('آخر سجل جلسة', 'Last session record', fmtDate(c.last_day))
     : `<p style="margin:0">${L('لم يُفتح إدخال البيانات لهذا الطفل بعد.', 'Data entry is not open for this child yet.')}</p>`;
   box.innerHTML += `<p class="${old ? 'bad' : 'muted'}" style="margin:8px 0 14px;font-size:13px">${old ? L('التحديث متوقف منذ', 'Not updated since') : L('مُحدَّث حتى', 'Up to date as of')} <bdi>${esc(when)}</bdi></p>`;
+  const g = await rpc('child_board', { p_client: id }).catch(() => null); if (!g || $('#cclin') !== box) return;
+  const R = bdChild(g); box.innerHTML += `${c && (c.goals || []).length ? `<h3 style="margin:4px 0 6px">${L('الأهداف', 'Goals')}</h3>${R.goals}` : ''}<div style="margin:8px 0 14px">${R.facts}</div>${R.info ? `<details class="bd-step" style="margin-bottom:14px"><summary><span>${L('معلومات الطفل كما أُدخلت', 'Child information as entered')}</span></summary><div style="padding-top:8px">${R.info}</div></details>` : ''}`;
 }

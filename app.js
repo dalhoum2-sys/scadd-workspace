@@ -391,7 +391,7 @@ async function route() {
       case 'plan': await viewPlan(v, arg, arg2); break;
       case 'ops': await viewOps(v); break;
       case 'hours': await viewHours(v, arg); break;
-      case 'pd': await viewPD(v); break;
+      case 'pd': await viewPD(v, arg || '', arg2); break;
       case 'issues': await viewIssues(v, arg); break;
       case 'as': await (arg ? viewHome(v, arg) : viewAsPicker(v)); break;
       default: await (isGM() ? viewToday(v) : viewHome(v, null));
@@ -741,7 +741,7 @@ const DASH = {
     ${tile('موظفون في النظام', 'Staff in system', d.system.staff, L(`${d.system.logins} لديهم دخول`, `${d.system.logins} with a login`))}
     ${tile('نماذج مفعلة', 'Active forms', d.system.forms)}${tile('سجلات في الفترة', 'Records in period', d.system.records_period)}
     ${tile('حوادث السلامة', 'Safety incidents', d.safety.incidents)}${tile('حوادث البيانات', 'Data incidents', d.safety.data_incidents)}</div>`,
-  'DB-CLN': (d) => `<div class="note">${L('ملخص مستورد من المشروع العيادي (نظام بيانات ABA). لا تعدل المعايير هنا.', 'Summary imported from the clinical project (ABA data system). Standards are not edited here.')}
+  'DB-CLN': (d) => `<div class="note">${L('ملخص من سجلات الجلسات. لا تُعدَّل المعايير هنا.', 'Summary from the session records. Standards are not edited here.')}
     ${d.clinical_app_url ? ` <a href="#/clinical">${LI('فتح إدخال البيانات', 'Open data entry')}</a>` : ''}</div>
     <div class="grid g3">${d.kpis.map((k) => tile(k.ar, k.en + ' · ' + k.code, k.v != null ? k.v + '%' : '—', `${k.target != null ? LI('المستهدف', 'Target') + ' ' + k.target + '% · ' : ''}${esc(k.target_note || '')}${k.p ? ' · ' + fmtDate(k.p) : ''}`)).join('')}</div>`,
 };
@@ -828,7 +828,7 @@ function clinAt(m) {
 }
 async function viewClinical(v, id) {
   const url = S.ctx.settings?.clinical_app_url;
-  if (ACTAS.on()) { v.innerHTML = `<div class="card">${L('لا يُفتح إدخال البيانات من داخل حساب موظف آخر، لأن السجلات تُحفظ باسمه.', 'Data entry does not open from inside another person\'s account, because records are saved in their name.')}</div>`; return; }
+  if (ACTAS.on()) return viewClinRead(v, id); // board.js: entry stays closed in a test; the information opens read only
   if (!url) { v.innerHTML = `<div class="card">${L('إدخال البيانات غير متاح الآن.', 'Data entry is not available right now.')}</div>`; return; }
   CLIN.ready = false; CLIN.inner = false;
   CLIN.child = id && id !== 'open' && !CLIN_PG[id] ? (await loadCases(), (S.cases || []).find((c) => c.client_id === id)?.client_no || null) : null;
