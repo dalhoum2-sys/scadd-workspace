@@ -74,6 +74,7 @@ function toast(msg, err = false) {
   clearTimeout(t._h); t._h = setTimeout(() => (t.hidden = true), err ? 6000 : 3000);
 }
 const ERRORS = {
+  FILE_REQUIRED: ['ارفع الملف أولًا', 'Upload the file first'], NOTE_REQUIRED: ['اكتب السبب', 'Write the reason'],
   NOT_ALLOWED_TO_SUBMIT: ['لا تملك صلاحية رفع هذا النموذج', 'You cannot submit this form'],
   NOT_YOUR_STEP: ['هذه الخطوة ليست لك', 'This step is not yours'],
   COVER_REQUIRED: ['اختر البديل أو «لا تحتاج إلى تغطية»', 'Choose the cover, or "No cover needed"'], COVER_AWAY: ['البديل غير موجود في هذا الوقت. اختر غيره.', 'The cover is away at this time. Choose someone else.'],
@@ -234,10 +235,12 @@ function places() {
   if (has('GM', 'PD', 'OP')) tdy.splice(1, 0, ['sched', 'الجداول', 'Schedule']);
   if (has('GM', 'PD', 'OP')) tdy.push(['pd', 'البرامج', 'Programs']);
   if (has('GM', 'PD', 'OP')) tdy.push(['ops', 'سير العمليات', 'Operations']);
+  if (has('GM', 'PD')) tdy.push(['follow', 'المتابعة', 'Follow-up']);
   if (has('GM', 'PD', 'AD')) tdy.push(['issues', 'المشكلات', 'Problems']);
   if (has('GM', 'AD', 'FM')) tdy.push(['check', 'للتدقيق', 'To check']);
   if ((c.dashboards || []).length) tdy.push(['dash', 'المؤشرات', 'Indicators']);
   if (!has('GM', 'PD', 'AD', 'OP') && has(...CLIN_ROLES, 'SH')) tdy.push(['cases', 'أطفالي', 'My children']);
+  if (!has('GM', 'PD', 'AD', 'FM') && (has('BA', 'QS', 'IS', 'IH', 'SL', 'OT', 'OP'))) tdy.push(['tasks', 'مهام الطلاب', 'Student tasks']);
   P.push({ k: 'today', ic: '☀', cl: 'blue', ar: 'اليوم', en: 'Today', pages: tdy });
   const ppl = [];
   if (has('GM', 'PD', 'AD', 'FM')) ppl.push(['hr', 'الموظفون', 'Staff']);
@@ -248,7 +251,7 @@ function places() {
   if (isGM()) ppl.push(['roles', 'المناصب', 'Positions']);
   if (c.kpi_collector) ppl.push(['kpi', 'إدخال المؤشرات', 'KPI entry']);
   if (ppl.length) P.push({ k: 'people', ic: '◉', cl: 'violet', ar: 'الموظفون', en: 'People', pages: ppl });
-  if (has('GM', 'PD', 'AD')) P.push({ k: 'families', ic: '❀', cl: 'teal', ar: 'الأسر', en: 'Families', pages: [['adm/students', 'الطلاب', 'Students'], ['adm', 'الطلبات', 'Enquiries'], ['adm/archive', 'الأرشيف', 'Archive'], ['tasks', 'المعلومات الناقصة', 'Missing information']] });
+  if (has('GM', 'PD', 'AD')) P.push({ k: 'families', ic: '❀', cl: 'teal', ar: 'الأسر', en: 'Families', pages: [['adm/students', 'الطلاب', 'Students'], ['adm', 'الطلبات', 'Enquiries'], ['adm/archive', 'الأرشيف', 'Archive'], ['tasks', 'مهام الطلاب', 'Student tasks']] });
   else if (has('FM')) P.push({ k: 'families', ic: '❀', cl: 'teal', ar: 'الأسر', en: 'Families', pages: [['adm/students', 'الطلاب', 'Students']] });
   if (has('GM', 'FM')) P.push({ k: 'money', ic: '◈', cl: 'amber', ar: 'المال', en: 'Money', pages: [['pay', 'الرواتب', 'Payroll'], ['inc', 'الرسوم', 'Fees'], ['inc/bank', 'البنك', 'Bank']] });
   P.push({ k: 'requests', ic: '✉', cl: 'blue', ar: 'الطلبات', en: 'Requests', count: c.inbox,
@@ -359,6 +362,7 @@ async function route() {
       case 'tasks': DT.all = arg === 'all'; await viewTasks(v); break;
       case 'work': WK.show = ['all', 'given'].includes(arg) ? arg : 'mine'; await viewWork(v, arg); break;
       case 'alerts': await viewAlerts(v); break;
+      case 'follow': await viewFollow(v); break;
       case 'onb': await viewMyOnb(v); break;
       case 'dp': await viewDp(v); break;
       case 'letters': await viewLetters(v); break;
