@@ -83,7 +83,7 @@ const VALW = {
   present: ['حاضر', 'Present'], absent: ['غائب', 'Absent'], leave: ['إجازة', 'Leave'], mission: ['مهمة عمل', 'Work mission'], holiday: ['عطلة', 'Holiday'], fingerprint: ['البصمة', 'Fingerprint'],
   annual: ['سنوية', 'Annual'], sick: ['مرضية', 'Sick'], emergency: ['طارئة', 'Emergency'], unpaid: ['دون راتب', 'Unpaid'], maternity: ['أمومة', 'Maternity'], paternity: ['أبوة', 'Paternity'], bereavement: ['وفاة', 'Bereavement'], hajj: ['حج', 'Hajj'],
   contract: ['عقد', 'Contract'], contract_annex: ['ملحق عقد', 'Contract annex'], practice_licence: ['رخصة مزاولة', 'Practice licence'], professional_cert: ['شهادة مهنية', 'Professional certificate'], degree: ['شهادة جامعية', 'Degree'],
-  training: ['تدريب', 'Training'], id_copy: ['صورة هوية', 'ID copy'], fixed: ['محدد المدة', 'Fixed term'], indefinite: ['غير محدد المدة', 'Indefinite'], consultancy: ['استشارة', 'Consultancy'], part_time: ['دوام جزئي', 'Part time'],
+  training: ['تدريب', 'Training'], id_copy: ['صورة هوية', 'ID copy'], pay_doc: ['وثيقة راتب أو بنك', 'Salary or bank document'], fixed: ['محدد المدة', 'Fixed term'], indefinite: ['غير محدد المدة', 'Indefinite'], consultancy: ['استشارة', 'Consultancy'], part_time: ['دوام جزئي', 'Part time'],
   contract_review: ['مراجعة العقد', 'Contract review'], identity_check: ['تحقق الهوية', 'Identity check'], documented: ['موثق', 'Documented'],
 };
 const human = (s) => String(s).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
