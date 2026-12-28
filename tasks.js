@@ -1,6 +1,6 @@
-/* SCADD Workspace v0.29, v0.54, v0.57: tasks on student files. Each missing piece of a student's information is a task for the person who owns that kind of
+/* SCADD Workspace v0.29, v0.54, v0.59: tasks on student files. Each missing piece of a student's information is a task for the person who owns that kind of
    information (registration: Office Manager; clinical and team: PD or the child's supervisor; fees: Financial Manager), ordered by priority.
-   v0.57 (GM 28 Dec 2026): every task opens the entry it asks for, and closes by itself once the information is in place. "Done" without it is not possible.
+   v0.59 (GM 28 Dec 2026): every task opens the entry it asks for, and closes by itself once the information is in place. "Done" without it is not possible.
    RPC my_data_tasks (own tasks; GM/PD/OP can see all), data_task_form (what is missing), data_task_solve (stores and closes),
    data_task_problem (report or answer a problem), data_task_close (written answer, not applicable). */
 'use strict';

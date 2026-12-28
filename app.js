@@ -603,7 +603,7 @@ async function viewNewForm(v, code, existing) {
   };
 }
 
-/* ---------------- waiting for me (v0.57): everything that waits for this person, in one place ----------------
+/* ---------------- waiting for me (v0.59): everything that waits for this person, in one place ----------------
    The number on the tab counts exactly what the numbered sections show; the last box lists other reminders without counting them. */
 function waitCount(n) {
   const set = (x) => { S.ctx.inbox = x; const p = document.querySelector('.side a.nav[href="#/forms"]'), t = document.querySelector('#nav a[href="#/inbox"]');
