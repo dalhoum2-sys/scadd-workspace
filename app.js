@@ -184,6 +184,7 @@ async function boot() {
   sessionStorage.removeItem('scadd_dev_retry');
   window.addEventListener('hashchange', () => { closeModal(); route(); });
   route();
+  liveStart();
 }
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') location.reload(); });
 
