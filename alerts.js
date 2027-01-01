@@ -13,7 +13,8 @@ function alertRows(list, attr = (h) => `href="${esc(h)}"`) {
   return list.map((a) => {
     const amt = a.amt != null ? ` · ${esc(jod(a.amt))}` : '';
     const who = a.up && a.who ? `<br><span class="muted">${L('عند', 'With')}: ${a.who.map((w) => `<bdi>${esc(T(w.ar, w.en))}</bdi>`).join('، ')}${a.days > 0 ? ` · ${L('متأخر', 'late by')} ${esc(alertDays(a.days))}` : ''}</span>` : '';
-    return `<a ${attr(a.href)}><span class="dot ${a.lvl}"></span><span>${esc(T(a.ar, a.en))}: <b class="ltr">${a.n}</b>${amt}${who}</span><span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`;
+    const href = ['ses', 'ses_late', 'sup'].includes(a.code) && /^#\/(home|cal)/.test(a.href || '') ? a.href.replace(/^#\/(home|cal)/, '#/att') : a.href; // sessions to record open the attendance page
+    return `<a ${attr(href)}><span class="dot ${a.lvl}"></span><span>${esc(T(a.ar, a.en))}: <b class="ltr">${a.n}</b>${amt}${who}</span><span class="go">${LANG === 'en' ? '›' : '‹'}</span></a>`;
   }).join('');
 }
 function alertBox(list, attr) {

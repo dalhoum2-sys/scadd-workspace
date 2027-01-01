@@ -47,11 +47,11 @@ async function viewMorning(v, arg) {
       ${isGM() && !sid ? `<a class="btn" href="#/morning/setup">${LI('إعداد رسالة الصباح', 'Set up the morning message')}</a>` : ''}</div>
     ${wxHtml(d.weather)}
     ${f ? `<div class="card mo-focus"><p>${L(f.ar, f.en)}</p><div class="muted">${L(f.why_ar, f.why_en)}</div></div>` : ''}
-    ${day.length ? homeDayHtml(day, go, cases, !sid) + dayShape(day) : `<div class="card" style="margin-bottom:14px">${L('لا مواعيد محجوزة لك اليوم.', 'You have no appointments booked today.')}</div>`}
-    ${alertCard(mine, go)}
+    ${day.length ? homeDayHtml(day, go, cases) + dayShape(day) : `<div class="card" style="margin-bottom:14px">${L('لا مواعيد محجوزة لك اليوم.', 'You have no appointments booked today.')}</div>`}
+    <div id="moAtt"></div>${alertCard(mine, go)}
     ${sid ? '' : '<div id="moDev" style="margin-top:14px"></div>'}`;
   if (sid) v.querySelectorAll('[aria-disabled]').forEach((a) => a.addEventListener('click', (e) => e.preventDefault()));
-  else { day.filter((a) => a.n === 1).forEach((a) => apMarkWire(a, () => route(), v)); morningCard($('#moDev'), true); }
+  else { attCard($('#moAtt')); morningCard($('#moDev'), true); }
 }
 
 /* ---------------- this device ---------------- */

@@ -115,8 +115,8 @@ async function viewHome(v, sid) {
     <div class="page-head"><div><p class="hello">${esc(greet)}${LANG === 'en' ? ',' : '،'} ${esc(first)}</p>
       <p class="muted" style="margin:2px 0 0">${L(p.job_title_ar || '', p.job_title_en || p.job_title_ar || '') || roleName(p.role)}${p.supervisor ? ` · ${L('مشرفك', 'Your supervisor')}: ${esc(T(p.supervisor.ar, p.supervisor.en || p.supervisor.ar))}` : ''}</p></div>
       <div class="row"><a class="btn primary" ${go('#/forms')}>${LI('طلب جديد', 'New request')}</a><a class="btn" ${go('#/mine')}>${LI('طلباتي', 'My requests')}</a><a class="btn" ${go('#/file')}>${LI('ملفي', 'My file')}</a></div></div>
-    ${job === 'ops' ? `<div id="hsched">${preview ? `<div class="card" style="margin-bottom:14px"><a class="btn primary" ${go('#/sched')}>${LI('افتح تنسيق الجداول', 'Open the schedule desk')}</a></div>` : ''}</div>` : ''}<div id="hmorn"></div><div id="hnews"></div>
-    ${homeDayHtml(myDay, go, cases, !preview)}${doors}
+    ${job === 'ops' ? `<div id="hsched">${preview ? `<div class="card" style="margin-bottom:14px"><a class="btn primary" ${go('#/sched')}>${LI('افتح تنسيق الجداول', 'Open the schedule desk')}</a></div>` : ''}</div>` : ''}<div id="hatt"></div><div id="hmorn"></div><div id="hnews"></div>
+    ${homeDayHtml(myDay, go, cases)}${doors}
     ${items && !items.length && mine.length ? '' : alertCard(items, go)}
     <div id="hboard" style="margin-top:14px"></div>
     <div id="hchg" style="margin-top:14px"></div>${job === 'pd' ? '<div id="hdp"></div>' : ''}
@@ -135,7 +135,7 @@ async function viewHome(v, sid) {
   if (!preview && job === 'pd' && $('#hdp')) dpCard($('#hdp'));
   if (!preview && job === 'ops' && $('#hsched')) schedHomeCard($('#hsched'));
   if (!preview && J.sessions && $('#hnews')) schedNewsCard($('#hnews'));
-  if (!preview && Array.isArray(myDay)) myDay.filter((a) => a.n === 1).forEach((a) => apMarkWire(a, () => route(), v));
+  if (!preview && J.sessions) attCard($('#hatt'));
   if (preview && $('#aaStart')) $('#aaStart').onclick = () => actAsConfirm(sid);
   if (preview) deadLinks(v);
 }
@@ -165,14 +165,12 @@ async function homeDay(sid) {
   (data || []).filter((a) => a.status !== 'cancelled').forEach((a) => { const k = a.source_ref || a.id; const g = seen.get(k); if (g) g.n++; else seen.set(k, { ...a, n: 1 }); });
   return [...seen.values()];
 }
-function homeDayHtml(list, go, cases, canMark = false) {
+function homeDayHtml(list, go, cases) {
   if (!Array.isArray(list) || !list.length) return '';
   const kids = Object.fromEntries((Array.isArray(cases) ? cases : []).map((c) => [c.client_id, cname(c, true)]));
   const t = (x) => new Date(x).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); // 24-hour in both languages: ص/م scrambles a right-to-left range
   return `<div class="card" style="margin-bottom:14px"><div class="row"><h2 style="margin:0">${L(`يومي: ${list.length === 1 ? 'موعد واحد' : list.length === 2 ? 'موعدان' : list.length <= 10 ? `${list.length} مواعيد` : `${list.length} موعدًا`}`, `My day: ${list.length} appointment${list.length > 1 ? 's' : ''}`)}</h2><span class="spacer"></span><a class="btn small" ${go('#/cal')}>${LI('التقويم', 'Calendar')}</a></div>
     <div class="needs" style="margin-top:8px">${list.map((a) => { const k = CAL_KINDS[a.kind] || CAL_KINDS.other;
-      const mk = canMark && a.n === 1 && apCanMark(a); const marked = a.status === 'done' || a.status === 'no_show';
-      return `<a ${go('#/cal')}><span class="dot" style="background:${k[2]}"></span><span><b class="ltr">${t(a.start_at)}–${t(a.end_at)}</b> ${esc(a.title || T(k[0], k[1]))}${a.n > 1 ? ` · ${L(`${a.n} أطفال`, `${a.n} children`)}` : a.client_id && kids[a.client_id] ? ` · <bdi>${esc(kids[a.client_id])}</bdi>` : ''}${a.room ? ` <span class="muted">· ${esc(a.room)}</span>` : ''}${marked ? ` <span class="muted">· ${L(...CAL_ST[a.status])}</span>` : ''}</span>
-        ${mk && !marked ? `<span class="row" style="gap:4px;flex-wrap:wrap;margin-inline-start:auto"><button class="btn small" data-mk="done" data-ap-id="${a.id}">${LI('تمّت', 'Done')}</button><button class="btn small" data-mk="no_show" data-ap-id="${a.id}">${LI('غاب', 'Absent')}</button><button class="btn small" data-mk="cancelled" data-ap-id="${a.id}">${LI('أُلغيت', 'Cancelled')}</button>
-          <span data-why="${a.id}" hidden><select>${`<option value="">${L('السبب', 'Reason')}</option>`}${CAL_CANCEL.map(([ar, en]) => `<option value="${esc(en)}">${esc(T(ar, en))}</option>`).join('')}</select> <button class="btn small primary">${LI('حفظ', 'Save')}</button></span></span>` : ''}</a>`; }).join('')}</div></div>`;
+      const marked = a.status === 'done' || a.status === 'no_show';
+      return `<a ${go('#/cal')}><span class="dot" style="background:${k[2]}"></span><span><b class="ltr">${t(a.start_at)}–${t(a.end_at)}</b> ${esc(a.title || T(k[0], k[1]))}${a.n > 1 ? ` · ${L(`${a.n} أطفال`, `${a.n} children`)}` : a.client_id && kids[a.client_id] ? ` · <bdi>${esc(kids[a.client_id])}</bdi>` : ''}${a.room ? ` <span class="muted">· ${esc(a.room)}</span>` : ''}${marked ? ` <span class="muted">· ${L(...CAL_ST[a.status])}</span>` : ''}</span></a>`; }).join('')}</div></div>`;
 }
