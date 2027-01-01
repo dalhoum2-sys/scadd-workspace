@@ -12,7 +12,7 @@ const LV_ST = { requested: ['طلب', 'Requested'], approved: ['معتمدة', '
 const DOC_TYPE = {
   contract: ['عقد عمل', 'Employment contract'], contract_annex: ['ملحق عقد', 'Contract annex'], practice_licence: ['رخصة مزاولة', 'Practice licence'],
   professional_cert: ['شهادة مهنية', 'Professional certificate'], degree: ['شهادة جامعية', 'Degree'], training: ['شهادة تدريب', 'Training certificate'],
-  id_copy: ['صورة هوية', 'ID copy'], other: ['أخرى', 'Other'],
+  id_copy: ['صورة هوية', 'ID copy'], pay_doc: ['وثيقة راتب أو بنك', 'Salary or bank document'], other: ['أخرى', 'Other'],
 };
 const curPeople = (people) => people.filter((p) => ['active', 'suspended', 'consultant'].includes(p.hr_status || p.proposed_status));
 const personOpts = (people, sel) => curPeople(people).map((p) => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.staff_no)} · ${esc(T(p.full_name_ar, p.full_name_en))}</option>`).join('');
@@ -214,7 +214,7 @@ function docsTable(list, byId, withPerson) {
 function docModal(people, pid) {
   modal(`<h2>${L('إضافة وثيقة', 'Add document')}</h2><form id="dcf" class="form"><div class="grid g2">
     <div class="field"><label class="lbl">${L('الموظف', 'Staff')} *</label><select name="person_id" required><option value="">—</option>${personOpts(people, pid)}</select></div>
-    <div class="field"><label class="lbl">${L('النوع', 'Type')}</label><select name="doc_type">${Object.entries(DOC_TYPE).filter(([k]) => isGM() || !/^contract/.test(k)).map(([k, t]) => `<option value="${k}">${t[0]} · ${t[1]}</option>`).join('')}</select></div>
+    <div class="field"><label class="lbl">${L('النوع', 'Type')}</label><select name="doc_type">${Object.entries(DOC_TYPE).filter(([k]) => isGM() || !/^(contract|pay_doc)/.test(k)).map(([k, t]) => `<option value="${k}">${t[0]} · ${t[1]}</option>`).join('')}</select></div>
     <div class="field"><label class="lbl">${L('العنوان', 'Title')}</label><input type="text" name="title"></div>
     <div class="field"><label class="lbl">${L('المرجع الداخلي (رقم الملف الورقي)', 'Internal reference (paper file no.)')}</label><input type="text" name="internal_ref"></div>
     <div class="field"><label class="lbl">${L('تاريخ الإصدار', 'Issue date')}</label><input type="date" name="issue_date"></div>

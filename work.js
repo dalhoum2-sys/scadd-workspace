@@ -47,7 +47,7 @@ async function viewWork(v, arg) {
         return `<tr><td><b>${esc(t.title)}</b> <span class="sub ltr">${esc(t.ref)}</span>${t.project_id ? `<div class="sub">${esc(pName(t.project_id))}</div>` : ''}${t.detail ? `<div class="sub">${esc(t.detail)}</div>` : ''}${t.note ? `<div class="sub">${L('ملاحظة: ', 'Note: ')}${esc(t.note)}</div>` : ''}</td>
         <td>${esc(wkName(t.assignee_id))}<div class="sub">${L('من', 'From')} ${esc(wkName(t.assigned_by))}</div></td>
         <td class="ltr">${t.due_on ? (wkLate(t) ? `<b class="bad">${fmtDate(t.due_on)}</b>` : fmtDate(t.due_on)) : '—'}</td><td>${L(...WT_ST[t.status])}</td>
-        <td style="white-space:nowrap">${open && mine && t.status === 'open' ? `<button class="btn small" data-wst="in_progress" data-id="${t.id}">${LI('بدأت', 'Started')}</button> ` : ''}${open && (mine || owner) ? `<button class="btn small ok" data-wst="done" data-id="${t.id}">${LI('تمّت', 'Done')}</button> ` : ''}${owner && open ? `<button class="btn small" data-wed="${t.id}">${LI('تعديل', 'Edit')}</button> <button class="btn small" data-wst="cancelled" data-id="${t.id}">${LI('إلغاء', 'Cancel')}</button>` : ''}${!open && (mine || owner) ? `<button class="btn small" data-wst="open" data-id="${t.id}">${LI('إعادة فتح', 'Reopen')}</button>` : ''}</td></tr>`; }).join('')}</table></div>`).join('')
+        <td style="white-space:nowrap">${open && mine && t.href ? `<a class="btn small primary" href="${esc(t.href)}">${LI('فتح الشاشة', 'Open the screen')}</a> ` : ''}${open && mine && t.status === 'open' ? `<button class="btn small" data-wst="in_progress" data-id="${t.id}">${LI('بدأت', 'Started')}</button> ` : ''}${open && (mine || owner) ? `<button class="btn small ok" data-wst="done" data-id="${t.id}">${LI('تمّت', 'Done')}</button> ` : ''}${owner && open ? `<button class="btn small" data-wed="${t.id}">${LI('تعديل', 'Edit')}</button> <button class="btn small" data-wst="cancelled" data-id="${t.id}">${LI('إلغاء', 'Cancel')}</button>` : ''}${!open && (mine || owner) ? `<button class="btn small" data-wst="open" data-id="${t.id}">${LI('إعادة فتح', 'Reopen')}</button>` : ''}</td></tr>`; }).join('')}</table></div>`).join('')
       : `<div class="empty">${L('لا مهام هنا.', 'No tasks here.')}</div>`;
     $('#wkB').querySelectorAll('[data-wst]').forEach((b) => b.onclick = () => wkStatus(b.dataset.id, b.dataset.wst, () => viewWork(v)));
     $('#wkB').querySelectorAll('[data-wed]').forEach((b) => b.onclick = () => wkEdit((tasks || []).find((t) => t.id === b.dataset.wed), projs || [], () => viewWork(v)));
@@ -64,9 +64,9 @@ function wkStatus(id, st, done) {
   const go = async (note) => { try { await rpc('work_task_status', { p_id: id, p_status: st, p_note: note || null }); closeModal(); toast(L('حُفظ', 'Saved')); done(); } catch (e) { toast(errMsg(e), true); } };
   if (!ask) return go();
   modal(`<h2>${st === 'done' ? L('إنهاء المهمة', 'Finish the task') : L('إلغاء المهمة', 'Cancel the task')}</h2>
-    <div class="field"><label class="lbl">${st === 'done' ? L('ما الذي أُنجز؟ (اختياري)', 'What was done? (optional)') : L('السبب (اختياري)', 'Reason (optional)')}</label><textarea id="wkN" rows="3"></textarea></div>
+    <div class="field"><label class="lbl">${st === 'done' ? L('ما الذي أُنجز؟', 'What was done?') + ' *' : L('السبب (اختياري)', 'Reason (optional)')}</label><textarea id="wkN" rows="3"></textarea></div>
     <div class="row"><button class="btn primary" id="wkGo">${LI('حفظ', 'Save')}</button><button type="button" class="btn" data-close>${LI('رجوع', 'Back')}</button></div>`);
-  $('#wkGo').onclick = () => go($('#wkN').value);
+  $('#wkGo').onclick = () => { const x = $('#wkN').value.trim(); if (st === 'done' && !x) return toast(L('اكتب ما أُنجز', 'Write what was done'), true); go(x); };
 }
 
 function wkEdit(t, projs, done) {

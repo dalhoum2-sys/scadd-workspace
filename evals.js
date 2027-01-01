@@ -31,7 +31,7 @@ async function viewEvals(v) {
       <select id="evF"><option value="">${L('كل النماذج', 'All forms')}</option>${EVAL_FORMS.map((c) => `<option value="${c}" ${EV.form === c ? 'selected' : ''}>${ttl(c)}</option>`).join('')}</select>
       <select id="evW"><option value="">${L('كل الأشخاص', 'Everyone')}</option>${people.map((p) => `<option value="${p.id}" ${EV.who === p.id ? 'selected' : ''}>${esc(T(p.full_name_ar, p.full_name_en || p.full_name_ar))}</option>`).join('')}</select>
       <label class="muted">${L('من', 'From')} <input type="date" id="evD" value="${EV.from}"></label></div>
-    <div id="evB"></div>`;
+    <div id="evB"></div><div id="evO"></div>`;
   const draw = () => {
     const list = rows.filter((r) => (!EV.form || r.form_code === EV.form) && (!EV.who || r.who === EV.who) && (!EV.from || String(r.record_date) >= EV.from));
     if (!list.length) { $('#evB').innerHTML = `<div class="card allclear">${L('لا تقييمات هنا بعد.', 'No evaluations here yet.')}</div>`; return; }
@@ -48,7 +48,7 @@ async function viewEvals(v) {
   $('#evF').onchange = (e) => { EV.form = e.target.value; draw(); };
   $('#evW').onchange = (e) => { EV.who = e.target.value; draw(); };
   $('#evD').onchange = (e) => { EV.from = e.target.value; draw(); };
-  draw();
+  draw(); await obsTable($('#evO'));
 }
 
 /* Reopen request from an evaluation's own page: goes to the Program Director (form EV-RO). */

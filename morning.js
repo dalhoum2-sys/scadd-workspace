@@ -1,4 +1,4 @@
-/* SCADD Workspace v0.46 — the morning message.
+/* SCADD Workspace v0.60 — the morning message.
    At 08:00 Amman, Saturday to Thursday, each person who switched it on gets one notification; it opens this page:
    today's weather, their day hour by hour, one line worth thinking about, and what needs them.
    The database picks the line (function _morning_pick) and sends (cron + edge function morning-push). The notification
@@ -83,7 +83,7 @@ async function morningCard(el, full = false) {
   const on = sub && Notification.permission === 'granted';
   const install = mornIOS() && !mornApp();
   const body = on ? `<p style="margin:0 0 10px">${L('رسالة الصباح مفعّلة على هذا الجهاز: تنبيه واحد الساعة 8، من السبت إلى الخميس.', 'The morning message is on for this device: one alert at 8:00, Saturday to Thursday.')}</p><button class="btn" id="moOff">${LI('إيقافها على هذا الجهاز', 'Switch it off on this device')}</button>`
-    : install ? `<p style="margin:0">${L('على الآيفون: افتح system.scadd.jo في Safari، ثم زر المشاركة، ثم «إضافة إلى الشاشة الرئيسية». افتح التطبيق من الأيقونة الجديدة وفعّل الرسالة من هناك.', 'On iPhone: open system.scadd.jo in Safari, tap Share, then "Add to Home Screen". Open the app from the new icon and switch the message on there.')}</p>`
+    : install ? `<p style="margin:0">${L('على الآيفون: افتح system.scadd.jo في Safari، ثم زر المشاركة، ثم «إضافة إلى الشاشة الرئيسية». افتح التطبيق من الأيقونة الجديدة وفعّل الرسالة من هناك. قد يعدّه النظام جهازًا جديدًا ينتظر اعتماد إدارة النظام مرة واحدة.', 'On iPhone: open system.scadd.jo in Safari, tap Share, then "Add to Home Screen". Open the app from the new icon and switch the message on there. The system may count it as a new device that waits once for approval.')}</p>`
     : !mornPush() ? `<p style="margin:0">${L('هذا المتصفح لا يدعم التنبيهات. استخدم Chrome أو Safari بإصدار حديث.', 'This browser does not support notifications. Use a recent Chrome or Safari.')}</p>`
     : `<p style="margin:0 0 10px">${L('تنبيه واحد الساعة 8 صباحًا: مواعيدك، وطقس عمّان، وما يحتاجك اليوم. لا يظهر اسم أي طفل في التنبيه. يصل إلى جهاز واحد، هو آخر جهاز تفعّله عليه.', 'One alert at 8 am: your appointments, the Amman weather and what needs you today. No child\'s name appears in the alert. It goes to one device, the last one you switch it on for.')}</p><button class="btn primary" id="moGo">${LI('تفعيل على هذا الجهاز', 'Switch on for this device')}</button>`;
   el.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="row"><h2 style="margin:0 0 6px">${L('رسالة الصباح', 'Morning message')}</h2><span class="spacer"></span>${full ? '' : `<button class="btn small" id="moLater">${LI('لاحقًا', 'Later')}</button>`}</div>${body}</div>`;

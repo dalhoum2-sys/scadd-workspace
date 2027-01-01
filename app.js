@@ -13,7 +13,7 @@ const S = { ctx: null, staff: [], depts: {}, roles: {}, forms: {}, user: null };
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /* One language on screen at a time (GM decision 19 Dec 2026, Segall "Think Human"); printed forms and documents stay bilingual. */
-const LANG = localStorage.getItem('scadd_lang') === 'en' ? 'en' : 'ar';
+const LANG = localStorage.getItem('scadd_lang') === 'ar' ? 'ar' : 'en';
 document.documentElement.lang = LANG; document.documentElement.dir = LANG === 'en' ? 'ltr' : 'rtl';
 const T = (ar, en) => (LANG === 'en' && en ? en : ar);
 const L = (ar, en) => esc(T(ar, en));
@@ -64,7 +64,7 @@ const CATS = {
   ops: ['التشغيل اليومي', 'Daily operations'], family: ['الأسر', 'Families'], finance: ['المالية', 'Finance'], supervision: ['الإشراف والتطوير', 'Supervision & development'],
 };
 const badge = (st) => `<span class="badge b-${st}">${LI(...(STATUS[st] || [st, '']))}</span>`;
-const staffName = (id) => { const s = S.staff.find((x) => x.id === id); return s ? s.full_name_ar : '—'; };
+const staffName = (id) => { const s = S.staff.find((x) => x.id === id); return s ? T(s.full_name_ar, s.full_name_en || s.full_name_ar) : '—'; };
 const staffNameEn = (id) => { const s = S.staff.find((x) => x.id === id); return s ? (s.full_name_en || '') : ''; };
 const roleName = (c) => S.roles[c] ? L(S.roles[c].name_ar, S.roles[c].name_en) : esc(c);
 const deptName = (c) => S.depts[c] ? L(S.depts[c].name_ar, S.depts[c].name_en) : esc(c || '—');
@@ -74,6 +74,14 @@ function toast(msg, err = false) {
   clearTimeout(t._h); t._h = setTimeout(() => (t.hidden = true), err ? 6000 : 3000);
 }
 const ERRORS = {
+  HAS_COMING_SESSIONS: ['للطالب جلسات قادمة. ألغِها من الجدول أولًا.', 'This student has coming sessions. Cancel them in the schedule first.'], ALREADY_ARCHIVED: ['الملف في الأرشيف بالفعل', 'This file is already in the archive'], NOT_ARCHIVED: ['الملف ليس في الأرشيف', 'This file is not in the archive'],
+  FILE_REQUIRED: ['ارفع الملف أولًا', 'Upload the file first'], NOTE_REQUIRED: ['اكتب ملاحظة قصيرة أولًا', 'Write a short note first'],
+  DATA_MISSING: ['المعلومات المطلوبة ما زالت ناقصة. أدخلها من زر المهمة.', 'The information is still missing. Enter it with the button on the task.'], TASK_CLOSED: ['هذه المهمة مغلقة. حدّث الصفحة.', 'This task is closed. Refresh the page.'], TASK_NEWER: ['توجد مهمة أحدث للمعلومات نفسها', 'A newer task asks for the same information'],
+  NOTHING_ENTERED: ['أدخل المعلومات المطلوبة أولًا', 'Enter the information first'], SOURCE_REQUIRED: ['اذكر مصدر المعلومة أو كيف تأكدت منها', 'Say where this comes from or how you checked it'],
+  BAD_BIRTH: ['راجع تاريخ الميلاد', 'Check the birth date'], BAD_DATE: ['راجع التاريخ', 'Check the date'], BAD_TEXT: ['اكتب الاسم بالحروف', 'Write it in letters'],
+  BAD_PHONE: ['راجع رقم الهاتف. رقم واحد صحيح على الأقل مطلوب.', 'Check the phone number. At least one correct number is needed.'], NUMBER_OWNER: ['حدّد صاحب كل رقم. إن كان شخصًا آخر فاكتب اسمه.', 'Say whose each number is. For someone else, write their name.'], TOO_MANY_NUMBERS: ['لا يمكن حفظ أكثر من رقمين للشخص الواحد', 'One person can have two numbers at most'],
+  BAD_AMOUNT: ['راجع المبلغ والخصم', 'Check the amount and the discount'], FEE_EXISTS: ['سُجّل رسم لهذا الشهر من قبل', 'A fee for this month is already recorded'], BAD_IBAN: ['رقم IBAN غير صحيح. راجعه حرفًا حرفًا.', 'The IBAN is not correct. Check it character by character.'], SAME_IBAN: ['هذا هو الحساب المسجل نفسه', 'This is the same account already on file'],
+  BAD_PLAN: ['راجع عدد الجلسات والاسم المختار', 'Check the number of sessions and the person chosen'], SUPERVISOR_TRANSFER: ['نقل الحالة إلى مشرف آخر يتم بطلب نقل', 'Moving a case to another supervisor needs a transfer request'],
   NOT_ALLOWED_TO_SUBMIT: ['لا تملك صلاحية رفع هذا النموذج', 'You cannot submit this form'],
   NOT_YOUR_STEP: ['هذه الخطوة ليست لك', 'This step is not yours'],
   COVER_REQUIRED: ['اختر البديل أو «لا تحتاج إلى تغطية»', 'Choose the cover, or "No cover needed"'], COVER_AWAY: ['البديل غير موجود في هذا الوقت. اختر غيره.', 'The cover is away at this time. Choose someone else.'],
@@ -84,7 +92,16 @@ const ERRORS = {
   MORNING_NOT_READY: ['رسالة الصباح غير جاهزة بعد', 'The morning message is not ready yet'], NO_DEVICE: ['فعّل رسالة الصباح على جهازك أولًا', 'Switch the morning message on for your device first'],
   NOT_ALLOWED: ['غير مسموح', 'Not allowed'], GM_ONLY: ['للمدير العام فقط', 'GM only'],
   CANNOT_VERIFY_SELF: ['لا يمكنك التحقق من بندك بنفسك', 'You cannot verify your own item'],
+  DEVICE_NOT_REGISTERED: ['تعذّر التحقق من الجهاز. حدّث الصفحة.', 'The device could not be verified. Refresh the page.'],
   NO_STAFF_PROFILE: ['حسابك غير مربوط بملف موظف', 'Your login is not linked to a staff profile'],
+  OBS_SELF: ['لا يمكنك ملاحظة جلستك أنت', 'You cannot observe your own session'],
+  OBS_SESSION: ['هذه الجلسة غير متاحة للملاحظة', 'This session cannot be observed'],
+  OBS_DONE: ['سجّلت ملاحظة لهذه الجلسة من قبل', 'You already sent an observation of this session'],
+  OBS_TIME: ['وقت الملاحظة لا يطابق يوم الجلسة', 'The observation time does not match the session day'],
+  OBS_INCOMPLETE: ['الملاحظة غير مكتملة', 'The observation is not complete'],
+  OBS_EMPTY: ['سجّل ما شاهدته من أداء المعالج مرة واحدة على الأقل', 'Record what you saw the therapist do at least once'],
+  OBS_REASON: ['اختر سببًا لكل مهارة عليها ✗', 'Choose a reason for each skill marked ✗'],
+  OBS_FOLLOWUP: ['النتيجة أقل من 90%: اختر موعد ملاحظة خلال 14 يومًا', 'A result is under 90%: choose the next observation within 14 days'],
 };
 function errMsg(e) {
   const m = (e && (e.message || e.error || e)) + '';
@@ -157,6 +174,7 @@ async function boot() {
   /* A normal tab whose sign-in came from a one-time link (act-as) is a leftover test session from before v0.23:
      show a clear way out instead of the employee's screens or their password page. Staff never sign in by link. */
   if (!AS_TAB && sessAmr(session).some((m) => m === 'otp' || m === 'magiclink')) S.leftover = true;
+  await deviceBoot(session);
   try {
     const [ctx, staff, depts, roles, forms] = await Promise.all([
       rpc('my_context'),
@@ -171,14 +189,16 @@ async function boot() {
     (depts.data || []).forEach((d) => (S.depts[d.code] = d));
     (roles.data || []).forEach((r) => (S.roles[r.code] = r));
     (forms.data || []).forEach((f) => (S.forms[f.code] = f));
-  } catch (e) { return renderFatal(e); }
+  } catch (e) { return /DEVICE_NOT_REGISTERED/.test(e?.message) ? renderDeviceBlocked(session) : renderFatal(e); }
+  sessionStorage.removeItem('scadd_dev_retry');
   window.addEventListener('hashchange', () => { closeModal(); route(); });
   route();
+  liveStart();
 }
 sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') location.reload(); });
 
-/* Sign-in is by Google work account only (GM decision 23 Dec 2026): no usernames or passwords for staff.
-   ?gm=1 opens a password form as the GM's emergency way in if Google sign-in is ever misconfigured. */
+/* Sign-in is by Google work account only (GM decision 23 Dec 2026): no usernames or passwords for anyone.
+   The GM's password form (?gm=1) was closed on 27 Dec 2026, his decision; the database refuses password sessions too. */
 const WORK_DOMAIN = 'scadd.jo';
 const LOGO = '<img class="logo" src="logo.svg?v=0.45" alt="">';
 const GOOGLE_LOGO = '<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.9c-.6 3-2.2 5.5-4.8 7.2l7.7 6C44.4 38 47 31.9 47 24.6z"/><path fill="#FBBC05" d="M10.5 28.6a14.5 14.5 0 0 1 0-9.2l-8-6.2a24 24 0 0 0 0 21.6l8-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2C6.5 42.6 14.6 48 24 48z"/></svg>';
@@ -193,28 +213,20 @@ function loginError() {
   return `${T('تعذر الدخول', 'Sign-in failed')}: ${text}`;
 }
 function renderLogin() {
-  const err = loginError(); const emergency = new URLSearchParams(location.search).get('gm') === '1';
+  const err = loginError();
   $('#app').innerHTML = `<div class="login"><div class="card">
     ${LOGO}<h1>${L('مساحة عمل سكاد', 'SCADD Workspace')}</h1>
     <p class="sub">${L('سكاد للعلاج السلوكي', 'SCADD Behavioral Therapy')}</p>
     ${err ? `<div class="note" role="alert" style="color:var(--bad)">${esc(err)}</div>` : ''}
     <button class="btn google" id="gg" type="button">${GOOGLE_LOGO}${LI('الدخول بحساب Google', 'Sign in with Google')}</button>
     <p class="hint">${L('استخدم بريد عملك في سكاد.', 'Use your SCADD work email.')} <span class="ltr">(@${WORK_DOMAIN})</span></p>
-    ${emergency ? `<form id="lf" class="form">
-      <div class="field"><label class="lbl">${L('البريد الإلكتروني', 'Email')}</label><input type="email" id="le" required autocomplete="username" class="ltr"></div>
-      <div class="field"><label class="lbl">${L('كلمة المرور', 'Password')}</label><input type="password" id="lp" required autocomplete="current-password" class="ltr"></div>
-      <button class="btn" type="submit">${LI('دخول المدير العام للطوارئ', 'GM emergency sign-in')}</button></form>` : ''}
+    <p class="hint"><a href="#" id="lglang" lang="${LANG === 'en' ? 'ar' : 'en'}">${LANG === 'en' ? 'العربية' : 'English'}</a></p>
     </div></div>`;
+  $('#lglang').onclick = (e) => { e.preventDefault(); setLang(LANG === 'en' ? 'ar' : 'en'); };
   $('#gg').onclick = async () => {
     $('#gg').disabled = true;
     const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { hd: WORK_DOMAIN, prompt: 'select_account' } } });
     if (error) { $('#gg').disabled = false; toast(`${L('تعذر الدخول', 'Sign-in failed')}: ${esc(error.message)}`, true); }
-  };
-  if (emergency) $('#lf').onsubmit = async (ev) => {
-    ev.preventDefault();
-    const { error } = await sb.auth.signInWithPassword({ email: $('#le').value.trim(), password: $('#lp').value });
-    if (error) return toast(`${L('تعذر الدخول', 'Sign-in failed')}: ${esc(error.message)}`, true);
-    location.replace(location.pathname + '#/home');
   };
 }
 function renderNoProfile() {
@@ -233,10 +245,12 @@ function places() {
   if (has('GM', 'PD', 'OP')) tdy.splice(1, 0, ['sched', 'الجداول', 'Schedule']);
   if (has('GM', 'PD', 'OP')) tdy.push(['pd', 'البرامج', 'Programs']);
   if (has('GM', 'PD', 'OP')) tdy.push(['ops', 'سير العمليات', 'Operations']);
+  if (has('GM', 'PD')) tdy.push(['follow', 'المتابعة', 'Follow-up']);
   if (has('GM', 'PD', 'AD')) tdy.push(['issues', 'المشكلات', 'Problems']);
   if (has('GM', 'AD', 'FM')) tdy.push(['check', 'للتدقيق', 'To check']);
   if ((c.dashboards || []).length) tdy.push(['dash', 'المؤشرات', 'Indicators']);
   if (!has('GM', 'PD', 'AD', 'OP') && has(...CLIN_ROLES, 'SH')) tdy.push(['cases', 'أطفالي', 'My children']);
+  if (!has('GM', 'PD', 'AD', 'FM') && (has('BA', 'QS', 'IS', 'IH', 'SL', 'OT', 'OP'))) tdy.push(['tasks', 'مهام الطلاب', 'Student tasks']);
   P.push({ k: 'today', ic: '☀', cl: 'blue', ar: 'اليوم', en: 'Today', pages: tdy });
   const ppl = [];
   if (has('GM', 'PD', 'AD', 'FM')) ppl.push(['hr', 'الموظفون', 'Staff']);
@@ -247,12 +261,12 @@ function places() {
   if (isGM()) ppl.push(['roles', 'المناصب', 'Positions']);
   if (c.kpi_collector) ppl.push(['kpi', 'إدخال المؤشرات', 'KPI entry']);
   if (ppl.length) P.push({ k: 'people', ic: '◉', cl: 'violet', ar: 'الموظفون', en: 'People', pages: ppl });
-  if (has('GM', 'PD', 'AD')) P.push({ k: 'families', ic: '❀', cl: 'teal', ar: 'الأسر', en: 'Families', pages: [['adm/students', 'الطلاب', 'Students'], ['adm', 'الطلبات', 'Enquiries'], ['adm/archive', 'الأرشيف', 'Archive'], ['tasks', 'المعلومات الناقصة', 'Missing information']] });
+  if (has('GM', 'PD', 'AD')) P.push({ k: 'families', ic: '❀', cl: 'teal', ar: 'الأسر', en: 'Families', pages: [['adm/students', 'الطلاب', 'Students'], ['adm', 'الطلبات', 'Enquiries'], ['adm/archive', 'الأرشيف', 'Archive'], ['tasks', 'مهام الطلاب', 'Student tasks']] });
   else if (has('FM')) P.push({ k: 'families', ic: '❀', cl: 'teal', ar: 'الأسر', en: 'Families', pages: [['adm/students', 'الطلاب', 'Students']] });
   if (has('GM', 'FM')) P.push({ k: 'money', ic: '◈', cl: 'amber', ar: 'المال', en: 'Money', pages: [['pay', 'الرواتب', 'Payroll'], ['inc', 'الرسوم', 'Fees'], ['inc/bank', 'البنك', 'Bank']] });
   P.push({ k: 'requests', ic: '✉', cl: 'blue', ar: 'الطلبات', en: 'Requests', count: c.inbox,
     pages: [['forms', 'طلب جديد', 'New request'], ['inbox', 'بانتظاري', 'Waiting for me'], ['mine', 'طلباتي', 'Mine'], ['work', 'المهام', 'Tasks'], ['records', 'السجلات', 'Records'], ...(has('GM', 'PD', 'AD') ? [['letters', 'الصادر والوارد', 'Correspondence']] : [])] });
-  if (has(...CLIN_ROLES)) P.push({ k: 'sessions', ic: '▶', cl: 'teal', ar: 'الجلسات', en: 'Sessions', pages: [['clinical', 'نظام الجلسات', 'Session system']] });
+  if (has(...CLIN_ROLES)) P.push({ k: 'sessions', ic: '▶', cl: 'teal', ar: 'الجلسات', en: 'Sessions', pages: [...clinPages(), ...(obsCan() ? [['observe', 'ملاحظة جلسة', 'Observe']] : [])] });
   return P;
 }
 /* Which page key a route belongs to, e.g. #/hr/month/2026-12 → hr/month, #/adm/c/<id> → adm/clients */
@@ -260,7 +274,9 @@ function pageKey(page, arg) {
   if (page === 'hr') return ['month', 'attendance', 'leave'].includes(arg) ? 'hr/month' : 'hr';
   if (page === 'adm') return ['students', 's'].includes(arg) ? 'adm/students' : arg === 'archive' ? 'adm/archive' : ['clients', 'c', 'enrolments'].includes(arg) ? 'adm/archive' : 'adm';
   if (page === 'inc') return arg === 'bank' ? 'inc/bank' : 'inc';
+  if (page === 'clinical') return ['kids', 'goals', 'consult', 'plans', 'review', 'records'].includes(arg) ? 'clinical/' + arg : arg && arg !== 'open' && !has('PD') ? 'clinical/kids' : 'clinical';
   if (page === 'sub') return 'records';
+  if (page === 'forms' && arg === 'F11') return 'observe';
   if (page === 'hours') return 'ops';
   if (page === 'plan') return 'sched';
   if (page === 'role' || page === 'person') return page === 'role' ? 'roles' : 'team';
@@ -268,9 +284,15 @@ function pageKey(page, arg) {
   if (page === 'dp') return has('GM', 'PD', 'OP') ? 'absences' : 'home';
   return page || 'home';
 }
+const curPlace = (P, page, arg) => { const key = pageKey(page, arg); return P.find((p) => p.pages.some(([k]) => k === key)) || (page === 'pay' ? P.find((p) => p.k === 'money') : null); };
+/* Back and the page switch */
+function navHtml(P, cur, page, arg) {
+  const key = pageKey(page, arg);
+  return `${navIsTop(P) ? '' : `<a class="backbtn" id="bk" href="${esc(navParent(page, arg))}">${LANG === 'en' ? '‹' : '›'} ${L('رجوع', 'Back')}</a>`}${cur && cur.pages.length > 1 ? `<nav class="seg">${cur.pages.map(([k, ar, en]) => `<a class="${k === key ? 'on' : ''}" href="#/${k}">${L(ar, en)}${k === 'inbox' && S.ctx.inbox ? ` <span class="count">${S.ctx.inbox}</span>` : CLIN.n[k] ? ` <span class="count">${CLIN.n[k]}</span>` : ''}</a>`).join('')}</nav>` : ''}`;
+}
+function navWire() { const bk = $('#bk'); if (bk) bk.onclick = (e) => { if (CLIN.inner && $('#clinf')) { e.preventDefault(); clinSay({ scadd: 'back' }); } else if (NAV.length > 1) { e.preventDefault(); history.back(); } }; }
 function renderShell(page, arg) {
-  const me = S.ctx.staff; const key = pageKey(page, arg); const P = places();
-  const cur = P.find((p) => p.pages.some(([k]) => k === key)) || (page === 'pay' ? P.find((p) => p.k === 'money') : null);
+  const me = S.ctx.staff; const P = places(); const cur = curPlace(P, page, arg);
   const other = LANG === 'en' ? ['ar', 'العربية'] : ['en', 'English'];
   $('#app').innerHTML = `<div class="topbar"><b>${LOGO}${L('سكاد', 'SCADD')}</b><span class="row" style="gap:6px"><button id="lo2">${LI('خروج', 'Sign out')}</button><button id="mb">☰</button></span></div>
   <div class="shell"><aside class="side" id="side">
@@ -284,15 +306,15 @@ function renderShell(page, arg) {
         ${isGM() ? `<a href="#/alerts">${L('من يُنبَّه ولماذا', 'Who is told, and why')}</a>` : ''}
         ${mornHere() ? `<a href="#/morning">${L('رسالة الصباح', 'Morning message')}</a>` : ''}
         <a href="#/library">${L('المكتبة والإعلانات', 'Library and notices')}</a>
-        ${isGM() ? `<a href="#/admin">${L('الإدارة والصلاحيات', 'Admin and access')}</a>` : ''}
+        ${isGM() ? `<a href="#/admin">${L('إدارة النظام', 'System administration')}</a>` : ''}
         <a href="#" id="lang">${esc(other[1])}</a>
         <a href="#" id="lo">${L('خروج', 'Sign out')}</a>
         <div class="sub">${esc(CFG.version)}</div></div>
       ${me.status === 'trial' ? `<div class="badge b-returned" style="margin-top:6px">${LI('فترة تجربة', 'Probation')}</div>` : ''}</div>
-  </aside><main class="main">${S.leftover ? `<div class="actas-bar"><span>${L(`هذا المتصفح ما زال داخل حساب ${T(me.name_ar, me.name_en || me.name_ar)} من تجربة سابقة، وليس حسابك.`, `This browser is still inside ${T(me.name_ar, me.name_en || me.name_ar)}'s account from an earlier test, not yours.`)}</span><button class="btn small" id="aaOut">${LI('خروج والعودة لحسابي', 'Sign out and back to my account')}</button></div>` : ''}${ACTAS.on() ? `<div class="actas-bar"><span>${L(`تجربة: أنت داخل حساب ${ACTAS.name()} في هذا التبويب فقط. ما ترسله يُسجَّل باسمه. حسابك في التبويبات الأخرى لم يتغير.`, `Test: you are inside ${ACTAS.name()}'s account in this tab only. What you send is recorded under their name. Your own account in other tabs is unchanged.`)}</span><button class="btn small" id="aaBack">${LI('إنهاء التجربة', 'End test')}</button></div>` : ''}${navIsTop(P) ? '' : `<a class="backbtn" id="bk" href="${esc(navParent(page, arg))}">${LANG === 'en' ? '‹' : '›'} ${L('رجوع', 'Back')}</a>`}${cur && cur.pages.length > 1 ? `<nav class="seg">${cur.pages.map(([k, ar, en]) => `<a class="${k === key ? 'on' : ''}" href="#/${k}">${L(ar, en)}${k === 'inbox' && S.ctx.inbox ? ` <span class="count">${S.ctx.inbox}</span>` : ''}</a>`).join('')}</nav>` : ''}<div id="view"><div class="boot">…</div></div></main></div>`;
+  </aside><main class="main">${S.leftover ? `<div class="actas-bar"><span>${L(`هذا المتصفح ما زال داخل حساب ${T(me.name_ar, me.name_en || me.name_ar)} من تجربة سابقة، وليس حسابك.`, `This browser is still inside ${T(me.name_ar, me.name_en || me.name_ar)}'s account from an earlier test, not yours.`)}</span><button class="btn small" id="aaOut">${LI('خروج والعودة لحسابي', 'Sign out and back to my account')}</button></div>` : ''}${ACTAS.on() ? `<div class="actas-bar"><span>${L(`تجربة: أنت داخل حساب ${ACTAS.name()} في هذا التبويب فقط. ما ترسله يُسجَّل باسمه. حسابك في التبويبات الأخرى لم يتغير.`, `Test: you are inside ${ACTAS.name()}'s account in this tab only. What you send is recorded under their name. Your own account in other tabs is unchanged.`)}</span><button class="btn small" id="aaBack">${LI('إنهاء التجربة', 'End test')}</button></div>` : ''}<div id="nav">${navHtml(P, cur, page, arg)}</div><div id="view"><div class="boot">…</div></div></main></div>`;
   const ab = $('#aaBack'); if (ab) ab.onclick = () => ACTAS.stop();
   const ao = $('#aaOut'); if (ao) ao.onclick = leaveLeftover;
-  const bk = $('#bk'); if (bk) bk.onclick = (e) => { if (NAV.length > 1) { e.preventDefault(); history.back(); } };
+  navWire();
   $('#lo').onclick = (e) => { e.preventDefault(); if (ACTAS.on()) ACTAS.stop(); else leaveLeftover(); };
   $('#lo2').onclick = () => { if (ACTAS.on()) ACTAS.stop(); else leaveLeftover(); };
   $('#lang').onclick = (e) => { e.preventDefault(); setLang(other[0]); };
@@ -326,7 +348,7 @@ function navIsTop(P) {
 }
 function navParent(page, arg) {
   const m = { morning: '#/home', sub: '#/mine', forms: '#/forms', records: '#/records', person: '#/team', team: '#/team', file: '#/home', as: '#/as',
-    hours: '#/ops', cases: '#/cases', plan: '#/sched', role: '#/roles', work: '#/work', hr: '#/hr', adm: '#/adm', inc: '#/inc', pay: '#/pay', admin: '#/admin', dash: '#/dash', issues: '#/issues', cal: '#/cal' };
+    hours: '#/ops', cases: '#/cases', plan: '#/sched', role: '#/roles', work: '#/work', hr: '#/hr', adm: '#/adm', inc: '#/inc', pay: '#/pay', admin: '#/admin', dash: '#/dash', issues: '#/issues', cal: '#/cal', observe: '#/observe', clinical: '#/clinical' };
   if (page === 'adm' && arg === 's') return '#/adm/students';
   if (page === 'adm' && ['c', 'clients', 'enrolments'].includes(arg)) return '#/adm/archive';
   if (page === 'as' && !arg) return '#/home';
@@ -336,19 +358,23 @@ function navParent(page, arg) {
 async function route() {
   navTrack();
   const [, page, arg, arg2] = (location.hash || '#/home').split('/');
+  if (page === 'clinical' && clinKeep(arg)) return;
+  document.body.classList.remove('clinmod', 'clinlive');
   renderShell(page || 'home', arg);
   const v = $('#view');
   try {
     switch (page) {
-      case 'forms': await (arg ? viewNewForm(v, arg) : viewForms(v)); break;
+      case 'forms': await (arg === 'F11' && arg2 !== 'other' ? viewObserve(v, arg2) : arg ? viewNewForm(v, arg) : viewForms(v)); break;
+      case 'observe': await viewObserve(v, arg); break;
       case 'mine': await viewList(v, 'mine'); break;
-      case 'inbox': await viewList(v, 'inbox'); break;
+      case 'inbox': await viewInbox(v); break;
       case 'records': await viewList(v, 'records', arg); break;
       case 'evals': await viewEvals(v); break;
       case 'tasks': DT.all = arg === 'all'; await viewTasks(v); break;
       case 'work': WK.show = ['all', 'given'].includes(arg) ? arg : 'mine'; await viewWork(v, arg); break;
       case 'morning': await viewMorning(v, arg); break;
       case 'alerts': await viewAlerts(v); break;
+      case 'follow': await viewFollow(v); break;
       case 'onb': await viewMyOnb(v); break;
       case 'dp': await viewDp(v); break;
       case 'letters': await viewLetters(v); break;
@@ -359,7 +385,7 @@ async function route() {
       case 'absences': await viewAbsences(v); break;
       case 'dash': await viewDash(v, arg); break;
       case 'library': await viewLibrary(v); break;
-      case 'clinical': await viewClinical(v); break;
+      case 'clinical': await viewClinical(v, arg); break;
       case 'admin': await viewAdmin(v, arg, arg2); break;
       case 'hr': await viewHR(v, arg, arg2); break;
       case 'pay': await viewPay(v, arg, arg2); break;
@@ -376,7 +402,7 @@ async function route() {
       case 'plan': await viewPlan(v, arg, arg2); break;
       case 'ops': await viewOps(v); break;
       case 'hours': await viewHours(v, arg); break;
-      case 'pd': await viewPD(v); break;
+      case 'pd': await viewPD(v, arg || '', arg2); break;
       case 'issues': await viewIssues(v, arg); break;
       case 'as': await (arg ? viewHome(v, arg) : viewAsPicker(v)); break;
       default: await (isGM() ? viewToday(v) : viewHome(v, null));
@@ -548,8 +574,8 @@ function readForm(root, def) {
     else if (f.type === 'rating5') { const c = root.querySelector(`[data-rating="${f.key}"] input:checked`); val = c ? Number(c.value) : null; }
     else if (f.type === 'checklist') { val = {}; f.items.forEach((it) => { const c = root.querySelector(`input[name="${f.key}_${it.v}"]:checked`); if (c) val[it.v] = c.value; }); if (!Object.keys(val).length) val = null; }
     else { const el = root.querySelector(`[name="${f.key}"]`); val = el ? el.value.trim() : ''; if (f.type === 'number' && val !== '') val = Number(val); if (val === '') val = null; }
-    if (f.required && (val == null || (Array.isArray(val) && !val.length))) missing.push(f.label_ar);
-    if (f.type === 'checklist' && f.required && val && Object.keys(val).length < f.items.length) missing.push(f.label_ar);
+    if (f.required && (val == null || (Array.isArray(val) && !val.length))) missing.push(T(f.label_ar, f.label_en));
+    if (f.type === 'checklist' && f.required && val && Object.keys(val).length < f.items.length) missing.push(T(f.label_ar, f.label_en));
     if (val != null) data[f.key] = val;
     if (f.type === 'client' && val) data[f.key + '_no'] = (S.cases || []).find((c) => c.client_id === val)?.client_no || null;
   }
@@ -582,25 +608,61 @@ async function viewNewForm(v, code, existing) {
   };
 }
 
+/* ---------------- waiting for me (v0.59): everything that waits for this person, in one place ----------------
+   The number on the tab counts exactly what the numbered sections show; the last box lists other reminders without counting them. */
+function waitCount(n) {
+  const set = (x) => { S.ctx.inbox = x; const p = document.querySelector('.side a.nav[href="#/forms"]'), t = document.querySelector('#nav a[href="#/inbox"]');
+    [p, t].forEach((a) => { if (!a) return; a.querySelector('.count')?.remove(); if (x) a.insertAdjacentHTML('beforeend', ` <span class="count">${x}</span>`); }); };
+  if (n != null) return set(n);
+  rpc('my_context').then((c) => set(c.inbox)).catch(() => {});
+}
+async function viewInbox(v) {
+  const me = S.ctx.staff.id, boss = has('GM', 'PD');
+  await rpc('data_task_sync').catch(() => null);
+  const [reqs, all, work, plans, chg, al] = await Promise.all([rpc('my_inbox'), rpc('my_data_tasks', { p_all: boss }),
+    sb.from('work_task').select('*').eq('assignee_id', me).in('status', ['open', 'in_progress']).order('due_on', { ascending: true, nullsFirst: false }).then((r) => { if (r.error) throw r.error; return r.data; }),
+    has('PD') ? rpc('student_plan', {}).then((l) => l.filter((x) => x.req)) : [], isGM() ? [] : rpc('change_requests', {}).then((l) => l.filter((c) => c.can_decide)), alertsLoad()]);
+  const tasks = all.filter((t) => t.status === 'open' && t.mine), probs = all.filter((t) => t.status === 'open' && t.answer_it && !t.mine && t.problem_by !== me);
+  const n = reqs.length + tasks.length + work.length + plans.length + chg.length + probs.length; waitCount(n);
+  const other = (al || []).filter((a) => !a.up && !['req', 'sens', 'task', 'task_late', 'data0', 'data1', 'data2', 'plan', 'chg'].includes(a.code));
+  const sec = (ar, en, k, html) => (k ? `<h3 class="section">${L(ar, en)} · ${k}</h3>${html}` : '');
+  const go = LANG === 'en' ? '›' : '‹';
+  v.innerHTML = `<div class="page-head"><div><h1>${L('بانتظاري', 'Waiting for me')}</h1><div class="sub">${L('كل ما هو مطلوب منك الآن: الطلبات والمهام والخطط وتغييرات الجدول. أنجزه من هنا.', 'Everything needed from you now: requests, tasks, plans and schedule changes. Finish it from here.')}</div></div></div>
+    ${n ? '' : `<div class="allclear">${other.length ? L('لا طلبات ولا مهام تنتظرك.', 'No requests or tasks wait for you.') : L('لا شيء ينتظرك. كل شيء على ما يرام.', 'Nothing needs you. All clear.')}</div>`}
+    ${sec('الطلبات', 'Requests', reqs.length, subTable(reqs, 'inbox'))}
+    ${sec('مشكلات تنتظر ردك', 'Problems waiting for your reply', probs.length, `<div id="ibp">${dtTable(probs)}</div>`)}
+    ${sec('مهام الطلاب', 'Student tasks', tasks.length, `<div id="ibt">${dtTable(tasks)}</div>`)}
+    ${sec('خطط طلاب تنتظر اعتمادك', 'Student plans waiting for your approval', plans.length, `<div class="card"><div class="needs">${plans.map((x) => `<a href="#/plan/${x.client_id}/${x.track}"><span class="dot act"></span><span><b><bdi>${plName(x)}</bdi></b> <span class="muted">· ${esc(x.client_no)} · ${L(...TRACK[x.track])}</span></span><span class="go">${go}</span></a>`).join('')}</div></div>`)}
+    ${sec('تغييرات في الجدول تنتظر موافقتك', 'Schedule changes waiting for your approval', chg.length, `<div class="card" id="ibc">${changesHtml(chg, false)}</div>`)}
+    ${sec('مهام كُلّفت بها', 'Tasks given to you', work.length, `<div class="tbl" id="ibw" style="margin-bottom:14px"><table><tr><th>${L('المهمة', 'Task')}</th><th>${L('من', 'From')}</th><th>${L('الموعد', 'Due')}</th><th></th></tr>
+      ${work.map((t) => `<tr><td><b>${esc(t.title)}</b> <span class="sub ltr">${esc(t.ref)}</span>${t.detail ? `<div class="sub">${esc(t.detail)}</div>` : ''}</td><td>${esc(wkName(t.assigned_by))}</td><td class="ltr">${wkLate(t) ? `<b class="bad">${fmtDate(t.due_on)}</b>` : fmtDate(t.due_on)}</td>
+        <td><div class="dt-b">${t.href ? `<a class="btn small primary" href="${esc(t.href)}">${LI('فتح الشاشة', 'Open the screen')}</a>` : ''}${t.status === 'open' ? `<button class="btn small" data-wst="in_progress" data-id="${t.id}">${LI('بدأت', 'Started')}</button>` : ''}<button class="btn small ok" data-wst="done" data-id="${t.id}">${LI('تمّت', 'Done')}</button></div></td></tr>`).join('')}</table></div>`)}
+    ${al ? (other.length ? `<h3 class="section">${L('تنبيهات أخرى لك', 'Other reminders for you')}</h3><div class="card">${alertBox(other)}</div>` : '') : `<p class="bad">${L('تعذّر تحميل التنبيهات. حدّث الصفحة.', 'The alerts could not be loaded. Refresh the page.')}</p>`}`;
+  const again = () => { if (v.isConnected) viewInbox(v).then(() => tidy(v)).catch((e) => toast(errMsg(e), true)); };
+  v.querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = () => (location.hash = '#/sub/' + tr.dataset.id));
+  if ($('#ibp')) dtWire($('#ibp'), probs, again); if ($('#ibt')) dtWire($('#ibt'), tasks, again); if ($('#ibc')) changesWire($('#ibc'), again);
+  v.querySelectorAll('[data-wst]').forEach((b) => b.onclick = () => wkStatus(b.dataset.id, b.dataset.wst, again));
+}
+
 /* ---------------- lists ---------------- */
-async function viewList(v, mode, formFilter) {
-  let rows; const me = S.ctx.staff.id;
-  if (mode === 'inbox') rows = await rpc('my_inbox');
-  else {
-    let q = sb.from('submissions').select('*').order('created_at', { ascending: false }).limit(300);
-    if (mode === 'mine') q = q.eq('submitted_by', me);
-    else { q = q.neq('submitted_by', me); if (formFilter) q = q.eq('form_code', formFilter); }
-    const { data, error } = await q; if (error) throw error; rows = data;
-  }
-  const title = { mine: ['طلباتي', 'My requests'], inbox: ['بانتظار إجرائي', 'Waiting for my action'], records: ['السجلات المتاحة لي', 'Records I can see'] }[mode];
-  const formsSeen = mode === 'records' ? Object.values(S.forms) : [];
-  v.innerHTML = `<div class="page-head"><div><h1>${L(...title)}</h1>
-    <div class="sub">${mode === 'records' ? L('سجلات الآخرين التي يسمح دورك بالاطلاع عليها.', 'Other people\'s records your role is allowed to see.') : mode === 'inbox' ? L('الطلبات التي تنتظر قرارك أو إجراءك الآن.', 'Requests waiting for your decision or action now.') : ''}</div></div>
-    ${mode === 'records' ? `<select id="ff" style="max-width:320px"><option value="">${esc('كل النماذج · All forms')}</option>${formsSeen.map((f) => `<option value="${f.code}" ${formFilter === f.code ? 'selected' : ''}>${esc(f.code)} · ${esc(f.title_ar)}</option>`).join('')}</select>` : ''}</div>
-    ${rows.length ? `<div class="tbl"><table><tr><th>${L('المرجع', 'Ref')}</th><th>${L('النموذج', 'Form')}</th>${mode !== 'mine' ? `<th>${L('مقدم الطلب', 'From')}</th>` : ''}<th>${L('التاريخ', 'Date')}</th><th>${L('الحالة', 'Status')}</th><th>${L('الخطوة الحالية', 'Current step')}</th></tr>
+function subTable(rows, mode) {
+  return `<div class="tbl"><table><tr><th>${L('المرجع', 'Ref')}</th><th>${L('النموذج', 'Form')}</th>${mode !== 'mine' ? `<th>${L('مقدم الطلب', 'From')}</th>` : ''}<th>${L('التاريخ', 'Date')}</th><th>${L('الحالة', 'Status')}</th><th>${L('الخطوة الحالية', 'Current step')}</th></tr>
       ${rows.map((r) => { const f = dpRoute(S.forms[r.form_code] || { route: [], title_ar: r.form_code, title_en: '' }, r); const st = f.route[r.step];
         return `<tr class="click" data-id="${r.id}"><td class="ltr">${esc(r.ref_no)}</td><td>${L(f.title_ar, f.title_en)}</td>${mode !== 'mine' ? `<td>${L(staffName(r.submitted_by), staffNameEn(r.submitted_by))}</td>` : ''}
-        <td>${fmtDate(r.record_date)}</td><td>${badge(dpAuth(r))}</td><td>${st && ['submitted', 'in_review'].includes(r.status) ? L(st.label_ar, st.label_en) : '—'}</td></tr>`; }).join('')}</table></div>`
+        <td>${fmtDate(r.record_date)}</td><td>${badge(dpAuth(r))}</td><td>${st && ['submitted', 'in_review'].includes(r.status) ? L(st.label_ar, st.label_en) : '—'}</td></tr>`; }).join('')}</table></div>`;
+}
+async function viewList(v, mode, formFilter) {
+  const me = S.ctx.staff.id;
+  let q = sb.from('submissions').select('*').order('created_at', { ascending: false }).limit(300);
+  if (mode === 'mine') q = q.eq('submitted_by', me);
+  else { q = q.neq('submitted_by', me); if (formFilter) q = q.eq('form_code', formFilter); }
+  const { data: rows, error } = await q; if (error) throw error;
+  const title = { mine: ['طلباتي', 'My requests'], records: ['السجلات المتاحة لي', 'Records I can see'] }[mode];
+  const formsSeen = mode === 'records' ? Object.values(S.forms) : [];
+  v.innerHTML = `<div class="page-head"><div><h1>${L(...title)}</h1>
+    <div class="sub">${mode === 'records' ? L('سجلات الآخرين التي يسمح دورك بالاطلاع عليها.', 'Other people\'s records your role is allowed to see.') : ''}</div></div>
+    ${mode === 'records' ? `<select id="ff" style="max-width:320px"><option value="">${esc('كل النماذج · All forms')}</option>${formsSeen.map((f) => `<option value="${f.code}" ${formFilter === f.code ? 'selected' : ''}>${esc(f.code)} · ${esc(f.title_ar)}</option>`).join('')}</select>` : ''}</div>
+    ${rows.length ? subTable(rows, mode)
     : `<div class="empty">${L('لا يوجد شيء هنا.', 'Nothing here.')}</div>`}`;
   v.querySelectorAll('tr[data-id]').forEach((tr) => tr.onclick = () => (location.hash = '#/sub/' + tr.dataset.id));
   const ff = $('#ff'); if (ff) ff.onchange = () => (location.hash = '#/records/' + ff.value);
@@ -631,7 +693,7 @@ async function viewSubmission(v, id) {
   if (error) throw error;
   if (!s) { v.innerHTML = `<div class="card">${L('غير موجود أو لا تملك صلاحية الاطلاع', 'Not found or not visible to you')}</div>`; return; }
   const def = dpRoute(S.forms[s.form_code], s); const st = def.route[s.step]; const dpOp = canAct && s.form_code === 'HR-DP' && st?.role === 'OP'; let dpGo = null; const mine = s.submitted_by === S.ctx.staff.id;
-  if (mine && s.status === 'returned' && location.hash.endsWith('/edit')) return viewNewForm(v, s.form_code, s);
+  if (mine && s.status === 'returned' && location.hash.endsWith('/edit')) return obsIs(s) ? viewObsReview(v, s) : viewNewForm(v, s.form_code, s);
   const canReject = st && ['approve', 'review'].includes(st.action);
   v.innerHTML = `<div class="page-head"><div><div class="row"><span class="badge ltr">${esc(s.ref_no)}</span>${badge(dpAuth(s))}</div>
     <h1>${L(def.title_ar, def.title_en)}</h1>
@@ -643,12 +705,12 @@ async function viewSubmission(v, id) {
       <div class="row" style="margin-top:8px"><button class="btn ok" data-act="${st.action}">${LI(...(s.form_code === 'HR-DP' && st.action === 'review' ? ['لا مانع', 'No objection'] : ACTION_BTN[st.action]))}</button>
       ${canReject ? `<button class="btn" data-act="return">${LI('إعادة للتعديل', 'Return for changes')}</button><button class="btn bad" data-act="reject">${LI('رفض', 'Reject')}</button>` : ''}</div></div>` : ''}
     ${mine && s.status === 'returned' ? `<div class="note warn no-print">${L('أعيد الطلب للتعديل. راجع الملاحظة في السجل أدناه.', 'This request was returned. See the note in the history below.')} <a class="btn small" href="#/sub/${s.id}/edit">${LI('تعديل وإعادة الرفع', 'Edit and resubmit')}</a></div>` : ''}
-    <div class="card" style="margin-top:14px"><div class="kv">${def.fields.map((f) => `<div class="k">${L(f.label_ar, f.label_en)}</div><div>${showVal(f, s.data[f.key], s.data)}</div>`).join('')}${dpCoverLine(s)}</div>
-      ${dpCanStop(s) ? `<div class="row no-print" style="margin-top:12px"><button class="btn bad" id="dpStopB">${LI('إيقاف المغادرة', 'Stop the departure')}</button></div>` : ''}</div>
+    ${obsIs(s) ? obsResult(s) : `<div class="card" style="margin-top:14px"><div class="kv">${def.fields.map((f) => `<div class="k">${L(f.label_ar, f.label_en)}</div><div>${showVal(f, s.data[f.key], s.data)}</div>`).join('')}${dpCoverLine(s)}</div>
+      ${dpCanStop(s) ? `<div class="row no-print" style="margin-top:12px"><button class="btn bad" id="dpStopB">${LI('إيقاف المغادرة', 'Stop the departure')}</button></div>` : ''}</div>`}
     <div class="card" style="margin-top:14px"><h3>${L('السجل', 'History')}</h3><ul class="timeline">${(acts || []).map((a) => `<li><b>${LI(...(DECISION[a.decision] || [a.decision, '']))}</b> · ${esc(staffName(a.actor))} · <span class="sub">${fmtDT(a.created_at)}</span>${a.comment ? `<div>${esc(a.comment)}</div>` : ''}</li>`).join('')}</ul>
       <div class="row no-print" style="margin-top:10px"><input type="text" id="cmt" placeholder="تعليق · Comment"><button class="btn" id="addc">${LI('إضافة تعليق', 'Add comment')}</button>
       ${mine && ['submitted', 'returned'].includes(s.status) && (s.step === 0 || (s.step === 1 && s.data?.sup_skip)) ? `<button class="btn bad" id="cancel">${LI('إلغاء الطلب', 'Cancel request')}</button>` : ''}
-      ${typeof EVAL_FORMS !== 'undefined' && EVAL_FORMS.includes(s.form_code) && s.status !== 'returned' && S.forms['EV-RO'] && (S.forms['EV-RO'].submit_roles || []).some((r) => has(r)) ? `<button class="btn" id="reopen">${LI('طلب إعادة فتح', 'Ask to reopen')}</button>` : ''}</div></div>`;
+      ${typeof EVAL_FORMS !== 'undefined' && [...EVAL_FORMS, 'F11'].includes(s.form_code) && s.status !== 'returned' && S.forms['EV-RO'] && (S.forms['EV-RO'].submit_roles || []).some((r) => has(r)) ? `<button class="btn" id="reopen">${LI('طلب إعادة فتح', 'Ask to reopen')}</button>` : ''}</div></div>`;
   v.querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
     b.disabled = true;
     try {
@@ -726,8 +788,8 @@ const DASH = {
     ${tile('موظفون في النظام', 'Staff in system', d.system.staff, L(`${d.system.logins} لديهم دخول`, `${d.system.logins} with a login`))}
     ${tile('نماذج مفعلة', 'Active forms', d.system.forms)}${tile('سجلات في الفترة', 'Records in period', d.system.records_period)}
     ${tile('حوادث السلامة', 'Safety incidents', d.safety.incidents)}${tile('حوادث البيانات', 'Data incidents', d.safety.data_incidents)}</div>`,
-  'DB-CLN': (d) => `<div class="note">${L('ملخص مستورد من المشروع العيادي (نظام بيانات ABA). لا تعدل المعايير هنا.', 'Summary imported from the clinical project (ABA data system). Standards are not edited here.')}
-    ${d.clinical_app_url ? ` <a href="${esc(d.clinical_app_url)}" target="_blank" rel="noopener">${LI('فتح النظام العيادي', 'Open clinical system')}</a>` : ''}</div>
+  'DB-CLN': (d) => `<div class="note">${L('ملخص من سجلات الجلسات. لا تُعدَّل المعايير هنا.', 'Summary from the session records. Standards are not edited here.')}
+    ${d.clinical_app_url ? ` <a href="#/clinical">${LI('فتح إدخال البيانات', 'Open data entry')}</a>` : ''}</div>
     <div class="grid g3">${d.kpis.map((k) => tile(k.ar, k.en + ' · ' + k.code, k.v != null ? k.v + '%' : '—', `${k.target != null ? LI('المستهدف', 'Target') + ' ' + k.target + '% · ' : ''}${esc(k.target_note || '')}${k.p ? ' · ' + fmtDate(k.p) : ''}`)).join('')}</div>`,
 };
 
@@ -764,14 +826,60 @@ async function viewLibrary(v) {
 }
 
 /* ---------------- clinical link ---------------- */
-function viewClinical(v) {
-  const url = S.ctx.settings?.clinical_app_url; const sched = S.ctx.settings?.scheduling_url;
-  v.innerHTML = `<div class="page-head"><div><h1>${L('نظام بيانات الجلسات', 'Session data system')}</h1>
-    <div class="sub">${L('جمع بيانات الجلسات وسلامة التطبيق والاتفاق بين المراقبين يتم في نظام بيانات ABA الذي يملكه المشروع العيادي، بحسابك الخاص هناك.', 'Session data collection, treatment integrity and IOA are done in the ABA data system owned by the clinical project, with your own account there.')}</div></div></div>
-    <div class="grid g2"><div class="card"><h2>${L('نظام بيانات ABA', 'ABA data system')}</h2>
-      ${url ? `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">${LI('فتح نظام الجلسات', 'Open session system')}</a>` : `<div class="note">${L('افتح تطبيق ABA المثبت على جهازك. يعمل دون إنترنت ويرفع البيانات عند عودة الاتصال، فافتحه متصلًا مرة على الأقل يوميًا.', 'Open the ABA app installed on your device. It works offline and uploads data when you are back online, so open it while connected at least once a day.')}</div>`}
-      <p class="sub">${L('مؤشراتك العيادية (مثل الإدخال الآني وسلامة التطبيق) تظهر في لوحتك بعد استيرادها شهريًا.', 'Your clinical indicators (such as real-time entry and integrity) appear on your dashboard once imported each month.')}</p></div>
-    ${sched ? `<div class="card"><h2>${L('نظام الجدولة', 'Scheduling system')}</h2><a class="btn" href="${esc(sched)}" target="_blank" rel="noopener">${LI('فتح الجدولة', 'Open scheduling')}</a></div>` : ''}</div>`;
+/* The data entry window: the clinical system framed inside this page. The person is already signed in here, so this page
+   asks the database for a one-time ticket and hands it to the frame, which signs in with it. Workspace draws everything around
+   the entry fields itself (page switch, Back, messages, the shade behind a dialog), so the window looks like any other page.
+   To the frame: ticket, language, page to open, and the names and numbers of children and staff as Workspace shows them.
+   From the frame: which page is open, how many items wait, messages to show. */
+const CLIN = { child: null, ready: false, inner: false, views: null, n: {} };
+const CLIN_PG = { '': 'home', kids: 'student', goals: 'targets', consult: 'consult', plans: 'dx-goals', review: 'dx-review', records: 'sessions' };
+const clinDef = () => (has('PD') ? 'student' : 'home');
+function clinPages() {
+  /* Speech, occupational therapy and teachers: their goals, and what waits for the person who reviews them. Shown only once the window offers them. */
+  const own = [['clinical/plans', 'الأهداف', 'Goals', 'dx-goals'], ['clinical/review', 'للمراجعة', 'To review', 'dx-review']].filter((p) => CLIN.views?.includes(p[3]));
+  const all = has('PD') ? [['clinical', 'معلومات الأطفال', 'Child information', 'student'], ['clinical/goals', 'الأهداف', 'Goals', 'targets'], ['clinical/consult', 'الاستشارات', 'Consultations', 'consult'], ...own, ['clinical/records', 'السجلات', 'Records', 'sessions']]
+    : [['clinical', 'الجلسات', 'Sessions', 'home'], ...(has('BA', 'QS', 'SL', 'OT', 'IH', 'IS') ? [['clinical/kids', 'أطفالي', 'My children', 'student'], ...own, ['clinical/records', 'السجلات', 'Records', 'sessions']] : own)];
+  return all.filter((p) => p[0] === 'clinical' || !CLIN.views || CLIN.views.includes(p[3]));
+}
+/* A page that is not in this person's list opens the first page instead. */
+const clinPage = (arg) => (!CLIN.views && /^dx-/.test(CLIN_PG[arg]) && CLIN_PG[arg]) || (clinPages().some((p) => p[3] === CLIN_PG[arg]) && CLIN_PG[arg]) || clinDef();
+const clinHash = (page) => '#/' + (clinPages().find((p) => p[3] === page) || ['clinical'])[0];
+function clinSay(m) { const f = $('#clinf'); if (f) f.contentWindow.postMessage(m, new URL(f.src).origin); }
+function clinNav() { const [, page, arg] = location.hash.split('/'); const P = places(); $('#nav').innerHTML = navHtml(P, curPlace(P, page, arg), page, arg); navWire(); }
+/* Moving between the pages of the window keeps it open: nothing is loaded again. */
+function clinKeep(arg) {
+  if (!CLIN.ready || !$('#clinf') || (arg && arg !== 'open' && !CLIN_PG[arg])) return false;
+  CLIN.inner = false; $('#side').classList.remove('open'); clinNav(); clinSay({ scadd: 'open', page: clinPage(arg) }); return true;
+}
+window.addEventListener('message', async (e) => {
+  const f = $('#clinf'); if (!f || e.source !== f.contentWindow || e.origin !== new URL(f.src).origin) return;
+  const m = e.data || {}; const to = e.origin;
+  if (m.scadd === 'go' && m.to === '#/forms/F11') { location.hash = m.to + (/^[0-9a-f-]{36}$/i.test(m.appointment || '') ? '/' + m.appointment : ''); return; }
+  if (m.scadd === 'toast') { toast(esc(String(m.text || '').slice(0, 300)), !!m.bad); return; }
+  if (m.scadd === 'modal') { document.body.classList.toggle('clinmod', !!m.on); return; }
+  if (m.scadd === 'at') { clinAt(m); return; }
+  if (m.scadd !== 'ready') return;
+  CLIN.ready = false; let ticket = null; let error = null;
+  try { ticket = await rpc('clinical_ticket_new'); await loadCases(); } catch (x) { error = navigator.onLine ? 'FAILED' : 'NET'; }
+  const names = Object.fromEntries([...(S.cases || []).map((c) => [c.client_no, c.name_ar || '', c.name_en || c.name_ar || '']), ...S.staff.map((s) => [s.code, s.full_name_ar || '', s.full_name_en || s.full_name_ar || ''])].filter((x) => x[0] && x[1]).map(([k, ar, en]) => [k, T(ar, en)]));
+  if (f.isConnected) f.contentWindow.postMessage({ scadd: 'ticket', ticket, error, lang: LANG, child: CLIN.child, page: clinPage(location.hash.split('/')[2]), names }, to);
+});
+/* A record opened inside the window is a step like any other: it gets an address and a Back button. */
+function clinAt(m) {
+  CLIN.ready = true; CLIN.inner = !!m.inner; CLIN.views = Array.isArray(m.views) ? m.views : null;
+  CLIN.n = Object.fromEntries(clinPages().filter((p) => Number(m.n?.[p[3]]) > 0).map((p) => [p[0], Number(m.n[p[3]])]));
+  const h = location.hash; const top = navIsTop(places());
+  if (m.deep && top) { history.pushState(null, '', h + '/open'); NAV.push(h + '/open'); }
+  else if (!m.deep && h !== clinHash(m.page)) { history.replaceState(null, '', clinHash(m.page)); NAV.length = 0; NAV.push(location.hash); }
+  document.body.classList.toggle('clinlive', !!m.live); clinNav();
+}
+async function viewClinical(v, id) {
+  const url = S.ctx.settings?.clinical_app_url;
+  if (ACTAS.on()) return viewClinRead(v, id); // board.js: entry stays closed in a test; the information opens read only
+  if (!url) { v.innerHTML = `<div class="card">${L('إدخال البيانات غير متاح الآن.', 'Data entry is not available right now.')}</div>`; return; }
+  CLIN.ready = false; CLIN.inner = false;
+  CLIN.child = id && id !== 'open' && !CLIN_PG[id] ? (await loadCases(), (S.cases || []).find((c) => c.client_id === id)?.client_no || null) : null;
+  v.innerHTML = `<iframe id="clinf" class="clinf" title="${esc(T('إدخال البيانات', 'Data entry'))}" allow="screen-wake-lock; clipboard-write; fullscreen" src="${esc(url)}"></iframe>`;
 }
 
 
@@ -803,7 +911,7 @@ async function viewRole(v, code) {
         <td>${esc(p.supervisor_ar || '—')}</td><td>${p.onb_total ? `${p.onb_done}/${p.onb_total}${p.onb_overdue ? ` <span class="badge b-rejected">${p.onb_overdue}</span>` : ''}` : '—'}</td>
         <td>${fmtDate(p.last_feedback)}</td><td>${p.goals_open}</td><td>${p.has_login ? (p.last_sign_in ? fmtDate(p.last_sign_in) : LI('لم يدخل بعد', 'Not yet')) : '—'}</td>
         <td><a class="btn small" href="#/person/${p.id}">${LI('لوحته', 'Their dashboard')}</a></td></tr>`).join('')}</table></div>`
-    : `<div class="empty">${L('لا يوجد موظفون في هذا المنصب بعد. أضفهم من الإدارة والصلاحيات.', 'No one in this position yet. Add staff in Admin & access.')}</div>`}</div>
+    : `<div class="empty">${L('لا يوجد موظفون في هذا المنصب بعد. أضفهم من إدارة النظام.', 'No one in this position yet. Add staff in System administration.')}</div>`}</div>
   <div class="card" style="margin-top:16px"><h2>${L('مؤشرات المنصب', 'Position indicators')}</h2>
     <div class="note">${L('متوسط كل الموظفين في المنصب لكل فترة. لا مستهدفات قبل خط أساس 30 يومًا واعتمادك.', 'Average of everyone in the position per period. No targets before a 30-day baseline and your approval.')}</div>
     ${(d.kpis || []).length ? `<div class="grid g3">${d.kpis.map(kpiTile).join('')}</div>` : `<div class="empty">${L('لا مؤشرات لهذا المنصب.', 'No indicators for this position.')}</div>`}</div>
@@ -820,12 +928,14 @@ async function viewRole(v, code) {
 async function viewAdmin(v, tab = 'staff', arg2) {
   if (!isGM()) throw new Error('GM_ONLY');
   tab = tab || 'staff';
-  const tabs = [['staff', 'الموظفون والحسابات', 'Staff and logins'], ['lists', 'القوائم', 'Lists'], ['access', 'صلاحيات اللوحات', 'Dashboard access'], ['settings', 'الإعدادات', 'Settings'], ['audit', 'سجل التدقيق', 'Audit log']];
-  v.innerHTML = `<div class="page-head"><div><h1>${L('الإدارة والصلاحيات', 'Admin and access')}</h1></div></div>
+  const tabs = [['staff', 'الموظفون والحسابات', 'Staff and logins'], ['devices', 'الأجهزة', 'Devices'], ['lists', 'القوائم', 'Lists'], ['access', 'صلاحيات اللوحات', 'Dashboard access'], ['settings', 'الإعدادات', 'Settings'], ['audit', 'سجل التدقيق', 'Audit log']];
+  v.innerHTML = `<div class="page-head"><div><h1>${L('إدارة النظام', 'System administration')}</h1></div></div>
    <div class="row" style="margin-bottom:14px">${tabs.map(([k, a, e]) => `<a class="btn ${k === tab ? 'primary' : ''}" href="#/admin/${k}">${LI(a, e)}</a>`).join('')}</div><div id="ab"></div>`;
   const ab = $('#ab');
   if (tab === 'staff') {
     await adminStaff(ab);
+  } else if (tab === 'devices') {
+    await adminDevices(ab);
   } else if (tab === 'lists') {
     await adminLists(ab, arg2);
   } else if (tab === 'access') {

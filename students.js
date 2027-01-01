@@ -10,7 +10,7 @@
 const stuCan = () => has('GM', 'PD', 'AD', 'FM');
 const stuFees = () => has('GM', 'FM');
 const stuOffice = () => has('GM', 'PD', 'AD');
-const STU_REG = (c) => ['active', 'paused'].includes(clEff(c));
+const STU_REG = clNow;
 const STU = { q: '', prog: '', track: '', sup: '', sort: 'no', month: '' };
 const FILE_KIND = { report: ['تقرير', 'Report'], assessment: ['تقييم', 'Assessment'], plan: ['خطة', 'Plan'], consent: ['موافقة', 'Consent'], id: ['هوية أو شهادة ميلاد', 'ID or birth certificate'], medical: ['طبي', 'Medical'], school: ['مدرسي', 'School'], other: ['أخرى', 'Other'] };
 /* v0.41 (GM 27 Dec): diagnosis, medical notes and medical or assessment files are for the GM, the PD and the child's own supervisor only. The server enforces it (client_med_ok). */
@@ -189,9 +189,11 @@ async function viewStudent(v, id) {
     admin: () => (c.file_check === 'incomplete' ? gap(L('الملف ناقص', 'File incomplete')) : line(L('الملف مكتمل أساسيًا', 'File basically complete'))) + (openRv.length ? line(L(`متابعات مفتوحة: ${openRv.length}`, `Open review items: ${openRv.length}`)) : ''),
   };
   const act = { basic: ['تعديل', 'Edit'], medical: ['تعديل', 'Edit'], family: ['إضافة', 'Add'], files: ['رفع ملف', 'Upload'] };
-  v.innerHTML = `<div class="page-head"><div><h1>${esc(name)}</h1><div class="muted ltr" style="text-align:start"><bdi>${esc(c.client_no)}</bdi></div></div></div>
+  v.innerHTML = `<div class="page-head"><div><h1>${esc(name)}</h1><div class="muted ltr" style="text-align:start"><bdi>${esc(c.client_no)}</bdi></div></div><div class="row">${clArchBtn(c)}</div></div>
+    ${STU_REG(c) ? '' : `<p class="muted" style="margin:-6px 0 14px">${L('هذا الملف في الأرشيف، وكل سجلاته محفوظة.', 'This file is in the archive. All its records are kept.')}</p>`}
     <div class="bx-grid">${secs.map((s) => `<section class="card bx" id="sec-${s.k}"><header><button type="button" class="bx-h" data-open="${s.k}" aria-expanded="false"><h3>${L(s.ar, s.en)}</h3></button>
       ${act[s.k] && stuOffice() ? `<button type="button" class="btn small" data-edit="${s.k}">${LI(...act[s.k])}</button>` : ''}</header><div class="bx-s" data-open="${s.k}">${brief[s.k]()}</div><div class="bx-b" hidden></div></section>`).join('')}</div>`;
+  clWireArch(c, name);
   const wire = (box) => {
     if (box.querySelector('#crv')) { $('#crv').innerHTML = admReviewTable(rv, { clients: [c] }, false); admWireReviews($('#crv'), rv); }
     box.querySelectorAll('[data-f]').forEach((a) => a.onclick = (e) => { e.preventDefault(); openClientFile(files.find((x) => x.id === a.dataset.f)); });
@@ -295,7 +297,7 @@ function stuEdit(box, c, n, p, back) {
     toast(L('تم الحفظ', 'Saved')); route(); };
 }
 
-/* Archive: everyone who is not a registered student. Kept in a CRM-ready shape (crm_contact) for the CRM to take over later. */
+/* Archive: enquiries sent to the archive, and everyone who is not a registered student. Kept in a CRM-ready shape (crm_contact) for the CRM to take over later. */
 async function viewArchive(v) {
   if (!stuOffice()) throw new Error('NOT_ALLOWED');
   const [cl, ids, eq, crm] = await Promise.all([stuQ(sb.from('client').select('*').order('client_no')), stuQ(sb.from('client_identity').select('client_id,name_ar,name_en')),
@@ -303,22 +305,24 @@ async function viewArchive(v) {
   const idm = Object.fromEntries(ids.map((x) => [x.client_id, x]));
   const reg = new Set(cl.filter(STU_REG).map((c) => c.id));
   const past = cl.filter((c) => !reg.has(c.id));
-  const enq = eq.filter((e) => e.stage !== 'registered' && !(e.client_id && reg.has(e.client_id)));
+  const enq = eq.filter((e) => e.archived_on), cm = Object.fromEntries(cl.map((c) => [c.id, c]));
   const tab = STU.arch || 'enq';
-  v.innerHTML = `<div class="page-head"><div><h1>${L('الأرشيف', 'Archive')}</h1><div class="sub">${L('الاستشارات والتقييمات وطلبات القبول والملفات السابقة. محفوظة بصيغة جاهزة لنقلها إلى نظام إدارة علاقات الأسر (CRM) لاحقًا.', 'Consultations, assessments, enquiries and past files, kept ready to move to a family CRM later.')}</div></div>
+  v.innerHTML = `<div class="page-head"><div><h1>${L('الأرشيف', 'Archive')}</h1><div class="sub">${L('الاستشارات والتقييمات وطلبات القبول والملفات السابقة. لا يُحذف منها شيء، ويمكن إعادة أي منها إلى العمل.', 'Consultations, assessments, enquiries and past files. Nothing here is deleted, and anything can be restored.')}</div></div>
     <div class="row"><a class="btn" href="#/adm/clients">${LI('كل الملفات والبرامج', 'All files and programmes')}</a></div></div>
     <div class="row" style="margin-bottom:12px">${[['enq', 'الاستشارات والتقييمات', 'Consultations and assessments', enq.length], ['past', 'الملفات السابقة', 'Past files', past.length], ['crm', 'جهات الاتصال', 'Contacts', crm.length]].map(([k, a, e, nn]) => `<button class="btn ${k === tab ? 'primary' : ''}" data-t="${k}">${LI(a, e)} · ${nn}</button>`).join('')}</div>
     <div class="card tight" style="margin-bottom:12px"><input type="search" id="aq2" placeholder="${esc(T('بحث', 'Search'))}" style="width:100%"></div><div id="arb"></div>`;
   v.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => { STU.arch = b.dataset.t; viewArchive(v); });
   const draw = () => {
     const q = $('#aq2').value.trim().toLowerCase(); const m = (s) => !q || s.toLowerCase().includes(q);
-    if (tab === 'enq') { const rows = enq.filter((e) => m(`${e.legacy_ref || ''} ${e.ref || ''} ${e.note || ''} ${e.referral || ''}`));
-      $('#arb').innerHTML = rows.length ? `<div class="tbl"><table><tr><th>${L('المرجع', 'Ref')}</th><th>${L('التاريخ', 'Date')}</th><th>${L('النوع', 'Type')}</th><th>${L('المرحلة', 'Stage')}</th><th>${L('الإحالة', 'Referral')}</th><th>${L('ملاحظة', 'Note')}</th></tr>
-        ${rows.map((e) => `<tr><td class="ltr">${esc(e.legacy_ref || e.ref)}</td><td style="white-space:nowrap">${fmtDate(e.enquiry_date)}</td><td>${LI(...EQ_TYPE[e.enquiry_type])}</td><td>${bdg(EQ_STAGE, e.stage)}</td><td>${esc(e.referral || '')}</td><td class="sub">${esc(e.note || '')}</td></tr>`).join('')}</table></div>
-        <div class="row" style="margin-top:8px"><a class="btn small" href="#/adm">${LI('متابعة الطلبات المفتوحة', 'Follow up open enquiries')}</a></div>` : `<div class="empty">${L('لا شيء.', 'Nothing here.')}</div>`; }
+    if (tab === 'enq') { const rows = enq.filter((e) => m(`${e.legacy_ref || ''} ${e.ref || ''} ${e.note || ''} ${e.referral || ''} ${e.client_id ? `${(cm[e.client_id] || {}).client_no || ''} ${(idm[e.client_id] || {}).name_ar || ''} ${(idm[e.client_id] || {}).name_en || ''}` : ''}`));
+      $('#arb').innerHTML = rows.length ? `<div class="tbl"><table><tr><th>${L('المرجع', 'Ref')}</th><th>${L('التاريخ', 'Date')}</th><th>${L('النوع', 'Type')}</th><th>${L('المرحلة', 'Stage')}</th><th>${L('الطفل', 'Child')}</th><th>${L('الإحالة', 'Referral')}</th><th>${L('ملاحظة', 'Note')}</th>${admCanWrite() ? '<th></th>' : ''}</tr>
+        ${rows.map((e) => `<tr><td class="ltr">${esc(e.legacy_ref || e.ref)}</td><td style="white-space:nowrap">${fmtDate(e.enquiry_date)}</td><td>${LI(...EQ_TYPE[e.enquiry_type])}</td><td>${bdg(EQ_STAGE, e.stage)}</td><td>${e.client_id ? `<a href="#/adm/s/${e.client_id}">${esc(stuName(e.client_id, idm) || (cm[e.client_id] || {}).client_no || '')}</a>` : '—'}</td><td>${esc(e.referral || '')}</td><td class="sub">${esc(e.note || '')}</td>${admCanWrite() ? `<td><button class="btn small" data-er="${e.id}">${LI('إعادة', 'Restore')}</button></td>` : ''}</tr>`).join('')}</table></div>
+        <div class="row" style="margin-top:8px"><a class="btn small" href="#/adm">${LI('متابعة الطلبات المفتوحة', 'Follow up open enquiries')}</a></div>` : `<div class="empty">${L('لا شيء.', 'Nothing here.')}</div>`;
+      $('#arb').querySelectorAll('[data-er]').forEach((x) => x.onclick = () => enqArchive(x.dataset.er, false)); }
     else if (tab === 'past') { const rows = past.filter((c) => m(`${c.client_no} ${c.legacy_code || ''} ${(idm[c.id] || {}).name_ar || ''} ${(idm[c.id] || {}).name_en || ''}`));
-      $('#arb').innerHTML = rows.length ? `<div class="tbl"><table><tr><th>${L('الرقم', 'Number')}</th><th>${L('الاسم', 'Name')}</th><th>${L('الحالة', 'Status')}</th><th>${L('آخر كشف', 'Last list')}</th></tr>
-        ${rows.map((c) => `<tr class="click" data-s="${c.id}"><td class="ltr">${esc(c.client_no)}</td><td>${esc(stuName(c.id, idm))}</td><td>${bdg(CL_ST, clEff(c))}</td><td class="ltr">${c.last_list ? String(c.last_list).slice(0, 7) : '—'}</td></tr>`).join('')}</table></div>` : `<div class="empty">${L('لا شيء.', 'Nothing here.')}</div>`;
+      $('#arb').innerHTML = rows.length ? `<div class="tbl"><table><tr><th>${L('الرقم', 'Number')}</th><th>${L('الاسم', 'Name')}</th><th>${L('الحالة', 'Status')}</th><th>${L('آخر كشف', 'Last list')}</th>${admCanWrite() ? '<th></th>' : ''}</tr>
+        ${rows.map((c) => `<tr class="click" data-s="${c.id}"><td class="ltr">${esc(c.client_no)}</td><td>${esc(stuName(c.id, idm))}</td><td>${bdg(CL_ST, clEff(c))}</td><td class="ltr">${c.last_list ? String(c.last_list).slice(0, 7) : '—'}</td>${admCanWrite() ? `<td><button class="btn small" data-cr="${c.id}">${LI('إعادة', 'Restore')}</button></td>` : ''}</tr>`).join('')}</table></div>` : `<div class="empty">${L('لا شيء.', 'Nothing here.')}</div>`;
+      $('#arb').querySelectorAll('[data-cr]').forEach((x) => x.onclick = (ev) => { ev.stopPropagation(); clRestore(x.dataset.cr); });
       $('#arb').querySelectorAll('[data-s]').forEach((r) => r.onclick = () => (location.hash = `#/adm/s/${r.dataset.s}`)); }
     else { const rows = crm.filter((x) => m(`${x.child_name || ''} ${x.guardian_name || ''} ${x.phone || ''} ${x.notes || ''}`));
       $('#arb').innerHTML = rows.length ? `<div class="tbl"><table><tr><th>${L('النوع', 'Kind')}</th><th>${L('الطفل', 'Child')}</th><th>${L('ولي الأمر', 'Guardian')}</th><th>${L('الهاتف', 'Phone')}</th><th>${L('آخر تواصل', 'Last contact')}</th><th>${L('النتيجة', 'Outcome')}</th></tr>
