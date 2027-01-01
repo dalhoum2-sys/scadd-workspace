@@ -241,7 +241,7 @@ function renderFatal(e) { $('#app').innerHTML = `<div class="card" style="margin
 const CLIN_ROLES = ['BT', 'ST', 'TT', 'TE', 'BA', 'QS', 'SL', 'OT', 'IH', 'IS', 'PD'];
 function places() {
   const c = S.ctx; const P = [];
-  const tdy = [['home', 'اليوم', 'Today'], ['cal', 'التقويم', 'Calendar']];
+  const tdy = [['home', 'اليوم', 'Today'], ['cal', 'التقويم', 'Calendar'], ...(has('GM', 'PD', 'AD', 'OP', 'BT', 'ST', 'TT', 'TE', ...CAL_SUP) ? [['att', 'الحضور', 'Attendance']] : [])];
   if (has('GM', 'PD', 'OP')) tdy.splice(1, 0, ['sched', 'الجداول', 'Schedule']);
   if (has('GM', 'PD', 'OP')) tdy.push(['pd', 'البرامج', 'Programs']);
   if (has('GM', 'PD', 'OP')) tdy.push(['ops', 'سير العمليات', 'Operations']);
@@ -344,7 +344,7 @@ function navTrack() {
 }
 function navIsTop(P) {
   const h = location.hash || '#/home';
-  return ['#/', '#/home', ''].includes(h) || /^#\/cal(\/|$)/.test(h) || P.some((p) => p.pages.some(([k]) => '#/' + k === h));
+  return ['#/', '#/home', ''].includes(h) || /^#\/(cal|att)(\/|$)/.test(h) || P.some((p) => p.pages.some(([k]) => '#/' + k === h));
 }
 function navParent(page, arg) {
   const m = { morning: '#/home', sub: '#/mine', forms: '#/forms', records: '#/records', person: '#/team', team: '#/team', file: '#/home', as: '#/as',
@@ -398,6 +398,7 @@ async function route() {
       case 'file': await viewMyFile(v, arg); break;
       case 'cases': await viewCases(v, arg); break;
       case 'cal': await viewCal(v, arg); break;
+      case 'att': await viewAtt(v, arg); break;
       case 'sched': await viewSched(v, arg, arg2); break;
       case 'plan': await viewPlan(v, arg, arg2); break;
       case 'ops': await viewOps(v); break;

@@ -503,3 +503,15 @@ h3.section{font-size:15px;color:var(--muted);font-weight:600;margin:20px 4px 10p
 .dt-c{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid #f0f0f3} .dt-c select{max-width:260px} .dt-who{padding:10px 0;border-bottom:1px solid #f0f0f3} .dt-who>*{margin-top:8px}
 @media (max-width:760px){ .dt-f{grid-template-columns:minmax(0,1fr)} .dt-n{grid-template-columns:1fr 1fr} .dt-n [data-who],.dt-m{grid-column:1/-1} .dt-b{justify-content:flex-start;min-width:0;margin-top:4px}
   .dt-t table,.dt-t tbody,.dt-t tr,.dt-t td{display:block;width:auto;max-width:none!important} .dt-t tr:first-child,.dt-t td:empty{display:none} .dt-t tr{padding:12px 14px;border-bottom:1px solid var(--line)} .dt-t tr:last-child{border-bottom:0} .dt-t td{padding:3px 0;border:0} }
+/* session attendance (attend.js) */
+.att-d{margin:16px 0 2px;font-size:14px;color:var(--muted);font-weight:600}
+.att-row{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
+.att-t{flex:0 0 92px;font-weight:600;font-size:14px}
+.att-n{flex:1;min-width:0}
+.att-a{display:flex;align-items:center;gap:6px;flex:none}
+.att-a .btn{min-height:38px}
+.att-why{width:auto;min-height:38px;max-width:116px;padding:4px 10px;font-size:13px;border-radius:980px}
+.att-all{padding:14px 0 2px}
+.att summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none}
+.att summary::-webkit-details-marker{display:none}
+@media (max-width:520px){ .att-row{flex-wrap:wrap;gap:6px 10px} .att-a{flex-basis:100%} .att-a .btn{flex:1;justify-content:center} .att-a b+.btn{flex:none} .att-all .btn{width:100%;justify-content:center;min-height:46px} }
