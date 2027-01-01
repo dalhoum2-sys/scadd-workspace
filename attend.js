@@ -86,7 +86,9 @@ async function attCard(el) {
 async function viewAtt(v, arg) {
   const wide = attWide(); const now = new Date(); const t = dIso(now);
   const day = wide && /^\d{4}-\d{2}-\d{2}$/.test(arg || '') && arg <= t ? arg : t;
-  const back = wide ? dAdd(new Date(t + 'T00:00:00'), -7) : attFrom(); const d0 = new Date(day + 'T00:00:00');
+  /* supervisors record the sessions since the launch (GM, 1 Jan 2027), so those days stay listed, up to a month back */
+  const m0 = dAdd(new Date(t + 'T00:00:00'), -30); const a0 = new Date((S.ctx.settings?.alert_start || t) + 'T00:00:00');
+  const back = wide ? (a0 > m0 ? a0 : m0) : attFrom(); const d0 = new Date(day + 'T00:00:00');
   await attLoad(d0 < back ? d0 : back, d0 < back ? dAdd(d0, 1) : dAdd(now, 1));
   const head = `<div class="page-head"><div><h1>${L('حضور الجلسات', 'Session attendance')}</h1><div class="sub">${L('يسجّل المعالج جلساته من بدايتها حتى نهاية اليوم التالي. بعدها يسجّلها مشرف الطفل أو الإدارة.', 'The therapist records a session from its start until the end of the next day. After that the child\'s supervisor or the office records it.')}</div></div></div>`;
   if (!wide) {
@@ -101,7 +103,7 @@ async function viewAtt(v, arg) {
       <input type="search" id="attq" style="max-width:280px" placeholder="${esc(T('ابحث باسم الطفل أو المعالج', 'Find a child or therapist'))}" value="${esc(ATT.q)}"></div><div id="attw"></div><div id="attl"></div>`;
   const draw = () => { const box = $('#attl'); if (!box) return;
     const late = attDays(ATT.rows.filter((a) => attOpen(a) && attEnded(a) && attDay(a) !== day)).filter(([d]) => d >= dIso(back));
-    $('#attw').innerHTML = late.length ? `<p class="muted" style="margin:0 4px 12px">${L('أيام أخرى فيها جلسات لم تُسجَّل', 'Other days with sessions not recorded')}: ${late.map(([d, l]) => `<a href="#/att/${d}" style="white-space:nowrap">${esc(new Date(d + 'T12:00:00').toLocaleDateString(LOC(), { weekday: 'long' }))} <bdi>(${l.length})</bdi></a>`).join(T('، ', ', '))}</p>` : '';
+    $('#attw').innerHTML = late.length ? `<p class="muted" style="margin:0 4px 12px">${L('أيام أخرى فيها جلسات لم تُسجَّل', 'Other days with sessions not recorded')}: ${late.map(([d, l]) => `<a href="#/att/${d}" style="white-space:nowrap">${esc(new Date(d + 'T12:00:00').toLocaleDateString(LOC(), { weekday: 'long', day: 'numeric', month: 'long' }))} <bdi>(${l.length})</bdi></a>`).join(T('، ', ', '))}</p>` : '';
     const q = ATT.q.trim().toLowerCase(); const by = {};
     ATT.rows.filter((a) => attDay(a) === day).forEach((a) => (a.staff_ids || []).forEach((id) => { if (!q || attKid(a).toLowerCase().includes(q) || nm(id).toLowerCase().includes(q)) (by[id] = by[id] || []).push(a); }));
     const ids = Object.keys(by).sort((a, b) => (b === me) - (a === me) || nm(a).localeCompare(nm(b), 'ar'));
