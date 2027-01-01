@@ -1,4 +1,4 @@
-/* SCADD Workspace v0.60 — the morning message.
+/* SCADD Workspace v0.60, v0.61 — the morning message.
    At 08:00 Amman, Saturday to Thursday, each person who switched it on gets one notification; it opens this page:
    today's weather, their day hour by hour, one line worth thinking about, and what needs them.
    The database picks the line (function _morning_pick) and sends (cron + edge function morning-push). The notification
@@ -63,7 +63,7 @@ async function mornSub() { if (!mornPush()) return null; const r = await navigat
 async function mornEnable() {
   const id = S.ctx.settings?.morning_push_id; if (!id) throw new Error('MORNING_NOT_READY');
   if ((await Notification.requestPermission()) !== 'granted') throw new Error('MORNING_BLOCKED');
-  await navigator.serviceWorker.register('service-worker.js'); const reg = await navigator.serviceWorker.ready;
+  await navigator.serviceWorker.register('morning-sw.js'); const reg = await navigator.serviceWorker.ready;
   const old = await reg.pushManager.getSubscription(); if (old) await old.unsubscribe(); // also clears one left by the old scheduler
   const key = Uint8Array.from(atob(id.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
   const s = (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })).toJSON();
